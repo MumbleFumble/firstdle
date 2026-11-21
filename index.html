@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Firstdle — Which was invented first?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="container">
+  <h1>Firstdle</h1>
+  <p class="subtitle">Which was invented first?</p>
+
+  <section id="game">
+    <div class="hud">
+      <span id="round">Round 1 / 10</span>
+      <span id="score">Score: 0</span>
+      <span id="streak">Streak: 0</span>
+      <span id="best-streak">Best: 0</span>
+    </div>
+
+    <div class="choices">
+      <button id="choice-a" class="choice" type="button"></button>
+      <div class="vs">vs</div>
+      <button id="choice-b" class="choice" type="button"></button>
+    </div>
+
+    <div id="reveal" class="reveal" hidden>
+      <p id="reveal-result"></p>
+      <p id="reveal-years"></p>
+      <p id="reveal-gap"></p>
+      <button id="next-btn" type="button">Next</button>
+    </div>
+  </section>
+
+  <section id="end-screen" hidden>
+    <h2>Run complete!</h2>
+    <p id="final-score"></p>
+    <p id="final-streak"></p>
+    <button id="play-again-btn" type="button">Play Again</button>
+  </section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>
