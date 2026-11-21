@@ -15,6 +15,14 @@ h1 { margin: 8px 0 4px; font-size: 2.2rem; }
 .reveal p { margin: 6px 0; }
 #next-btn, #play-again-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: none; border-radius: 8px; background: #1a1a2e; color: #fff; cursor: pointer; }
 #next-btn:hover, #play-again-btn:hover { background: #2d2d4a; }
+.mode-choices { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.mode-choices button, #change-mode-btn { padding: 12px 28px; font-size: 1rem; font-weight: 700; border-radius: 8px; cursor: pointer; }
+#daily-btn { border: none; background: #1a1a2e; color: #fff; }
+#daily-btn:hover { background: #2d2d4a; }
+#free-play-btn, #change-mode-btn { border: 2px solid #1a1a2e; background: #fff; color: #1a1a2e; }
+#free-play-btn:hover, #change-mode-btn:hover { background: #eef2ff; }
+#change-mode-btn { margin-top: 12px; margin-left: 8px; }
+.daily-date { color: #555; }
 @media (max-width: 480px) {
   .choices { flex-direction: column; }
   .choice { min-height: 80px; width: 100%; }

@@ -11,8 +11,18 @@
   <h1>Firstdle</h1>
   <p class="subtitle">Which was invented first?</p>
 
-  <section id="game">
+  <section id="start-screen">
+    <p>Choose a mode:</p>
+    <div class="mode-choices">
+      <button id="daily-btn" type="button">Daily Puzzle</button>
+      <button id="free-play-btn" type="button">Free Play</button>
+    </div>
+    <p id="daily-date" class="daily-date"></p>
+  </section>
+
+  <section id="game" hidden>
     <div class="hud">
+      <span id="mode-label"></span>
       <span id="round">Round 1 / 10</span>
       <span id="score">Score: 0</span>
       <span id="streak">Streak: 0</span>
@@ -35,9 +45,11 @@
 
   <section id="end-screen" hidden>
     <h2>Run complete!</h2>
+    <p id="final-mode"></p>
     <p id="final-score"></p>
     <p id="final-streak"></p>
     <button id="play-again-btn" type="button">Play Again</button>
+    <button id="change-mode-btn" type="button">Change Mode</button>
   </section>
 </main>
 <script src="script.js"></script>

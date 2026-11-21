@@ -36,25 +36,79 @@ const INVENTIONS = [
 
 const TOTAL_ROUNDS = 10;
 
+// --- Daily mode: seeded PRNG (mulberry32) seeded from the local calendar date ---
+
+// Small, self-contained PRNG: same seed always yields the same sequence.
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return function () {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Hash a "YYYY-MM-DD" date string into a 32-bit seed (FNV-1a style).
+function seedFromDate(dateString) {
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < dateString.length; i++) {
+    hash ^= dateString.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+// Local calendar date as "YYYY-MM-DD" (not UTC, so the puzzle rolls over at local midnight).
+function getTodayDateString(date) {
+  const d = date || new Date();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
 let round, score, streak, bestStreak, currentPair, usedPairKeys, answered;
+let mode = "free"; // "daily" or "free"
+let dailyDate = null;
+let runPairs = null; // pre-generated pairs for Daily mode; null in Free Play
 
 function pairKey(a, b) {
   return [a.name, b.name].sort().join("|");
 }
 
-function pickPair() {
+// Pick a pair using rng (a function returning [0,1), e.g. Math.random or mulberry32()).
+// Invariants: never a self-pair, never a pair already used in this run.
+function pickPairWithRng(rng, used) {
   let a, b, key;
   do {
-    a = INVENTIONS[Math.floor(Math.random() * INVENTIONS.length)];
-    b = INVENTIONS[Math.floor(Math.random() * INVENTIONS.length)];
+    a = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    b = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
     key = pairKey(a, b);
-  } while (a === b || usedPairKeys.has(key));
-  usedPairKeys.add(key);
+  } while (a === b || used.has(key));
+  used.add(key);
   // Randomise left/right order
-  return Math.random() < 0.5 ? [a, b] : [b, a];
+  return rng() < 0.5 ? [a, b] : [b, a];
+}
+
+function pickPair() {
+  return pickPairWithRng(Math.random, usedPairKeys);
+}
+
+// Deterministic Daily run: same date string always yields the same
+// TOTAL_ROUNDS pairs in the same order, in any browser / on any reload.
+function generateDailyPairs(dateString) {
+  const rng = mulberry32(seedFromDate(dateString));
+  const used = new Set();
+  const pairs = [];
+  for (let i = 0; i < TOTAL_ROUNDS; i++) {
+    pairs.push(pickPairWithRng(rng, used));
+  }
+  return pairs;
 }
 
 function updateHud() {
+  document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : "Free Play";
   document.getElementById("round").textContent = `Round ${Math.min(round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
   document.getElementById("score").textContent = `Score: ${score}`;
   document.getElementById("streak").textContent = `Streak: ${streak}`;
@@ -63,7 +117,7 @@ function updateHud() {
 
 function showRound() {
   answered = false;
-  currentPair = pickPair();
+  currentPair = runPairs ? runPairs[round - 1] : pickPair();
   const [a, b] = currentPair;
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -115,6 +169,7 @@ function nextRound() {
   if (round >= TOTAL_ROUNDS) {
     document.getElementById("game").hidden = true;
     document.getElementById("end-screen").hidden = false;
+    document.getElementById("final-mode").textContent = mode === "daily" ? `Daily Puzzle — ${dailyDate}` : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
     return;
@@ -123,15 +178,32 @@ function nextRound() {
   showRound();
 }
 
-function startGame() {
+function startGame(selectedMode) {
+  mode = selectedMode === "daily" ? "daily" : "free";
   round = 1;
   score = 0;
   streak = 0;
   bestStreak = 0;
   usedPairKeys = new Set();
+  if (mode === "daily") {
+    dailyDate = getTodayDateString();
+    runPairs = generateDailyPairs(dailyDate);
+    runPairs.forEach(([a, b]) => usedPairKeys.add(pairKey(a, b)));
+  } else {
+    dailyDate = null;
+    runPairs = null;
+  }
+  document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
   showRound();
+}
+
+function showStartScreen() {
+  document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
+  document.getElementById("start-screen").hidden = false;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
 }
 
 // Pure logic helper exported for Node-based verification (no effect in browser)
@@ -141,13 +213,16 @@ function evaluatePick(pair, pickedIndex) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs };
 }
 
 if (typeof document !== "undefined") {
   document.getElementById("choice-a").addEventListener("click", () => handlePick(0));
   document.getElementById("choice-b").addEventListener("click", () => handlePick(1));
   document.getElementById("next-btn").addEventListener("click", nextRound);
-  document.getElementById("play-again-btn").addEventListener("click", startGame);
-  startGame();
+  document.getElementById("play-again-btn").addEventListener("click", () => startGame(mode));
+  document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
+  document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
+  document.getElementById("change-mode-btn").addEventListener("click", showStartScreen);
+  showStartScreen();
 }
