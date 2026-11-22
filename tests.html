@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Firstdle — Tests</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 24px; color: #1a1a2e; }
+  #summary { font-size: 1.25rem; font-weight: 700; }
+  #results { white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1>Firstdle — Tests</h1>
+<p id="summary">Running…</p>
+<pre id="results"></pre>
+
+<!-- Load the game's own script/data. script.js only wires up its DOM
+     controls when the game elements are present, so it loads cleanly here. -->
+<script src="script.js"></script>
+<script>
+"use strict";
+// Browser assertions for Firstdle, run against the game's own data and
+// functions (INVENTIONS, generateDailyPairs, pairKey from script.js).
+(function runTests() {
+  const results = [];
+  function check(name, condition, detail) {
+    results.push({ name, pass: !!condition, detail: detail || "" });
+  }
+  function seq(pairs) {
+    return JSON.stringify(pairs.map(([a, b]) => [a.name, b.name]));
+  }
+
+  // --- Dataset integrity ---
+  check("Dataset has exactly 29 items", INVENTIONS.length === 29, `count = ${INVENTIONS.length}`);
+  check("Every item has a name and an integer year",
+    INVENTIONS.every(i => typeof i.name === "string" && i.name.length > 0 && Number.isInteger(i.year)));
+  const names = INVENTIONS.map(i => i.name);
+  check("No duplicate names", new Set(names).size === INVENTIONS.length, `${new Set(names).size} unique names`);
+  const years = INVENTIONS.map(i => i.year);
+  check("All years are distinct", new Set(years).size === INVENTIONS.length, `${new Set(years).size} unique years`);
+  let equalYearPairs = 0, pairsChecked = 0;
+  for (let i = 0; i < INVENTIONS.length; i++) {
+    for (let j = i + 1; j < INVENTIONS.length; j++) {
+      pairsChecked++;
+      if (INVENTIONS[i].year === INVENTIONS[j].year) equalYearPairs++;
+    }
+  }
+  check("No equal-year pair is possible", equalYearPairs === 0, `${pairsChecked} pairs checked, ${equalYearPairs} with equal years`);
+
+  // --- Daily determinism ---
+  const daily1a = generateDailyPairs("2026-11-21");
+  const daily1b = generateDailyPairs("2026-11-21");
+  check("Same date yields the identical 10 pairs on a repeat run (2026-11-21)",
+    seq(daily1a) === seq(daily1b) && daily1a.length === 10, `pairs = ${daily1a.length}`);
+  const daily2a = generateDailyPairs("2027-01-01");
+  const daily2b = generateDailyPairs("2027-01-01");
+  check("Same date yields the identical 10 pairs on a repeat run (2027-01-01)",
+    seq(daily2a) === seq(daily2b) && daily2a.length === 10, `pairs = ${daily2a.length}`);
+  const dailyOther = generateDailyPairs("2026-11-22");
+  check("Two different dates differ (2026-11-21 vs 2026-11-22)", seq(daily1a) !== seq(dailyOther));
+
+  // --- Pair rules (checked over several daily puzzles) ---
+  const testDates = ["2026-11-21", "2026-11-22", "2026-11-23", "2027-01-01", "2024-02-29"];
+  let selfPairs = 0, repeatedPairs = 0, totalPairs = 0, wrongLength = 0;
+  for (const d of testDates) {
+    const pairs = generateDailyPairs(d);
+    if (pairs.length !== 10) wrongLength++;
+    const keys = new Set();
+    for (const [a, b] of pairs) {
+      totalPairs++;
+      if (a === b || a.name === b.name) selfPairs++;
+      keys.add(pairKey(a, b));
+    }
+    if (keys.size !== pairs.length) repeatedPairs++;
+  }
+  check("Every tested daily puzzle has exactly 10 pairs", wrongLength === 0, `${testDates.length} dates tested`);
+  check("No item repeated within a pair in any daily puzzle (no self-pairs)", selfPairs === 0, `${totalPairs} pairs checked, ${selfPairs} self-pairs`);
+  check("No pair repeated within a daily puzzle", repeatedPairs === 0, `${testDates.length} puzzles checked`);
+
+  // --- Summary ---
+  const passed = results.filter(r => r.pass).length;
+  const failed = results.length - passed;
+  const summary = `${passed} passed, ${failed} failed (${results.length} assertions)`;
+  const lines = results.map(r => `${r.pass ? "PASS" : "FAIL"}  ${r.name}${r.detail ? " — " + r.detail : ""}`);
+  document.getElementById("summary").textContent = summary;
+  document.getElementById("results").textContent = lines.join("\n");
+  document.title = `Firstdle Tests — ${summary}`;
+  window.__TEST_RESULTS__ = { passed, failed, total: results.length, results };
+})();
+</script>
+</body>
+</html>

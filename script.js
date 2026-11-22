@@ -346,7 +346,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText };
 }
 
-if (typeof document !== "undefined") {
+if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   document.getElementById("choice-a").addEventListener("click", () => handlePick(0));
   document.getElementById("choice-b").addEventListener("click", () => handlePick(1));
   document.getElementById("next-btn").addEventListener("click", nextRound);
