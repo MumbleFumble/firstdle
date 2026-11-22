@@ -78,6 +78,32 @@
   check("No item repeated within a pair in any daily puzzle (no self-pairs)", selfPairs === 0, `${totalPairs} pairs checked, ${selfPairs} self-pairs`);
   check("No pair repeated within a daily puzzle", repeatedPairs === 0, `${testDates.length} puzzles checked`);
 
+  // --- Stronger pair rule: generated puzzles (dates outside the frozen range) ---
+  const genDates = ["2027-03-01", "2027-03-02", "2027-06-15", "2028-01-01", "2030-01-01"];
+  let genBadCount = 0, genRepeatedItems = 0, genSelfPairs = 0;
+  for (const d of genDates) {
+    const pairs = generateDailyPairs(d);
+    if (pairs.length !== 10) genBadCount++;
+    const itemNames = pairs.flatMap(([a, b]) => [a.name, b.name]);
+    if (new Set(itemNames).size !== itemNames.length) genRepeatedItems++;
+    if (pairs.some(([a, b]) => a === b)) genSelfPairs++;
+  }
+  check("Generated puzzles outside the frozen range have exactly 10 pairs", genBadCount === 0, `${genDates.length} dates tested`);
+  check("No item repeated anywhere within a generated puzzle", genRepeatedItems === 0, `${genDates.length} puzzles checked, 20 items each`);
+  check("No self-pairs in generated puzzles", genSelfPairs === 0, `${genDates.length} puzzles checked`);
+
+  // --- Deterministic fallback for pair picking ---
+  // Rig the rng to always pick the first dataset item and mark every item
+  // except the last two as used: random attempts can never succeed, so the
+  // deterministic dataset-order fallback must return the last two items.
+  const fbUsedPairs = new Set();
+  const fbUsedItems = new Set(INVENTIONS.slice(0, -2).map(i => i.name));
+  const fbPair = pickPairWithRng(() => 0, fbUsedPairs, fbUsedItems);
+  const fbNames = fbPair.map(i => i.name).sort().join("|");
+  const expectedFb = INVENTIONS.slice(-2).map(i => i.name).sort().join("|");
+  check("Deterministic fallback yields a valid pair when random attempts fail",
+    fbNames === expectedFb && fbPair[0] !== fbPair[1], `fallback pair = ${fbNames}`);
+
   // --- Frozen schedule (puzzles.json) ---
   // The frozen range, as stated in the inc-006 report.
   const FROZEN_START = "2026-11-21";
@@ -114,13 +140,29 @@
     const servedMismatch = frozenDates.filter(d => seq(getDailyPairs(d, schedule)) !== seq(schedule[d]));
     check("Every frozen date reproduces exactly the pairs the game serves for that date",
       servedMismatch.length === 0, `${frozenDates.length} dates checked, ${servedMismatch.length} mismatches`);
-    // Spot-check frozen dates against the pre-freeze seeded output.
+    // Spot-check named frozen dates: served exactly as frozen.
+    // (Before inc-007 this compared against the seeded output; the seeded
+    // generation has since changed under the stronger pair rule, so the
+    // frozen file itself is now the source of truth for these dates.)
     const spotDates = [FROZEN_START, "2026-11-22", "2027-01-15", FROZEN_END];
-    const spotMismatch = spotDates.filter(d => seq(schedule[d]) !== seq(generateDailyPairs(d)));
-    check("Spot-checked frozen dates match the pre-freeze seeded output",
+    const spotMismatch = spotDates.filter(d => seq(getDailyPairs(d, schedule)) !== seq(schedule[d]));
+    check("Spot-checked frozen dates are served exactly as frozen",
       spotMismatch.length === 0, `spot-checked: ${spotDates.join(", ")}`);
+    // Historical record: the published 2026-11-21 puzzle, as traced in
+    // inc-002/inc-006 under the pre-freeze seeded algorithm, is unchanged.
+    const expected1121 = [["Telescope","World Wide Web"],["Automobile","Microwave Oven"],["Radio","Steam Engine"],["Hot Air Balloon","Video Game Console"],["Television","Bicycle"],["Telescope","Television"],["Phonograph","Laser"],["Phonograph","iPhone"],["Personal Computer","Internet (ARPANET)"],["Television","Transistor"]];
+    check("Frozen 2026-11-21 matches the recorded pre-freeze published puzzle",
+      seq(schedule["2026-11-21"]) === JSON.stringify(expected1121));
     check("Date outside the frozen range falls back to seeded generation",
       seq(getDailyPairs("2030-01-01", schedule)) === seq(generateDailyPairs("2030-01-01")));
+    // Frozen dates are immutable even where they break the stronger rule:
+    // 2026-11-21's frozen puzzle repeats items (20 slots, fewer distinct
+    // names) and must still be served exactly as frozen.
+    const frozen1121 = schedule["2026-11-21"];
+    const frozen1121Names = frozen1121.flatMap(([a, b]) => [a.name, b.name]);
+    check("Frozen 2026-11-21 (which repeats items) is still served exactly as frozen",
+      seq(getDailyPairs("2026-11-21", schedule)) === seq(frozen1121) && new Set(frozen1121Names).size < frozen1121Names.length,
+      `${new Set(frozen1121Names).size} distinct items in 20 slots, served unchanged`);
   }
 
   // --- Summary ---

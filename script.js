@@ -79,14 +79,38 @@ function pairKey(a, b) {
 
 // Pick a pair using rng (a function returning [0,1), e.g. Math.random or mulberry32()).
 // Invariants: never a self-pair, never a pair already used in this run.
-function pickPairWithRng(rng, used) {
-  let a, b, key;
-  do {
-    a = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
-    b = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
-    key = pairKey(a, b);
-  } while (a === b || used.has(key));
+// If usedItems (a Set of names) is given, items in it are also rejected —
+// Daily generation passes one so no item repeats anywhere within a puzzle.
+// Fallback rule (deterministic): if 1000 random attempts find no valid
+// pair, scan the dataset in order and take the first two items that are
+// not in usedItems and whose pair is not in used. With 29 items and
+// 10 pairs (20 items) a valid pair always exists, so generation always
+// yields exactly 10 pairs; the fallback only guarantees termination.
+function pickPairWithRng(rng, used, usedItems) {
+  const itemUsed = item => (usedItems ? usedItems.has(item.name) : false);
+  let a = null, b = null, key = null;
+  for (let attempt = 0; attempt < 1000; attempt++) {
+    const ca = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    const cb = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    if (ca === cb || itemUsed(ca) || itemUsed(cb)) continue;
+    const k = pairKey(ca, cb);
+    if (used.has(k)) continue;
+    a = ca; b = cb; key = k;
+    break;
+  }
+  if (a === null) {
+    const avail = INVENTIONS.filter(item => !itemUsed(item));
+    outer:
+    for (let i = 0; i < avail.length; i++) {
+      for (let j = i + 1; j < avail.length; j++) {
+        const k = pairKey(avail[i], avail[j]);
+        if (!used.has(k)) { a = avail[i]; b = avail[j]; key = k; break outer; }
+      }
+    }
+  }
+  if (a === null) throw new Error("pickPairWithRng: no valid pair available");
   used.add(key);
+  if (usedItems) { usedItems.add(a.name); usedItems.add(b.name); }
   // Randomise left/right order
   return rng() < 0.5 ? [a, b] : [b, a];
 }
@@ -100,9 +124,10 @@ function pickPair() {
 function generateDailyPairs(dateString) {
   const rng = mulberry32(seedFromDate(dateString));
   const used = new Set();
+  const usedItems = new Set(); // stronger pair rule: each item at most once per puzzle
   const pairs = [];
   for (let i = 0; i < TOTAL_ROUNDS; i++) {
-    pairs.push(pickPairWithRng(rng, used));
+    pairs.push(pickPairWithRng(rng, used, usedItems));
   }
   return pairs;
 }
@@ -114,9 +139,10 @@ function generateDailyPairs(dateString) {
 // schedule, so later dataset additions/changes cannot reshuffle an
 // already-published date. Dates outside the range fall back to the seeded
 // generation. If puzzles.json cannot be loaded (e.g. the game was opened
-// via file://, where fetch is blocked), the fallback is the seeded
-// generation — which produced the frozen schedule, so the puzzle served
-// is identical either way.
+// via file://, where fetch is blocked), the fallback is also the seeded
+// generation — note that since inc-007 the seeded generation applies the
+// no-item-repeated rule, so a file:// fallback puzzle for a frozen date
+// can differ from the frozen one; over HTTP the frozen schedule is served.
 let frozenSchedule = null;
 let frozenSchedulePromise = null;
 
