@@ -23,6 +23,9 @@ h1 { margin: 8px 0 4px; font-size: 2.2rem; }
 #free-play-btn:hover, #change-mode-btn:hover { background: #eef2ff; }
 #change-mode-btn { margin-top: 12px; margin-left: 8px; }
 .daily-date { color: #555; }
+#share-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: none; border-radius: 8px; background: #1a1a2e; color: #fff; cursor: pointer; }
+#share-btn:hover { background: #2d2d4a; }
+#share-text { margin-top: 8px; max-width: 100%; font: inherit; padding: 8px; }
 @media (max-width: 480px) {
   .choices { flex-direction: column; }
   .choice { min-height: 80px; width: 100%; }

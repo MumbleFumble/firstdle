@@ -179,6 +179,31 @@ function recordGameResult(storage, gameMode, dateString, scoreValue) {
   return saveDailyResult(storage, dateString, scoreValue);
 }
 
+// --- Share-result text (Daily only) ---
+// Spoiler-free by construction: the text contains only the game name, the
+// daily date, the score, and (when > 0) the day streak — never any
+// invention names or years from the day's pairs.
+function buildShareText(dateString, scoreValue, totalRounds, dayStreak) {
+  let text = `Firstdle ${dateString} — ${scoreValue}/${totalRounds}`;
+  if (dayStreak > 0) text += ` · Day streak: ${dayStreak}`;
+  return text;
+}
+
+// Copy via navigator.clipboard where available. Takes the clipboard object
+// (or undefined) so the fallback path is testable. Returns true on success,
+// false when clipboard is unavailable or the write fails.
+async function copyText(text, clipboard) {
+  if (!clipboard || typeof clipboard.writeText !== "function") return false;
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+let endDayStreak = 0;
+
 function updateHud() {
   document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : "Free Play";
   document.getElementById("round").textContent = `Round ${Math.min(round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
@@ -243,11 +268,16 @@ function nextRound() {
     document.getElementById("end-screen").hidden = false;
     if (mode === "daily") {
       recordGameResult(window.localStorage, mode, dailyDate, score);
-      const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
-      document.getElementById("final-day-streak").textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
+      endDayStreak = loadDayStreak(window.localStorage, getTodayDateString());
+      document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
+      document.getElementById("share-btn").hidden = false;
     } else {
+      endDayStreak = 0;
       document.getElementById("final-day-streak").textContent = "";
+      document.getElementById("share-btn").hidden = true;
     }
+    document.getElementById("share-status").textContent = "";
+    document.getElementById("share-text").hidden = true;
     document.getElementById("final-mode").textContent = mode === "daily" ? `Daily Puzzle — ${dailyDate}` : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
@@ -278,6 +308,23 @@ function startGame(selectedMode) {
   showRound();
 }
 
+async function handleShare() {
+  const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak);
+  const shareTextEl = document.getElementById("share-text");
+  shareTextEl.value = text;
+  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  const copied = await copyText(text, clipboard);
+  if (copied) {
+    shareTextEl.hidden = true;
+    document.getElementById("share-status").textContent = "Copied to clipboard!";
+  } else {
+    // Fallback: show the text in a selectable textarea for manual copying.
+    shareTextEl.hidden = false;
+    shareTextEl.select();
+    document.getElementById("share-status").textContent = "Clipboard unavailable — copy the text below:";
+  }
+}
+
 function showStartScreen() {
   document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
   const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
@@ -296,7 +343,7 @@ function evaluatePick(pair, pickedIndex) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText };
 }
 
 if (typeof document !== "undefined") {
@@ -307,5 +354,6 @@ if (typeof document !== "undefined") {
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("change-mode-btn").addEventListener("click", showStartScreen);
+  document.getElementById("share-btn").addEventListener("click", handleShare);
   showStartScreen();
 }

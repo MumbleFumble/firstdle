@@ -6,6 +6,8 @@ Modes: **Daily Puzzle** — everyone who plays on the same calendar day gets the
 
 Daily results are saved in your browser (`localStorage`, keys like `firstdle.daily.2026-11-21`) and the start screen shows your day streak — consecutive days with a completed daily. Replaying a day's daily is allowed, but the **first** result for that day is the one kept; replays do not overwrite it. Free Play results are never saved.
 
+After a Daily run, the end screen has a **Share result** button that copies a spoiler-free summary (date, score, day streak — no answers), with a selectable text fallback if clipboard access is unavailable. Free Play has no share button.
+
 ## How to run
 
 Open `index.html` directly in a browser:
