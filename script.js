@@ -107,6 +107,48 @@ function generateDailyPairs(dateString) {
   return pairs;
 }
 
+// --- Frozen daily schedule (puzzles.json) ---
+// puzzles.json is a precomputed, frozen mapping of date -> the 10 pairs for
+// that date, generated with the seeded algorithm above at freeze time.
+// For dates inside the frozen range the Daily puzzle is served from the
+// schedule, so later dataset additions/changes cannot reshuffle an
+// already-published date. Dates outside the range fall back to the seeded
+// generation. If puzzles.json cannot be loaded (e.g. the game was opened
+// via file://, where fetch is blocked), the fallback is the seeded
+// generation — which produced the frozen schedule, so the puzzle served
+// is identical either way.
+let frozenSchedule = null;
+let frozenSchedulePromise = null;
+
+function loadFrozenSchedule() {
+  if (frozenSchedule) return Promise.resolve(frozenSchedule);
+  if (!frozenSchedulePromise) {
+    if (typeof fetch === "undefined") return Promise.resolve(null);
+    frozenSchedulePromise = fetch("puzzles.json")
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { frozenSchedule = data; return data; })
+      .catch(() => null);
+  }
+  return frozenSchedulePromise;
+}
+
+// Rebuild playable pairs from frozen entries ([{name, year}, {name, year}]).
+// The frozen name/year values are used as stored, not looked up in the
+// current dataset, so a frozen puzzle is served exactly as published.
+function pairsFromFrozen(entries) {
+  return entries.map(([a, b]) => [
+    { name: a.name, year: a.year },
+    { name: b.name, year: b.year }
+  ]);
+}
+
+// The pairs the game serves for a Daily date: from the frozen schedule
+// when the date is in range and a schedule is provided, else seeded.
+function getDailyPairs(dateString, schedule) {
+  if (schedule && schedule[dateString]) return pairsFromFrozen(schedule[dateString]);
+  return generateDailyPairs(dateString);
+}
+
 // --- Daily persistence: results + day streak in localStorage ---
 // Key scheme: `firstdle.daily.YYYY-MM-DD` = score (string). No other keys.
 // Replay rule: the FIRST result for a day is kept. Replaying the same day's
@@ -296,8 +338,7 @@ function startGame(selectedMode) {
   usedPairKeys = new Set();
   if (mode === "daily") {
     dailyDate = getTodayDateString();
-    runPairs = generateDailyPairs(dailyDate);
-    runPairs.forEach(([a, b]) => usedPairKeys.add(pairKey(a, b)));
+    runPairs = null; // set once the frozen schedule has loaded (or fallen back)
   } else {
     dailyDate = null;
     runPairs = null;
@@ -305,6 +346,17 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
+  if (mode === "daily") {
+    // Serve today's puzzle from the frozen schedule when in range;
+    // getDailyPairs falls back to seeded generation otherwise.
+    loadFrozenSchedule().then(schedule => {
+      if (mode !== "daily") return; // player switched modes while loading
+      runPairs = getDailyPairs(dailyDate, schedule);
+      runPairs.forEach(([a, b]) => usedPairKeys.add(pairKey(a, b)));
+      showRound();
+    });
+    return; // showRound happens once the schedule resolves
+  }
   showRound();
 }
 
@@ -343,7 +395,7 @@ function evaluatePick(pair, pickedIndex) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

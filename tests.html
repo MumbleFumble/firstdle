@@ -21,8 +21,8 @@
 <script>
 "use strict";
 // Browser assertions for Firstdle, run against the game's own data and
-// functions (INVENTIONS, generateDailyPairs, pairKey from script.js).
-(function runTests() {
+// functions (INVENTIONS, generateDailyPairs, pairKey, getDailyPairs from script.js).
+(async function runTests() {
   const results = [];
   function check(name, condition, detail) {
     results.push({ name, pass: !!condition, detail: detail || "" });
@@ -77,6 +77,51 @@
   check("Every tested daily puzzle has exactly 10 pairs", wrongLength === 0, `${testDates.length} dates tested`);
   check("No item repeated within a pair in any daily puzzle (no self-pairs)", selfPairs === 0, `${totalPairs} pairs checked, ${selfPairs} self-pairs`);
   check("No pair repeated within a daily puzzle", repeatedPairs === 0, `${testDates.length} puzzles checked`);
+
+  // --- Frozen schedule (puzzles.json) ---
+  // The frozen range, as stated in the inc-006 report.
+  const FROZEN_START = "2026-11-21";
+  const FROZEN_END = "2027-02-28";
+  function nextDateString(s) {
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + 1, 12);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+  let schedule = null;
+  try {
+    const res = await fetch("puzzles.json");
+    if (res.ok) schedule = await res.json();
+  } catch (err) { schedule = null; }
+  check("Frozen schedule (puzzles.json) exists and loads", !!schedule && typeof schedule === "object");
+  if (schedule) {
+    const frozenDates = Object.keys(schedule).sort();
+    check("Frozen schedule covers the stated range",
+      frozenDates[0] === FROZEN_START && frozenDates[frozenDates.length - 1] === FROZEN_END,
+      `${frozenDates[0]} .. ${frozenDates[frozenDates.length - 1]}`);
+    let expectedCount = 0, cursor = FROZEN_START, missing = 0;
+    while (true) {
+      expectedCount++;
+      if (!schedule[cursor]) missing++;
+      if (cursor === FROZEN_END) break;
+      cursor = nextDateString(cursor);
+    }
+    check("Frozen schedule is contiguous with no missing dates",
+      missing === 0 && frozenDates.length === expectedCount,
+      `${frozenDates.length} dates, ${missing} missing`);
+    check("Every frozen date has exactly 10 pairs",
+      frozenDates.every(d => Array.isArray(schedule[d]) && schedule[d].length === 10));
+    // What the game serves for a frozen date must be the frozen pairs themselves.
+    const servedMismatch = frozenDates.filter(d => seq(getDailyPairs(d, schedule)) !== seq(schedule[d]));
+    check("Every frozen date reproduces exactly the pairs the game serves for that date",
+      servedMismatch.length === 0, `${frozenDates.length} dates checked, ${servedMismatch.length} mismatches`);
+    // Spot-check frozen dates against the pre-freeze seeded output.
+    const spotDates = [FROZEN_START, "2026-11-22", "2027-01-15", FROZEN_END];
+    const spotMismatch = spotDates.filter(d => seq(schedule[d]) !== seq(generateDailyPairs(d)));
+    check("Spot-checked frozen dates match the pre-freeze seeded output",
+      spotMismatch.length === 0, `spot-checked: ${spotDates.join(", ")}`);
+    check("Date outside the frozen range falls back to seeded generation",
+      seq(getDailyPairs("2030-01-01", schedule)) === seq(generateDailyPairs("2030-01-01")));
+  }
 
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
