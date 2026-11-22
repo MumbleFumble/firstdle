@@ -39,6 +39,19 @@
   check("No duplicate names", new Set(names).size === INVENTIONS.length, `${new Set(names).size} unique names`);
   const years = INVENTIONS.map(i => i.year);
   check("All years are distinct", new Set(years).size === INVENTIONS.length, `${new Set(years).size} unique years`);
+  // --- Source / yearNote fields (inc-008), names & years unchanged ---
+  // The recorded 29-item list (name, year) as of inc-001, in dataset order.
+  const RECORDED = [["Printing Press",1440],["Telescope",1608],["Steam Engine",1712],["Hot Air Balloon",1783],["Steam Locomotive",1804],["Bicycle",1817],["Telegraph",1837],["Sewing Machine",1846],["Typewriter",1868],["Telephone",1876],["Phonograph",1877],["Light Bulb",1879],["Automobile",1885],["Radio",1895],["Air Conditioning",1902],["Airplane",1903],["Television",1927],["Helicopter",1939],["Microwave Oven",1946],["Transistor",1947],["Credit Card",1950],["Laser",1960],["Internet (ARPANET)",1969],["Email",1971],["Video Game Console",1972],["Mobile Phone",1973],["Personal Computer",1975],["World Wide Web",1989],["iPhone",2007]];
+  check("Names and years unchanged against the recorded 29-item list",
+    INVENTIONS.length === RECORDED.length && INVENTIONS.every((item, i) => item.name === RECORDED[i][0] && item.year === RECORDED[i][1]),
+    "all 29 name/year pairs compared in order");
+  check("Every item has a non-empty source (min 10 chars)",
+    INVENTIONS.every(i => typeof i.source === "string" && i.source.trim().length >= 10),
+    `shortest source = ${Math.min(...INVENTIONS.map(i => (i.source || "").trim().length))} chars`);
+  check("Every item has a non-empty yearNote (min 20 chars)",
+    INVENTIONS.every(i => typeof i.yearNote === "string" && i.yearNote.trim().length >= 20),
+    `shortest yearNote = ${Math.min(...INVENTIONS.map(i => (i.yearNote || "").trim().length))} chars`);
+
   let equalYearPairs = 0, pairsChecked = 0;
   for (let i = 0; i < INVENTIONS.length; i++) {
     for (let j = i + 1; j < INVENTIONS.length; j++) {
