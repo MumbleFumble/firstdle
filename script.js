@@ -107,6 +107,78 @@ function generateDailyPairs(dateString) {
   return pairs;
 }
 
+// --- Daily persistence: results + day streak in localStorage ---
+// Key scheme: `firstdle.daily.YYYY-MM-DD` = score (string). No other keys.
+// Replay rule: the FIRST result for a day is kept. Replaying the same day's
+// daily is allowed, but its score does not overwrite the saved first score.
+
+// Returns the calendar day before dateString ("YYYY-MM-DD"), as "YYYY-MM-DD".
+// Builds a local Date from numeric parts (at noon, to sidestep DST edge cases),
+// and lets Date handle month/year rollover and leap years.
+// [Claude-sourced draft, inc-003 — see report; used unchanged in logic.]
+function previousDateString(dateString) {
+  const [y, m, d] = dateString.split("-").map(Number);
+  const date = new Date(y, m - 1, d, 12);
+  date.setFullYear(y); // guard against the 0-99 => 1900s year mapping
+  date.setDate(date.getDate() - 1);
+  const yyyy = String(date.getFullYear()).padStart(4, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Counts consecutive completed days ending today (or yesterday if today isn't done yet).
+// savedDateStrings: Array or Set of "YYYY-MM-DD". Returns 0 if neither today nor yesterday is present.
+// [Claude-sourced draft, inc-003 — see report; used unchanged in logic.]
+function computeDayStreak(savedDateStrings, todayString) {
+  const saved = savedDateStrings instanceof Set ? savedDateStrings : new Set(savedDateStrings);
+  let cursor = saved.has(todayString) ? todayString : previousDateString(todayString);
+  let streak = 0;
+  while (saved.has(cursor)) {
+    streak++;
+    cursor = previousDateString(cursor);
+  }
+  return streak;
+}
+
+const DAILY_KEY_PREFIX = "firstdle.daily.";
+
+function dailyStorageKey(dateString) {
+  return DAILY_KEY_PREFIX + dateString;
+}
+
+// Save a completed Daily result. First result kept: if a score is already
+// saved for this date, nothing is overwritten. Returns true if it saved.
+function saveDailyResult(storage, dateString, scoreValue) {
+  const key = dailyStorageKey(dateString);
+  if (storage.getItem(key) !== null) return false;
+  storage.setItem(key, String(scoreValue));
+  return true;
+}
+
+// All saved daily dates ("YYYY-MM-DD") found in storage.
+function getSavedDailyDates(storage) {
+  const dates = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key && key.startsWith(DAILY_KEY_PREFIX)) {
+      dates.push(key.slice(DAILY_KEY_PREFIX.length));
+    }
+  }
+  return dates;
+}
+
+function loadDayStreak(storage, todayString) {
+  return computeDayStreak(getSavedDailyDates(storage), todayString);
+}
+
+// The single entry point the game calls on a completed run:
+// Daily results are saved; Free Play results are never saved.
+function recordGameResult(storage, gameMode, dateString, scoreValue) {
+  if (gameMode !== "daily") return false;
+  return saveDailyResult(storage, dateString, scoreValue);
+}
+
 function updateHud() {
   document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : "Free Play";
   document.getElementById("round").textContent = `Round ${Math.min(round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
@@ -169,6 +241,13 @@ function nextRound() {
   if (round >= TOTAL_ROUNDS) {
     document.getElementById("game").hidden = true;
     document.getElementById("end-screen").hidden = false;
+    if (mode === "daily") {
+      recordGameResult(window.localStorage, mode, dailyDate, score);
+      const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
+      document.getElementById("final-day-streak").textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
+    } else {
+      document.getElementById("final-day-streak").textContent = "";
+    }
     document.getElementById("final-mode").textContent = mode === "daily" ? `Daily Puzzle — ${dailyDate}` : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
@@ -201,6 +280,10 @@ function startGame(selectedMode) {
 
 function showStartScreen() {
   document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
+  const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
+  const streakEl = document.getElementById("day-streak");
+  streakEl.textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
+  streakEl.hidden = dayStreak <= 0;
   document.getElementById("start-screen").hidden = false;
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
@@ -213,7 +296,7 @@ function evaluatePick(pair, pickedIndex) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult };
 }
 
 if (typeof document !== "undefined") {
