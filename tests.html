@@ -153,6 +153,54 @@
   } catch (err) { revealStartsHidden = false; }
   check("No reveal is shown before a pick (index.html reveal panel starts hidden)", revealStartsHidden);
 
+  // --- Day streak with injected dates (inc-010) ---
+  // Drives the production code path — completeDailyRun / loadDayStreak,
+  // the same functions the game calls — with fixed dates and a localStorage
+  // stub, so no assertion depends on the real today.
+  function makeStorageStub() {
+    const map = new Map();
+    return {
+      get length() { return map.size; },
+      key: i => ([...map.keys()][i] ?? null),
+      getItem: k => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: k => map.delete(k),
+      clear: () => map.clear()
+    };
+  }
+  {
+    const s1 = makeStorageStub();
+    check("Streak: playing today only gives streak 1 (injected date)",
+      completeDailyRun(s1, "2026-11-21", 7) === 1);
+    check("Streak: consecutive days increment (injected dates)",
+      completeDailyRun(s1, "2026-11-22", 5) === 2 && completeDailyRun(s1, "2026-11-23", 8) === 3);
+    check("Streak: replaying the same day does not double-increment",
+      completeDailyRun(s1, "2026-11-23", 10) === 3 && s1.length === 3,
+      `stored days = ${s1.length}, streak still 3`);
+    const s2 = makeStorageStub();
+    completeDailyRun(s2, "2026-11-21", 7);
+    completeDailyRun(s2, "2026-11-22", 7);
+    check("Streak: a skipped day resets the streak to 1",
+      completeDailyRun(s2, "2026-11-24", 7) === 1);
+    const s3 = makeStorageStub();
+    completeDailyRun(s3, "2027-01-31", 7);
+    check("Streak: month boundary Jan 31 -> Feb 1 counts as consecutive",
+      completeDailyRun(s3, "2027-02-01", 7) === 2);
+    const s4 = makeStorageStub();
+    completeDailyRun(s4, "2026-12-31", 7);
+    check("Streak: year boundary Dec 31 -> Jan 1 counts as consecutive",
+      completeDailyRun(s4, "2027-01-01", 7) === 2);
+    const s5 = makeStorageStub();
+    completeDailyRun(s5, "2024-02-28", 7);
+    completeDailyRun(s5, "2024-02-29", 7);
+    check("Streak: leap boundary Feb 28 -> Feb 29 -> Mar 1 counts as consecutive",
+      completeDailyRun(s5, "2024-03-01", 7) === 3);
+    const s6 = makeStorageStub();
+    completeDailyRun(s6, "2026-11-21", 7);
+    check("Streak display with injected 'today': unplayed today still shows yesterday-ending streak, two days on shows 0",
+      loadDayStreak(s6, "2026-11-22") === 1 && loadDayStreak(s6, "2026-11-23") === 0);
+  }
+
   // --- Frozen schedule (puzzles.json) ---
   // The frozen range, as stated in the inc-006 report.
   const FROZEN_START = "2026-11-21";

@@ -305,6 +305,18 @@ function recordGameResult(storage, gameMode, dateString, scoreValue) {
   return saveDailyResult(storage, dateString, scoreValue);
 }
 
+// Complete a Daily run for an explicit date and return the resulting day
+// streak. This is the exact code path the game uses on Daily completion
+// (the caller supplies the date — normally today's), extracted so tests
+// can drive the streak update with injected dates instead of the real
+// clock. Behaviour for the real clock is unchanged: recordGameResult
+// saves under the given date and loadDayStreak counts consecutive days
+// ending that date (or the day before it).
+function completeDailyRun(storage, dateString, scoreValue) {
+  recordGameResult(storage, "daily", dateString, scoreValue);
+  return loadDayStreak(storage, dateString);
+}
+
 // --- Share-result text (Daily only) ---
 // Spoiler-free by construction: the text contains only the game name, the
 // daily date, the score, and (when > 0) the day streak — never any
@@ -401,8 +413,7 @@ function nextRound() {
     document.getElementById("game").hidden = true;
     document.getElementById("end-screen").hidden = false;
     if (mode === "daily") {
-      recordGameResult(window.localStorage, mode, dailyDate, score);
-      endDayStreak = loadDayStreak(window.localStorage, getTodayDateString());
+      endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
     } else {
@@ -515,7 +526,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText, findDatasetItem, buildRevealFacts };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, buildShareText, copyText, findDatasetItem, buildRevealFacts };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
