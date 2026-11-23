@@ -379,10 +379,18 @@ function handlePick(pickedIndex) {
   correctBtn.classList.add("correct");
   if (!isCorrect) pickedBtn.classList.add("incorrect");
 
-  const gap = Math.abs(a.year - b.year);
+  const facts = buildRevealFacts(currentPair);
   document.getElementById("reveal-result").textContent = isCorrect ? "Correct!" : "Not quite!";
-  document.getElementById("reveal-years").textContent = `${a.name}: ${a.year} — ${b.name}: ${b.year}`;
-  document.getElementById("reveal-gap").textContent = `${correctItem.name} came first, by ${gap} year${gap === 1 ? "" : "s"}.`;
+  document.getElementById("reveal-years").textContent = facts.yearsText;
+  document.getElementById("reveal-gap").textContent = facts.gapText;
+  // Winner's facts: note/source elements hide entirely when empty.
+  const noteEl = document.getElementById("reveal-note");
+  const sourceEl = document.getElementById("reveal-source");
+  noteEl.textContent = facts.noteText;
+  noteEl.hidden = !facts.noteText;
+  sourceEl.textContent = facts.sourceText;
+  sourceEl.hidden = !facts.sourceText;
+  document.getElementById("reveal-facts").hidden = !facts.noteText && !facts.sourceText;
   document.getElementById("next-btn").textContent = round >= TOTAL_ROUNDS ? "See results" : "Next";
   document.getElementById("reveal").hidden = false;
   updateHud();
@@ -478,8 +486,36 @@ function evaluatePick(pair, pickedIndex) {
   return pair[pickedIndex] === correctItem;
 }
 
+// --- Reveal facts (presentation only) ---
+// Pair items are not always full dataset objects: frozen Daily pairs are
+// plain {name, year}. Look the item up in INVENTIONS by name so the reveal
+// always comes from the dataset's source/yearNote fields.
+function findDatasetItem(item) {
+  return INVENTIONS.find(inv => inv.name === item.name) || null;
+}
+
+// Build every reveal string for a pair from the item data — nothing is
+// hard-coded per item. The winner uses the same rule as the game logic
+// (earlier year wins; dataset years are all distinct).
+// [Adapted from a Claude draft, inc-009 — see report for what changed.]
+function buildRevealFacts(pair) {
+  const [a, b] = pair;
+  const correctItem = a.year < b.year ? a : b;
+  const full = findDatasetItem(correctItem);
+  const yearNote = correctItem.yearNote || (full && full.yearNote) || "";
+  const source = correctItem.source || (full && full.source) || "";
+  const gap = Math.abs(a.year - b.year);
+  return {
+    correctItem,
+    yearsText: `${a.name}: ${a.year} — ${b.name}: ${b.year}`,
+    gapText: `${correctItem.name} came first, by ${gap} year${gap === 1 ? "" : "s"}.`,
+    noteText: yearNote ? `${correctItem.name}: ${yearNote}` : "",
+    sourceText: source ? `Source: ${source}` : ""
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, buildShareText, copyText, findDatasetItem, buildRevealFacts };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

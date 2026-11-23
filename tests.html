@@ -117,6 +117,42 @@
   check("Deterministic fallback yields a valid pair when random attempts fail",
     fbNames === expectedFb && fbPair[0] !== fbPair[1], `fallback pair = ${fbNames}`);
 
+  // --- Reveal facts (inc-009) ---
+  const tel = INVENTIONS.find(i => i.name === "Telephone");
+  const bulb = INVENTIONS.find(i => i.name === "Light Bulb");
+  const facts1 = buildRevealFacts([tel, bulb]);
+  check("Reveal for a known pair contains both years",
+    facts1.yearsText.includes("1876") && facts1.yearsText.includes("1879"), facts1.yearsText);
+  check("Reveal winner is the earlier item, in either pair order",
+    facts1.correctItem.name === "Telephone" && buildRevealFacts([bulb, tel]).correctItem.name === "Telephone");
+  check("Reveal noteText is the winner's yearNote from the data",
+    facts1.noteText === `${tel.name}: ${tel.yearNote}`);
+  check("Reveal sourceText is the winner's source from the data",
+    facts1.sourceText === `Source: ${tel.source}`);
+  // Frozen-style pair: plain {name, year} objects with no fields of their own.
+  const radio = INVENTIONS.find(i => i.name === "Radio");
+  const factsFrozen = buildRevealFacts([{ name: "Radio", year: 1895 }, { name: "Airplane", year: 1903 }]);
+  check("Reveal for a frozen-style pair (no fields on the items) still gets the winner's note and source from the dataset",
+    factsFrozen.correctItem.name === "Radio" && factsFrozen.noteText === `${radio.name}: ${radio.yearNote}` && factsFrozen.sourceText === `Source: ${radio.source}`);
+  // Every item that can win a pair produces its own note/source.
+  const latest = INVENTIONS.reduce((m, i) => (i.year > m.year ? i : m), INVENTIONS[0]);
+  const winnerGaps = INVENTIONS.filter(i => i !== latest)
+    .filter(i => { const f = buildRevealFacts([i, latest]); return f.noteText !== `${i.name}: ${i.yearNote}` || f.sourceText !== `Source: ${i.source}`; });
+  check("Every item except the latest produces its own note/source when it wins",
+    winnerGaps.length === 0, `${INVENTIONS.length - 1} potential winners checked`);
+  // No reveal before a pick: the shipped index.html markup starts with the
+  // reveal panel hidden.
+  let revealStartsHidden = false;
+  try {
+    const res = await fetch("index.html");
+    if (res.ok) {
+      const markup = await res.text();
+      const m = markup.match(/<div id="reveal"[^>]*>/);
+      revealStartsHidden = !!m && /\bhidden\b/.test(m[0]);
+    }
+  } catch (err) { revealStartsHidden = false; }
+  check("No reveal is shown before a pick (index.html reveal panel starts hidden)", revealStartsHidden);
+
   // --- Frozen schedule (puzzles.json) ---
   // The frozen range, as stated in the inc-006 report.
   const FROZEN_START = "2026-11-21";
