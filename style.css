@@ -26,6 +26,13 @@ h1 { margin: 8px 0 4px; font-size: 2.2rem; }
 #free-play-btn:hover, #change-mode-btn:hover { background: #eef2ff; }
 #change-mode-btn { margin-top: 12px; margin-left: 8px; }
 .daily-date { color: #555; }
+.stats-card { background: #fff; border: 1px solid #e3e5ef; border-radius: 12px; padding: 16px; margin-top: 16px; text-align: left; }
+.stats-card h2 { margin: 0 0 12px; font-size: 1rem; text-align: center; }
+.stats-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; text-align: center; }
+.stats-summary dt, .stats-label { margin: 0 0 6px; font-size: 0.8rem; color: #5b5d72; }
+.stats-summary dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.stats-row { display: grid; grid-template-columns: 2.5ch 1fr 3ch; gap: 8px; align-items: center; margin-top: 4px; font-size: 0.875rem; }
+.stats-bar { height: 10px; min-width: 4px; border-radius: 5px; background: #1a1a2e; justify-self: start; }
 #share-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: none; border-radius: 8px; background: #1a1a2e; color: #fff; cursor: pointer; }
 #share-btn:hover { background: #2d2d4a; }
 #share-text { margin-top: 8px; max-width: 100%; font: inherit; padding: 8px; }

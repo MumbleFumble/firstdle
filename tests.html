@@ -201,6 +201,43 @@
       loadDayStreak(s6, "2026-11-22") === 1 && loadDayStreak(s6, "2026-11-23") === 0);
   }
 
+  // --- Daily stats (inc-011): production computeDailyStats on fixtures
+  // saved through the production save path (completeDailyRun) ---
+  {
+    const empty = computeDailyStats(makeStorageStub(), "2026-11-21");
+    check("Stats: no games gives all zeroes and an empty distribution",
+      empty.gamesPlayed === 0 && empty.currentStreak === 0 && empty.bestStreak === 0 && empty.distribution.length === 11 && empty.distribution.every(c => c === 0),
+      JSON.stringify({ played: empty.gamesPlayed, current: empty.currentStreak, best: empty.bestStreak }));
+    const s1 = makeStorageStub();
+    completeDailyRun(s1, "2026-11-21", 7);
+    const one = computeDailyStats(s1, "2026-11-21");
+    check("Stats: one game counted once with its score in the distribution",
+      one.gamesPlayed === 1 && one.currentStreak === 1 && one.bestStreak === 1 && one.distribution[7] === 1 && one.distribution.reduce((a, b) => a + b, 0) === 1,
+      `played=${one.gamesPlayed} dist[7]=${one.distribution[7]}`);
+    const s2 = makeStorageStub();
+    completeDailyRun(s2, "2026-11-19", 7);
+    completeDailyRun(s2, "2026-11-20", 5);
+    completeDailyRun(s2, "2026-11-21", 8);
+    completeDailyRun(s2, "2026-11-23", 8); // 11-22 skipped
+    completeDailyRun(s2, "2026-11-24", 6);
+    const mixed = computeDailyStats(s2, "2026-11-24");
+    check("Stats: consecutive + skipped days — best streak (3) differs from current streak (2)",
+      mixed.gamesPlayed === 5 && mixed.currentStreak === 2 && mixed.bestStreak === 3,
+      `played=${mixed.gamesPlayed} current=${mixed.currentStreak} best=${mixed.bestStreak}`);
+    check("Stats: distribution counts each saved score once",
+      mixed.distribution[8] === 2 && mixed.distribution[7] === 1 && mixed.distribution[5] === 1 && mixed.distribution[6] === 1 && mixed.distribution.reduce((a, b) => a + b, 0) === 5,
+      `dist[8]=${mixed.distribution[8]} sum=${mixed.distribution.reduce((a, b) => a + b, 0)}`);
+    const s3 = makeStorageStub();
+    completeDailyRun(s3, "2026-11-21", 4);
+    completeDailyRun(s3, "2026-11-21", 10); // replay, first result kept
+    const replayed = computeDailyStats(s3, "2026-11-21");
+    check("Stats: a replayed same day is counted once, with the first score",
+      replayed.gamesPlayed === 1 && replayed.distribution[4] === 1 && replayed.distribution[10] === 0 && replayed.currentStreak === 1 && replayed.bestStreak === 1,
+      `played=${replayed.gamesPlayed} dist[4]=${replayed.distribution[4]} dist[10]=${replayed.distribution[10]}`);
+    check("Stats: current streak from stats matches the game's own loadDayStreak for the same fixtures",
+      mixed.currentStreak === loadDayStreak(s2, "2026-11-24") && one.currentStreak === loadDayStreak(s1, "2026-11-21"));
+  }
+
   // --- Frozen schedule (puzzles.json) ---
   // The frozen range, as stated in the inc-006 report.
   const FROZEN_START = "2026-11-21";

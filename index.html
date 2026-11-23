@@ -19,6 +19,19 @@
     </div>
     <p id="daily-date" class="daily-date"></p>
     <p id="day-streak" hidden></p>
+    <section id="stats-panel" class="stats-card" aria-labelledby="stats-title">
+      <h2 id="stats-title">Daily record</h2>
+      <p id="stats-empty" class="stats-label" hidden>No Daily games yet. Play today's puzzle to start your record.</p>
+      <div id="stats-body">
+        <dl class="stats-summary">
+          <div><dt>Played</dt><dd id="stat-played">0</dd></div>
+          <div><dt>Current streak</dt><dd id="stat-current">0</dd></div>
+          <div><dt>Best streak</dt><dd id="stat-best">0</dd></div>
+        </dl>
+        <p class="stats-label">Score distribution (score / games)</p>
+        <div id="stats-dist"></div>
+      </div>
+    </section>
   </section>
 
   <section id="game" hidden>

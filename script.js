@@ -317,6 +317,76 @@ function completeDailyRun(storage, dateString, scoreValue) {
   return loadDayStreak(storage, dateString);
 }
 
+// --- Daily stats (computed from saved results; nothing new is stored) ---
+// [Adapted from a Claude draft, inc-011 — see report for what changed.]
+
+// Longest consecutive-day run anywhere in the saved dates: for each run,
+// only its last day is checked, reusing computeDayStreak rather than
+// duplicating the streak rule.
+function computeBestStreak(savedDateStrings) {
+  const dates = Array.from(savedDateStrings);
+  const hasNextDay = new Set(dates.map(previousDateString));
+  let best = 0;
+  for (const date of dates) {
+    if (hasNextDay.has(date)) continue; // not the end of a run
+    const streak = computeDayStreak(dates, date);
+    if (streak > best) best = streak;
+  }
+  return best;
+}
+
+// All stats derive from the existing saved Daily results via the existing
+// helpers. Streaks use every saved date (exactly as loadDayStreak does, so
+// the panel can never disagree with the game's own streak); the score
+// distribution counts only valid scores (integers 0-10 — the only values
+// the game ever writes).
+function computeDailyStats(storage, todayString) {
+  const dates = getSavedDailyDates(storage);
+  const distribution = new Array(11).fill(0); // index = score
+  for (const date of dates) {
+    const value = Number(storage.getItem(dailyStorageKey(date)));
+    if (Number.isInteger(value) && value >= 0 && value <= 10) distribution[value]++;
+  }
+  return {
+    gamesPlayed: dates.length,
+    currentStreak: computeDayStreak(dates, todayString),
+    bestStreak: computeBestStreak(dates),
+    distribution
+  };
+}
+
+// Fill the start screen's stats panel from computeDailyStats.
+function renderStats() {
+  if (!document.getElementById("stats-panel")) return;
+  const stats = computeDailyStats(window.localStorage, getTodayDateString());
+  const isEmpty = stats.gamesPlayed === 0;
+  document.getElementById("stats-empty").hidden = !isEmpty;
+  document.getElementById("stats-body").hidden = isEmpty;
+  if (isEmpty) return;
+  document.getElementById("stat-played").textContent = stats.gamesPlayed;
+  document.getElementById("stat-current").textContent = stats.currentStreak;
+  document.getElementById("stat-best").textContent = stats.bestStreak;
+  const maxCount = Math.max(...stats.distribution);
+  const dist = document.getElementById("stats-dist");
+  dist.replaceChildren();
+  for (let score = 10; score >= 0; score--) {
+    const count = stats.distribution[score];
+    if (count === 0) continue; // only scores that occurred, highest first
+    const row = document.createElement("div");
+    row.className = "stats-row";
+    const label = document.createElement("span");
+    label.textContent = score;
+    const bar = document.createElement("span");
+    bar.className = "stats-bar";
+    bar.style.width = (count / maxCount) * 100 + "%";
+    bar.setAttribute("aria-hidden", "true");
+    const value = document.createElement("span");
+    value.textContent = count;
+    row.append(label, bar, value);
+    dist.append(row);
+  }
+}
+
 // --- Share-result text (Daily only) ---
 // Spoiler-free by construction: the text contains only the game name, the
 // daily date, the score, and (when > 0) the day streak — never any
@@ -414,6 +484,7 @@ function nextRound() {
     document.getElementById("end-screen").hidden = false;
     if (mode === "daily") {
       endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
+      renderStats(); // keep the start screen's panel current after a Daily run
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
     } else {
@@ -486,6 +557,7 @@ function showStartScreen() {
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
   streakEl.hidden = dayStreak <= 0;
+  renderStats();
   document.getElementById("start-screen").hidden = false;
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
@@ -526,7 +598,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, buildShareText, copyText, findDatasetItem, buildRevealFacts };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
