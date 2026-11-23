@@ -32,7 +32,7 @@
   }
 
   // --- Dataset integrity ---
-  check("Dataset has exactly 29 items", INVENTIONS.length === 29, `count = ${INVENTIONS.length}`);
+  check("Dataset has exactly 54 items", INVENTIONS.length === 54, `count = ${INVENTIONS.length}`);
   check("Every item has a name and an integer year",
     INVENTIONS.every(i => typeof i.name === "string" && i.name.length > 0 && Number.isInteger(i.year)));
   const names = INVENTIONS.map(i => i.name);
@@ -42,9 +42,9 @@
   // --- Source / yearNote fields (inc-008), names & years unchanged ---
   // The recorded 29-item list (name, year) as of inc-001, in dataset order.
   const RECORDED = [["Printing Press",1440],["Telescope",1608],["Steam Engine",1712],["Hot Air Balloon",1783],["Steam Locomotive",1804],["Bicycle",1817],["Telegraph",1837],["Sewing Machine",1846],["Typewriter",1868],["Telephone",1876],["Phonograph",1877],["Light Bulb",1879],["Automobile",1885],["Radio",1895],["Air Conditioning",1902],["Airplane",1903],["Television",1927],["Helicopter",1939],["Microwave Oven",1946],["Transistor",1947],["Credit Card",1950],["Laser",1960],["Internet (ARPANET)",1969],["Email",1971],["Video Game Console",1972],["Mobile Phone",1973],["Personal Computer",1975],["World Wide Web",1989],["iPhone",2007]];
-  check("Names and years unchanged against the recorded 29-item list",
-    INVENTIONS.length === RECORDED.length && INVENTIONS.every((item, i) => item.name === RECORDED[i][0] && item.year === RECORDED[i][1]),
-    "all 29 name/year pairs compared in order");
+  check("Original 29 items still present with unchanged names and years (recorded list preserved)",
+    RECORDED.every(([recName, recYear]) => INVENTIONS.some(item => item.name === recName && item.year === recYear)),
+    "all 29 recorded name/year pairs found unchanged in the dataset");
   check("Every item has a non-empty source (min 10 chars)",
     INVENTIONS.every(i => typeof i.source === "string" && i.source.trim().length >= 10),
     `shortest source = ${Math.min(...INVENTIONS.map(i => (i.source || "").trim().length))} chars`);
