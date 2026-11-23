@@ -374,15 +374,23 @@ function renderStats() {
     if (count === 0) continue; // only scores that occurred, highest first
     const row = document.createElement("div");
     row.className = "stats-row";
+    row.setAttribute("role", "listitem");
+    // Screen readers get a full-sentence label; the visible score, bar and
+    // count are hidden from them so the row reads once, intelligibly.
+    const srLabel = document.createElement("span");
+    srLabel.className = "sr-only";
+    srLabel.textContent = `${score} out of ${TOTAL_ROUNDS}: ${count} ${count === 1 ? "game" : "games"}`;
     const label = document.createElement("span");
     label.textContent = score;
+    label.setAttribute("aria-hidden", "true");
     const bar = document.createElement("span");
     bar.className = "stats-bar";
     bar.style.width = (count / maxCount) * 100 + "%";
     bar.setAttribute("aria-hidden", "true");
     const value = document.createElement("span");
     value.textContent = count;
-    row.append(label, bar, value);
+    value.setAttribute("aria-hidden", "true");
+    row.append(srLabel, label, bar, value);
     dist.append(row);
   }
 }
@@ -434,6 +442,9 @@ function showRound() {
   btnB.className = "choice";
   document.getElementById("reveal").hidden = true;
   updateHud();
+  // New round: the control that had focus (Next, or a mode button) is now
+  // hidden, so put focus on the first choice — the next action.
+  document.getElementById("choice-a").focus();
 }
 
 function handlePick(pickedIndex) {
@@ -476,6 +487,10 @@ function handlePick(pickedIndex) {
   document.getElementById("next-btn").textContent = round >= TOTAL_ROUNDS ? "See results" : "Next";
   document.getElementById("reveal").hidden = false;
   updateHud();
+  // Announce the outcome and move focus to Next: the picked button is now
+  // disabled, so without this focus would fall back to the top of the page.
+  announce(buildOutcomeAnnouncement(currentPair, pickedIndex, score, round));
+  document.getElementById("next-btn").focus();
 }
 
 function nextRound() {
@@ -497,6 +512,8 @@ function nextRound() {
     document.getElementById("final-mode").textContent = mode === "daily" ? `Daily Puzzle — ${dailyDate}` : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
+    document.getElementById("end-title").focus();
+    announce(buildCompletionAnnouncement(mode === "daily", score, endDayStreak));
     return;
   }
   round++;
@@ -543,15 +560,17 @@ async function handleShare() {
   if (copied) {
     shareTextEl.hidden = true;
     document.getElementById("share-status").textContent = "Copied to clipboard!";
+    announce("Results copied to clipboard.");
   } else {
     // Fallback: show the text in a selectable textarea for manual copying.
     shareTextEl.hidden = false;
     shareTextEl.select();
     document.getElementById("share-status").textContent = "Clipboard unavailable — copy the text below:";
+    announce("Clipboard unavailable. The share text is shown for manual copying.");
   }
 }
 
-function showStartScreen() {
+function showStartScreen(moveFocus) {
   document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
   const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
   const streakEl = document.getElementById("day-streak");
@@ -561,6 +580,42 @@ function showStartScreen() {
   document.getElementById("start-screen").hidden = false;
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
+  // Returning via Change Mode: put focus on the title so keyboard/screen-
+  // reader users land at the top of the screen they chose. Not done on
+  // initial page load (no autofocus).
+  if (moveFocus) document.getElementById("app-title").focus();
+}
+
+// --- Accessibility: live-region announcements (inc-012) ---
+// [Adapted from a Claude draft — see report for what changed.]
+// Message builders are pure so tests can assert the exact wording. The
+// dataset has no BC years, so years are announced as plain numbers.
+function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber) {
+  const [a, b] = pair;
+  const earlier = a.year < b.year ? a : b;
+  const later = earlier === a ? b : a;
+  const picked = pair[pickedIndex];
+  const tail = `Score ${scoreNow}. Round ${roundNumber} of ${TOTAL_ROUNDS}.`;
+  return picked === earlier
+    ? `Correct. ${earlier.name}, ${earlier.year}, came before ${later.name}, ${later.year}. ${tail}`
+    : `Incorrect. You picked ${picked.name}, ${picked.year}. ${earlier.name}, ${earlier.year}, came first. ${tail}`;
+}
+
+function buildCompletionAnnouncement(isDaily, scoreNow, dayStreak) {
+  if (!isDaily) return `Run complete. Final score ${scoreNow} out of ${TOTAL_ROUNDS}.`;
+  return `Daily puzzle complete. Final score ${scoreNow} out of ${TOTAL_ROUNDS}. Day streak: ${dayStreak} ${dayStreak === 1 ? "day" : "days"}.`;
+}
+
+let announceTimer = null;
+// Clear, then write after a short delay so a message is announced even
+// when it repeats the previous one. The region (#sr-status) lives outside
+// every screen section and is never hidden, per the live-region pattern.
+function announce(message) {
+  const el = document.getElementById("sr-status");
+  if (!el) return;
+  if (announceTimer) clearTimeout(announceTimer);
+  el.textContent = "";
+  announceTimer = setTimeout(() => { el.textContent = message; }, 100);
 }
 
 // Pure logic helper exported for Node-based verification (no effect in browser)
@@ -598,7 +653,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -608,7 +663,14 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   document.getElementById("play-again-btn").addEventListener("click", () => startGame(mode));
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
-  document.getElementById("change-mode-btn").addEventListener("click", showStartScreen);
+  document.getElementById("change-mode-btn").addEventListener("click", () => showStartScreen(true));
   document.getElementById("share-btn").addEventListener("click", handleShare);
+  // Held-key guard: with focus moving to Next / first choice after a pick,
+  // a held Enter or Space must not auto-activate the newly focused button.
+  document.addEventListener("keydown", (e) => {
+    if (e.repeat && (e.key === "Enter" || e.key === " ") && e.target && e.target.tagName === "BUTTON") {
+      e.preventDefault();
+    }
+  });
   showStartScreen();
 }

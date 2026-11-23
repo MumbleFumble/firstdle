@@ -238,6 +238,35 @@
       mixed.currentStreak === loadDayStreak(s2, "2026-11-24") && one.currentStreak === loadDayStreak(s1, "2026-11-21"));
   }
 
+  // --- Accessibility (inc-012) ---
+  {
+    const tel = INVENTIONS.find(i => i.name === "Telephone");
+    const bulb = INVENTIONS.find(i => i.name === "Light Bulb");
+    check("A11y: outcome announcement (correct) has outcome, both items with years, score and round",
+      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1) === "Correct. Telephone, 1876, came before Light Bulb, 1879. Score 1. Round 1 of 10.",
+      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1));
+    check("A11y: outcome announcement (incorrect) names the pick and the correct item",
+      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1) === "Incorrect. You picked Light Bulb, 1879. Telephone, 1876, came first. Score 0. Round 1 of 10.",
+      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1));
+    check("A11y: completion announcements (Daily with plural/singular streak, Free Play)",
+      buildCompletionAnnouncement(true, 7, 5) === "Daily puzzle complete. Final score 7 out of 10. Day streak: 5 days." &&
+      buildCompletionAnnouncement(true, 10, 1) === "Daily puzzle complete. Final score 10 out of 10. Day streak: 1 day." &&
+      buildCompletionAnnouncement(false, 7, 0) === "Run complete. Final score 7 out of 10.");
+    const indexHtml = await (await fetch("index.html")).text();
+    const srIdx = indexHtml.indexOf('id="sr-status"');
+    check("A11y: live region present (polite status, outside the screen sections)",
+      srIdx !== -1 && indexHtml.includes('aria-live="polite"') && indexHtml.includes('role="status"') && srIdx < indexHtml.indexOf('id="start-screen"'));
+    const controlIds = ["daily-btn", "free-play-btn", "choice-a", "choice-b", "next-btn", "share-btn", "play-again-btn", "change-mode-btn"];
+    check("A11y: every interactive control is a native button (keyboard-operable)",
+      controlIds.every(id => new RegExp(`<button[^>]*id="${id}"`).test(indexHtml)),
+      `${controlIds.length} controls checked`);
+    check("A11y: landmarks and labelling present (main, game heading, choices group, stats list)",
+      indexHtml.includes("<main") && indexHtml.includes('id="game-title"') && indexHtml.includes('role="group"') && indexHtml.includes('id="stats-dist" role="list" aria-label="Score distribution"'));
+    const css = await (await fetch("style.css")).text();
+    check("A11y: visible focus style rule present (:focus-visible with an outline)",
+      /:focus-visible\s*\{[^}]*outline:/.test(css) && css.includes(".sr-only"));
+  }
+
   // --- Frozen schedule (puzzles.json) ---
   // The frozen range, as stated in the inc-006 report.
   const FROZEN_START = "2026-11-21";

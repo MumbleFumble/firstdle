@@ -8,7 +8,8 @@
 </head>
 <body>
 <main class="container">
-  <h1>Firstdle</h1>
+  <h1 id="app-title" tabindex="-1">Firstdle</h1>
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <p class="subtitle">Which was invented first?</p>
 
   <section id="start-screen">
@@ -29,12 +30,13 @@
           <div><dt>Best streak</dt><dd id="stat-best">0</dd></div>
         </dl>
         <p class="stats-label">Score distribution (score / games)</p>
-        <div id="stats-dist"></div>
+        <div id="stats-dist" role="list" aria-label="Score distribution"></div>
       </div>
     </section>
   </section>
 
-  <section id="game" hidden>
+  <section id="game" aria-labelledby="game-title" hidden>
+    <h2 id="game-title" class="sr-only">Current round</h2>
     <div class="hud">
       <span id="mode-label"></span>
       <span id="round">Round 1 / 10</span>
@@ -43,9 +45,9 @@
       <span id="best-streak">Best: 0</span>
     </div>
 
-    <div class="choices">
+    <div class="choices" role="group" aria-label="Which was invented first?">
       <button id="choice-a" class="choice" type="button"></button>
-      <div class="vs">vs</div>
+      <div class="vs" aria-hidden="true">vs</div>
       <button id="choice-b" class="choice" type="button"></button>
     </div>
 
@@ -62,7 +64,7 @@
   </section>
 
   <section id="end-screen" hidden>
-    <h2>Run complete!</h2>
+    <h2 id="end-title" tabindex="-1">Run complete!</h2>
     <p id="final-mode"></p>
     <p id="final-score"></p>
     <p id="final-streak"></p>
