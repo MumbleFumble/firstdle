@@ -32,7 +32,7 @@
   }
 
   // --- Dataset integrity ---
-  check("Dataset has exactly 54 items", INVENTIONS.length === 54, `count = ${INVENTIONS.length}`);
+  check("Dataset has exactly 79 items", INVENTIONS.length === 79, `count = ${INVENTIONS.length}`);
   check("Every item has a name and an integer year",
     INVENTIONS.every(i => typeof i.name === "string" && i.name.length > 0 && Number.isInteger(i.year)));
   const names = INVENTIONS.map(i => i.name);
