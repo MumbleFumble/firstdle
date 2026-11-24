@@ -477,6 +477,63 @@ function pickPair() {
   return pickPairWithRng(Math.random, usedPairKeys);
 }
 
+// --- Free Play difficulty bands (inc-017, v2 step 1) ---
+// [Adapted from a Claude draft — see report for what changed.]
+// Daily mode never touches any of this: it serves runPairs from the
+// frozen schedule. The difficulty choice is a plain variable, reset to
+// Standard on every page load and never stored.
+let difficulty = "standard";
+
+// The band of a pair, from the absolute gap between its years:
+// Easy >= 100, Standard 40-99, Hard < 40.
+function difficultyBand(itemA, itemB) {
+  const gap = Math.abs(itemA.year - itemB.year);
+  if (gap >= 100) return "easy";
+  if (gap >= 40) return "standard";
+  return "hard";
+}
+
+// Every dataset pair in a band (dataset order, i < j).
+function bandPairs(band) {
+  const out = [];
+  for (let i = 0; i < INVENTIONS.length; i++) {
+    for (let j = i + 1; j < INVENTIONS.length; j++) {
+      if (difficultyBand(INVENTIONS[i], INVENTIONS[j]) === band) out.push([INVENTIONS[i], INVENTIONS[j]]);
+    }
+  }
+  return out;
+}
+
+// Pick a Free Play pair in the selected band, reusing the no-repeated-pair
+// rule. Fallback order (declared in the inc-017 report): (i) random
+// attempts with band + no-repeat; (ii) a random pick from the unused
+// in-band pairs; (iii) relax the NO-REPEAT rule only — never the band —
+// avoiding the pair just shown when possible; (iv) throw if the band has
+// no pairs at all. Always terminates.
+function pickFreePlayPair(rng, used, band, lastPairKey) {
+  for (let attempt = 0; attempt < 1000; attempt++) {
+    const ca = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    const cb = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    if (ca === cb) continue;
+    if (difficultyBand(ca, cb) !== band) continue;
+    const k = pairKey(ca, cb);
+    if (used.has(k)) continue;
+    used.add(k);
+    return rng() < 0.5 ? [ca, cb] : [cb, ca];
+  }
+  const inBand = bandPairs(band);
+  if (inBand.length === 0) throw new Error(`pickFreePlayPair: no pairs in band "${band}"`);
+  const unused = inBand.filter(([a, b]) => !used.has(pairKey(a, b)));
+  let candidates = unused;
+  if (candidates.length === 0) {
+    const notLast = inBand.filter(([a, b]) => pairKey(a, b) !== lastPairKey);
+    candidates = notLast.length ? notLast : inBand;
+  }
+  const [a, b] = candidates[Math.floor(rng() * candidates.length)];
+  used.add(pairKey(a, b));
+  return rng() < 0.5 ? [a, b] : [b, a];
+}
+
 // Deterministic Daily run: same date string always yields the same
 // TOTAL_ROUNDS pairs in the same order, in any browser / on any reload.
 function generateDailyPairs(dateString) {
@@ -730,7 +787,7 @@ function updateHud() {
 
 function showRound() {
   answered = false;
-  currentPair = runPairs ? runPairs[round - 1] : pickPair();
+  currentPair = runPairs ? runPairs[round - 1] : pickFreePlayPair(Math.random, usedPairKeys, difficulty, currentPair ? pairKey(currentPair[0], currentPair[1]) : null);
   const [a, b] = currentPair;
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -837,6 +894,8 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
+  // Difficulty selector is Free Play only; Daily never offers it (inc-017).
+  document.getElementById("difficulty").hidden = mode !== "free";
   if (mode === "daily") {
     // Serve today's puzzle from the frozen schedule when in range;
     // getDailyPairs falls back to seeded generation otherwise.
@@ -953,7 +1012,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -963,6 +1022,11 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   document.getElementById("play-again-btn").addEventListener("click", () => startGame(mode));
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
+  // Changing difficulty takes effect from the next pair: `difficulty` is
+  // read when a pair is generated, never stored at run start (inc-017).
+  document.getElementById("difficulty").addEventListener("change", (e) => {
+    if (e.target && e.target.name === "difficulty") difficulty = e.target.value;
+  });
   document.getElementById("change-mode-btn").addEventListener("click", () => showStartScreen(true));
   document.getElementById("share-btn").addEventListener("click", handleShare);
   // Held-key guard: with focus moving to Next / first choice after a pick,

@@ -328,6 +328,75 @@
       `${new Set(frozen1121Names).size} distinct items in 20 slots, served unchanged`);
   }
 
+  // --- Difficulty bands (inc-017): edges, seeded generation, fallbacks,
+  // and the daily path still verbatim after free-play generation. ---
+  {
+    const y = (year) => ({ name: `Y${year}`, year });
+    check("difficultyBand edges: gap 100 easy, 99 standard, 40 standard, 39 hard",
+      difficultyBand(y(1900), y(2000)) === "easy" && difficultyBand(y(1900), y(1999)) === "standard" &&
+      difficultyBand(y(1900), y(1940)) === "standard" && difficultyBand(y(1900), y(1939)) === "hard" &&
+      difficultyBand(y(2000), y(1900)) === "easy",
+      "edges verified both directions");
+
+    for (const band of ["easy", "standard", "hard"]) {
+      const rngB = mulberry32(20261124);
+      const usedB = new Set();
+      const seen = new Set();
+      let allInBand = true, noRepeats = true;
+      for (let i = 0; i < 30; i++) {
+        const [a, b] = pickFreePlayPair(rngB, usedB, band, null);
+        if (difficultyBand(a, b) !== band) allInBand = false;
+        const k = pairKey(a, b);
+        if (seen.has(k)) noRepeats = false;
+        seen.add(k);
+      }
+      check(`Seeded free-play generation respects the ${band} band (30 pairs)`, allInBand && noRepeats,
+        `30 pairs generated, all in band: ${allInBand}, no repeats: ${noRepeats}`);
+    }
+
+    // Fallback (ii): an rng that always draws the same item defeats the
+    // random attempts; the picker must still return an unused in-band pair.
+    {
+      const usedF = new Set();
+      const [a, b] = pickFreePlayPair(() => 0, usedF, "standard", null);
+      check("Fallback returns an unused in-band pair when random attempts fail",
+        difficultyBand(a, b) === "standard" && usedF.has(pairKey(a, b)),
+        `pair ${a.name}/${b.name} is standard and was marked used`);
+    }
+
+    // Fallback (iii): with every hard pair already used, a repeat is
+    // allowed but the band is never relaxed, and the pair just shown is
+    // avoided when alternatives exist.
+    {
+      const usedAll = new Set();
+      let firstHardKey = null, hardCount = 0;
+      for (let i = 0; i < INVENTIONS.length; i++) {
+        for (let j = i + 1; j < INVENTIONS.length; j++) {
+          if (difficultyBand(INVENTIONS[i], INVENTIONS[j]) === "hard") {
+            const k = pairKey(INVENTIONS[i], INVENTIONS[j]);
+            usedAll.add(k);
+            if (firstHardKey === null) firstHardKey = k;
+            hardCount++;
+          }
+        }
+      }
+      const [a, b] = pickFreePlayPair(mulberry32(7), usedAll, "hard", firstHardKey);
+      check("Fallback relaxes no-repeat before the band (repeat allowed, band kept, last pair avoided)",
+        difficultyBand(a, b) === "hard" && pairKey(a, b) !== firstHardKey,
+        `all ${hardCount} hard pairs pre-used; returned ${a.name}/${b.name} (hard, not the last-shown pair)`);
+    }
+
+    // Regression: after all that free-play generation, the daily path
+    // still returns the frozen pairs verbatim.
+    const schedResp = await fetch("puzzles.json");
+    const sched = await schedResp.json();
+    const dailyPairs = getDailyPairs("2026-11-21", sched);
+    const expected = sched["2026-11-21"].map(([a, b]) => `${a.name}/${b.name}`).join(",");
+    const actual = dailyPairs.map(([a, b]) => `${a.name}/${b.name}`).join(",");
+    check("Daily path still returns the frozen pairs verbatim after free-play generation",
+      actual === expected, "2026-11-21 sequence matches puzzles.json exactly");
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;

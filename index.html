@@ -51,6 +51,18 @@
       <button id="choice-b" class="choice" type="button"></button>
     </div>
 
+    <fieldset class="difficulty" id="difficulty" hidden>
+      <legend>Difficulty</legend>
+      <div class="diff-row">
+        <input type="radio" name="difficulty" id="diff-easy" value="easy" autocomplete="off">
+        <label for="diff-easy">Easy</label>
+        <input type="radio" name="difficulty" id="diff-standard" value="standard" autocomplete="off" checked>
+        <label for="diff-standard">Standard</label>
+        <input type="radio" name="difficulty" id="diff-hard" value="hard" autocomplete="off">
+        <label for="diff-hard">Hard</label>
+      </div>
+    </fieldset>
+
     <div id="reveal" class="reveal" hidden>
       <p id="reveal-result"></p>
       <p id="reveal-years"></p>

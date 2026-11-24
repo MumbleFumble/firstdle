@@ -41,6 +41,15 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .stats-row { display: grid; grid-template-columns: 2.5ch 1fr 3ch; gap: 8px; align-items: center; margin-top: 4px; font-size: 0.875rem; }
 .stats-bar { height: 10px; min-width: 4px; border-radius: 5px; background: #1a1a2e; justify-self: start; }
 #share-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: none; border-radius: 8px; background: #1a1a2e; color: #fff; cursor: pointer; }
+/* Free Play difficulty selector (inc-017): native radios styled with the
+   two existing button styles — white/outline unselected, dark filled selected. */
+.difficulty { border: 0; padding: 0; margin: 16px 0 0; }
+.difficulty legend { font-size: 0.9rem; color: #555; padding: 0; margin-bottom: 6px; }
+.diff-row { display: flex; gap: 8px; }
+.difficulty input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.difficulty label { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; background: #fff; color: #1a1a2e; border: 2px solid #1a1a2e; border-radius: 8px; cursor: pointer; font-weight: 700; }
+.difficulty input:checked + label { background: #1a1a2e; color: #fff; }
+.difficulty input:focus-visible + label { outline: 3px solid #1a1a2e; outline-offset: 2px; }
 #share-btn:hover { background: #2d2d4a; }
 #share-text { margin-top: 8px; max-width: 100%; font: inherit; padding: 8px; }
 @media (max-width: 480px) {
