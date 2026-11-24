@@ -397,6 +397,39 @@
       actual === expected, "2026-11-21 sequence matches puzzles.json exactly");
   }
 
+  // --- Practice mode (inc-018): end condition, tally, band generation,
+  // and the no-recording guarantee at the single storage entry point. ---
+  {
+    check("Practice never completes at TOTAL_ROUNDS; Daily/Free Play complete at 10",
+      runIsComplete("practice", 10) === false && runIsComplete("practice", 11) === false &&
+      runIsComplete("practice", 25) === false && runIsComplete("free", 10) === true &&
+      runIsComplete("daily", 10) === true && runIsComplete("free", 9) === false,
+      "runIsComplete: practice endless, scored modes end at 10");
+
+    let tally = { played: 0, correct: 0 };
+    const before = tally;
+    for (const wasCorrect of [true, false, true, true, false]) tally = tallyPracticePick(tally, wasCorrect);
+    check("Practice tally counts a scripted sequence of picks exactly",
+      tally.played === 5 && tally.correct === 3 && before.played === 0 && before.correct === 0,
+      `sequence C/W/C/C/W -> played ${tally.played}, correct ${tally.correct}; input tally not mutated`);
+
+    const rngP = mulberry32(4242);
+    const usedP = new Set();
+    let practiceInBand = true;
+    for (let i = 0; i < 30; i++) {
+      const [a, b] = pickFreePlayPair(rngP, usedP, "hard", null);
+      if (difficultyBand(a, b) !== "hard") practiceInBand = false;
+    }
+    check("Practice generation (same band-aware path as Free Play) respects the selected band",
+      practiceInBand, "30 seeded hard-band pairs generated for a practice-style run, all in band");
+
+    const practiceStorage = { _map: new Map(), getItem(k) { return this._map.has(k) ? this._map.get(k) : null; }, setItem(k, v) { this._map.set(k, String(v)); }, removeItem(k) { this._map.delete(k); } };
+    const practiceResult = recordGameResult(practiceStorage, "practice", "2026-11-24", 7);
+    check("A practice result is never recorded (single storage entry point refuses non-Daily modes)",
+      practiceResult === false && practiceStorage._map.size === 0,
+      `recordGameResult(practice) returned ${practiceResult}, storage holds ${practiceStorage._map.size} keys`);
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;

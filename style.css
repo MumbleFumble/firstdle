@@ -22,8 +22,12 @@ h1 { margin: 8px 0 4px; font-size: 2.2rem; }
 .mode-choices button, #change-mode-btn { padding: 12px 28px; font-size: 1rem; font-weight: 700; border-radius: 8px; cursor: pointer; }
 #daily-btn { border: none; background: #1a1a2e; color: #fff; }
 #daily-btn:hover { background: #2d2d4a; }
-#free-play-btn, #change-mode-btn { border: 2px solid #1a1a2e; background: #fff; color: #1a1a2e; }
-#free-play-btn:hover, #change-mode-btn:hover { background: #eef2ff; }
+#free-play-btn, #practice-btn, #change-mode-btn { border: 2px solid #1a1a2e; background: #fff; color: #1a1a2e; }
+#free-play-btn:hover, #practice-btn:hover, #change-mode-btn:hover { background: #eef2ff; }
+/* Practice mode's end control (inc-018): the secondary button style at a
+   compact size, sitting in the HUD row so it is reachable at all times. */
+#end-practice-btn { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 2px solid #1a1a2e; border-radius: 8px; background: #fff; color: #1a1a2e; cursor: pointer; }
+#end-practice-btn:hover { background: #eef2ff; }
 #change-mode-btn { margin-top: 12px; margin-left: 8px; }
 .daily-date { color: #555; }
 /* Accessibility (inc-012) — adapted from a Claude draft, see report. */

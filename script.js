@@ -473,10 +473,6 @@ function pickPairWithRng(rng, used, usedItems) {
   return rng() < 0.5 ? [a, b] : [b, a];
 }
 
-function pickPair() {
-  return pickPairWithRng(Math.random, usedPairKeys);
-}
-
 // --- Free Play difficulty bands (inc-017, v2 step 1) ---
 // [Adapted from a Claude draft — see report for what changed.]
 // Daily mode never touches any of this: it serves runPairs from the
@@ -502,6 +498,24 @@ function bandPairs(band) {
     }
   }
   return out;
+}
+
+// --- Practice mode (inc-018, v2 step 2) ---
+// [Adapted from a Claude draft — see report for what changed.]
+// Practice is endless, unscored and unrecorded: its tally lives only in
+// this variable, is reset on every Practice start, and is never written
+// to any storage key.
+let practiceTally = { played: 0, correct: 0 };
+
+// Pure: advance a practice tally by one answered round.
+function tallyPracticePick(tally, wasCorrect) {
+  return { played: tally.played + 1, correct: tally.correct + (wasCorrect ? 1 : 0) };
+}
+
+// Pure: a run ends at TOTAL_ROUNDS in Daily and Free Play; Practice
+// never ends on its own (only via the End practice control).
+function runIsComplete(modeValue, roundValue) {
+  return modeValue !== "practice" && roundValue >= TOTAL_ROUNDS;
 }
 
 // Pick a Free Play pair in the selected band, reusing the no-repeated-pair
@@ -778,9 +792,18 @@ async function copyText(text, clipboard) {
 let endDayStreak = 0;
 
 function updateHud() {
-  document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : "Free Play";
-  document.getElementById("round").textContent = `Round ${Math.min(round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
-  document.getElementById("score").textContent = `Score: ${score}`;
+  document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : mode === "practice" ? "Practice" : "Free Play";
+  if (mode === "practice") {
+    // No fixed total, no "Score": the round number alone, and the
+    // session tally as a running count (inc-018).
+    document.getElementById("round").textContent = `Round ${round}`;
+    document.getElementById("score").textContent = `Correct: ${practiceTally.correct} of ${practiceTally.played}`;
+  } else {
+    document.getElementById("round").textContent = `Round ${Math.min(round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`;
+    document.getElementById("score").textContent = `Score: ${score}`;
+  }
+  document.getElementById("streak").hidden = mode === "practice";
+  document.getElementById("best-streak").hidden = mode === "practice";
   document.getElementById("streak").textContent = `Streak: ${streak}`;
   document.getElementById("best-streak").textContent = `Best: ${bestStreak}`;
 }
@@ -819,6 +842,8 @@ function handlePick(pickedIndex) {
   } else {
     streak = 0;
   }
+  // A practice round counts as played once it is answered (inc-018).
+  if (mode === "practice") practiceTally = tallyPracticePick(practiceTally, isCorrect);
 
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -841,19 +866,43 @@ function handlePick(pickedIndex) {
   sourceEl.textContent = facts.sourceText;
   sourceEl.hidden = !facts.sourceText;
   document.getElementById("reveal-facts").hidden = !facts.noteText && !facts.sourceText;
-  document.getElementById("next-btn").textContent = round >= TOTAL_ROUNDS ? "See results" : "Next";
+  document.getElementById("next-btn").textContent = mode !== "practice" && round >= TOTAL_ROUNDS ? "See results" : "Next";
   document.getElementById("reveal").hidden = false;
   updateHud();
   // Announce the outcome and move focus to Next: the picked button is now
   // disabled, so without this focus would fall back to the top of the page.
-  announce(buildOutcomeAnnouncement(currentPair, pickedIndex, score, round));
+  // Practice announcements carry the tally instead of a score/total tail.
+  announce(mode === "practice"
+    ? buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, `Correct ${practiceTally.correct} of ${practiceTally.played}. Round ${round}.`)
+    : buildOutcomeAnnouncement(currentPair, pickedIndex, score, round));
   document.getElementById("next-btn").focus();
 }
 
+// End a Practice run (the End practice control): show the session tally
+// on the shared end screen with practice-only wording. Writes nothing to
+// storage, offers no share; the tally is discarded when the player leaves
+// (it is reset by the next Practice start and never persisted).
+function endPractice() {
+  if (mode !== "practice") return;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = false;
+  document.getElementById("end-title").textContent = "Practice over";
+  document.getElementById("final-mode").textContent = "Practice · not saved";
+  document.getElementById("final-score").textContent = `Rounds played: ${practiceTally.played}`;
+  document.getElementById("final-streak").textContent = `Correct picks: ${practiceTally.correct}`;
+  document.getElementById("final-day-streak").textContent = "";
+  document.getElementById("share-btn").hidden = true;
+  document.getElementById("share-status").textContent = "";
+  document.getElementById("share-text").hidden = true;
+  document.getElementById("end-title").focus();
+  announce(`Practice over. ${practiceTally.played} rounds played, ${practiceTally.correct} correct picks. Nothing was saved.`);
+}
+
 function nextRound() {
-  if (round >= TOTAL_ROUNDS) {
+  if (runIsComplete(mode, round)) {
     document.getElementById("game").hidden = true;
     document.getElementById("end-screen").hidden = false;
+    document.getElementById("end-title").textContent = "Game over";
     if (mode === "daily") {
       endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
       renderStats(); // keep the start screen's panel current after a Daily run
@@ -878,11 +927,12 @@ function nextRound() {
 }
 
 function startGame(selectedMode) {
-  mode = selectedMode === "daily" ? "daily" : "free";
+  mode = selectedMode === "daily" ? "daily" : selectedMode === "practice" ? "practice" : "free";
   round = 1;
   score = 0;
   streak = 0;
   bestStreak = 0;
+  practiceTally = { played: 0, correct: 0 };
   usedPairKeys = new Set();
   if (mode === "daily") {
     dailyDate = getTodayDateString();
@@ -894,8 +944,10 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
-  // Difficulty selector is Free Play only; Daily never offers it (inc-017).
-  document.getElementById("difficulty").hidden = mode !== "free";
+  // Difficulty selector is offered in Free Play and Practice, never in
+  // Daily (inc-017/inc-018). The End practice control is Practice only.
+  document.getElementById("difficulty").hidden = mode === "daily";
+  document.getElementById("end-practice-btn").hidden = mode !== "practice";
   if (mode === "daily") {
     // Serve today's puzzle from the frozen schedule when in range;
     // getDailyPairs falls back to seeded generation otherwise.
@@ -949,12 +1001,12 @@ function showStartScreen(moveFocus) {
 // [Adapted from a Claude draft — see report for what changed.]
 // Message builders are pure so tests can assert the exact wording. The
 // dataset has no BC years, so years are announced as plain numbers.
-function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber) {
+function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber, tailOverride) {
   const [a, b] = pair;
   const earlier = a.year < b.year ? a : b;
   const later = earlier === a ? b : a;
   const picked = pair[pickedIndex];
-  const tail = `Score ${scoreNow}. Round ${roundNumber} of ${TOTAL_ROUNDS}.`;
+  const tail = tailOverride || `Score ${scoreNow}. Round ${roundNumber} of ${TOTAL_ROUNDS}.`;
   return picked === earlier
     ? `Correct. ${earlier.name}, ${earlier.year}, came before ${later.name}, ${later.year}. ${tail}`
     : `Incorrect. You picked ${picked.name}, ${picked.year}. ${earlier.name}, ${earlier.year}, came first. ${tail}`;
@@ -1012,7 +1064,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1022,6 +1074,8 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   document.getElementById("play-again-btn").addEventListener("click", () => startGame(mode));
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
+  document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));
+  document.getElementById("end-practice-btn").addEventListener("click", endPractice);
   // Changing difficulty takes effect from the next pair: `difficulty` is
   // read when a pair is generated, never stored at run start (inc-017).
   document.getElementById("difficulty").addEventListener("change", (e) => {
