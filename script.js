@@ -489,15 +489,45 @@ function difficultyBand(itemA, itemB) {
   return "hard";
 }
 
-// Every dataset pair in a band (dataset order, i < j).
-function bandPairs(band) {
+// Every pair from a pool of items (dataset order, i < j).
+function poolPairs(pool) {
   const out = [];
-  for (let i = 0; i < INVENTIONS.length; i++) {
-    for (let j = i + 1; j < INVENTIONS.length; j++) {
-      if (difficultyBand(INVENTIONS[i], INVENTIONS[j]) === band) out.push([INVENTIONS[i], INVENTIONS[j]]);
-    }
+  for (let i = 0; i < pool.length; i++) {
+    for (let j = i + 1; j < pool.length; j++) out.push([pool[i], pool[j]]);
   }
   return out;
+}
+
+// --- Themes (inc-019, v2 step 3) ---
+// [Selector layout and the single-pair fallback refinement adapted from
+// a Claude draft — see report.] Themes are named lists of dataset item
+// NAMES only (no dataset field is added). "all" is the default and means
+// the whole dataset, not the union of the themes.
+const THEMES = {
+  computing: { label: "Computing & Communication", items: ["Mechanical Calculator", "Telegraph", "Typewriter", "Telephone", "Tabulating Machine", "Radio", "Television", "FM Radio", "Photocopier", "Electronic Computer (ENIAC)", "Transistor", "Integrated Circuit", "Computer Mouse", "Internet (ARPANET)", "Email", "Video Game Console", "Mobile Phone", "Personal Computer", "World Wide Web", "Web Browser", "Google Search", "Wi-Fi", "Bluetooth", "iPhone", "Quantum Computer"] },
+  transport: { label: "Transport", items: ["Submarine", "Hot Air Balloon", "Steam Locomotive", "Steamboat", "Bicycle", "Elevator", "Internal Combustion Engine", "Automobile", "Diesel Engine", "Zeppelin", "Airplane", "Traffic Light", "Tank", "Liquid-Fuel Rocket", "Jet Engine", "Helicopter", "Artificial Satellite", "Hovercraft", "GPS", "Space Shuttle", "Reusable Rocket"] },
+  home: { label: "Home & Everyday", items: ["Paper", "Eyeglasses", "Piano", "Franklin Stove", "Gas Lighting", "Tin Can", "Safety Pin", "Sewing Machine", "Lawn Mower", "Light Bulb", "Dishwasher", "Vacuum Cleaner", "Neon Lamp", "Zipper", "Nylon", "Air Conditioning", "Microwave Oven", "Frozen Food", "Credit Card", "Post-it Note", "ATM", "Barcode", "LED"] },
+  science: { label: "Science & Measurement", items: ["Magnetic Compass", "Compound Microscope", "Telescope", "Barometer", "Pendulum Clock", "Thermometer", "Sextant", "Marine Chronometer", "Lightning Rod", "Electric Battery", "Electromagnet", "Bunsen Burner", "Sonar", "Geiger Counter", "Atomic Clock", "Laser", "Solar Cell", "MRI Scanner", "Graphene", "Nuclear Fusion Ignition"] },
+};
+
+// Session-only theme choice, exactly like difficulty: a plain variable,
+// never stored. Daily never reads it.
+let theme = "all";
+
+// The dataset items belonging to a theme, in dataset order.
+// Returns null for "all" (no restriction — the whole dataset).
+function themeItems(themeId) {
+  if (!themeId || themeId === "all" || !THEMES[themeId]) return null;
+  const wanted = new Set(THEMES[themeId].items);
+  return INVENTIONS.filter(item => wanted.has(item.name));
+}
+
+// A pair is in a theme only if BOTH items are.
+function pairInTheme(pair, themeId) {
+  const items = themeItems(themeId);
+  if (!items) return true;
+  const names = new Set(items.map(item => item.name));
+  return names.has(pair[0].name) && names.has(pair[1].name);
 }
 
 // --- Practice mode (inc-018, v2 step 2) ---
@@ -518,16 +548,21 @@ function runIsComplete(modeValue, roundValue) {
   return modeValue !== "practice" && roundValue >= TOTAL_ROUNDS;
 }
 
-// Pick a Free Play pair in the selected band, reusing the no-repeated-pair
-// rule. Fallback order (declared in the inc-017 report): (i) random
-// attempts with band + no-repeat; (ii) a random pick from the unused
-// in-band pairs; (iii) relax the NO-REPEAT rule only — never the band —
-// avoiding the pair just shown when possible; (iv) throw if the band has
-// no pairs at all. Always terminates.
-function pickFreePlayPair(rng, used, band, lastPairKey) {
+// Pick a Free Play/Practice pair in the selected band from the given
+// pool (the whole dataset, or one theme's items). Fallback ladder
+// (inc-017, extended inc-019): (i) random attempts with band +
+// no-repeat; (ii) a random pick from the unused in-band pairs;
+// (iii) relax the NO-REPEAT rule only — needs at least 2 in-band pairs
+// to alternate between; (iv) relax the BAND — only when the in-band
+// pool is empty or a single used-up pair — serving an in-pool pair
+// from any band, unused first; (v) throw if the pool has < 2 items.
+// The pool (theme) is NEVER relaxed. Always terminates.
+function pickFreePlayPair(rng, used, band, lastPairKey, poolItems) {
+  const pool = poolItems || INVENTIONS;
+  if (pool.length < 2) throw new Error("pickFreePlayPair: fewer than 2 items in the pool");
   for (let attempt = 0; attempt < 1000; attempt++) {
-    const ca = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
-    const cb = INVENTIONS[Math.floor(rng() * INVENTIONS.length)];
+    const ca = pool[Math.floor(rng() * pool.length)];
+    const cb = pool[Math.floor(rng() * pool.length)];
     if (ca === cb) continue;
     if (difficultyBand(ca, cb) !== band) continue;
     const k = pairKey(ca, cb);
@@ -535,17 +570,23 @@ function pickFreePlayPair(rng, used, band, lastPairKey) {
     used.add(k);
     return rng() < 0.5 ? [ca, cb] : [cb, ca];
   }
-  const inBand = bandPairs(band);
-  if (inBand.length === 0) throw new Error(`pickFreePlayPair: no pairs in band "${band}"`);
-  const unused = inBand.filter(([a, b]) => !used.has(pairKey(a, b)));
-  let candidates = unused;
-  if (candidates.length === 0) {
+  const serve = (candidates) => {
+    const [a, b] = candidates[Math.floor(rng() * candidates.length)];
+    used.add(pairKey(a, b));
+    return rng() < 0.5 ? [a, b] : [b, a];
+  };
+  const allPairs = poolPairs(pool);
+  const inBand = allPairs.filter(([a, b]) => difficultyBand(a, b) === band);
+  const unusedInBand = inBand.filter(([a, b]) => !used.has(pairKey(a, b)));
+  if (unusedInBand.length) return serve(unusedInBand);
+  if (inBand.length >= 2) {
     const notLast = inBand.filter(([a, b]) => pairKey(a, b) !== lastPairKey);
-    candidates = notLast.length ? notLast : inBand;
+    return serve(notLast.length ? notLast : inBand);
   }
-  const [a, b] = candidates[Math.floor(rng() * candidates.length)];
-  used.add(pairKey(a, b));
-  return rng() < 0.5 ? [a, b] : [b, a];
+  const unusedAny = allPairs.filter(([a, b]) => !used.has(pairKey(a, b)));
+  if (unusedAny.length) return serve(unusedAny);
+  const notLastAny = allPairs.filter(([a, b]) => pairKey(a, b) !== lastPairKey);
+  return serve(notLastAny.length ? notLastAny : allPairs);
 }
 
 // Deterministic Daily run: same date string always yields the same
@@ -810,7 +851,7 @@ function updateHud() {
 
 function showRound() {
   answered = false;
-  currentPair = runPairs ? runPairs[round - 1] : pickFreePlayPair(Math.random, usedPairKeys, difficulty, currentPair ? pairKey(currentPair[0], currentPair[1]) : null);
+  currentPair = runPairs ? runPairs[round - 1] : pickFreePlayPair(Math.random, usedPairKeys, difficulty, currentPair ? pairKey(currentPair[0], currentPair[1]) : null, themeItems(theme));
   const [a, b] = currentPair;
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -944,9 +985,11 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
-  // Difficulty selector is offered in Free Play and Practice, never in
-  // Daily (inc-017/inc-018). The End practice control is Practice only.
+  // Difficulty and theme selectors are offered in Free Play and
+  // Practice, never in Daily (inc-017/inc-018/inc-019). The End
+  // practice control is Practice only.
   document.getElementById("difficulty").hidden = mode === "daily";
+  document.getElementById("theme").hidden = mode === "daily";
   document.getElementById("end-practice-btn").hidden = mode !== "practice";
   if (mode === "daily") {
     // Serve today's puzzle from the frozen schedule when in range;
@@ -1064,7 +1107,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1080,6 +1123,10 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   // read when a pair is generated, never stored at run start (inc-017).
   document.getElementById("difficulty").addEventListener("change", (e) => {
     if (e.target && e.target.name === "difficulty") difficulty = e.target.value;
+  });
+  // Same rule for theme: read at generation time, never stored (inc-019).
+  document.getElementById("theme").addEventListener("change", (e) => {
+    if (e.target && e.target.name === "theme") theme = e.target.value;
   });
   document.getElementById("change-mode-btn").addEventListener("click", () => showStartScreen(true));
   document.getElementById("share-btn").addEventListener("click", handleShare);

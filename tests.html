@@ -430,6 +430,62 @@
       `recordGameResult(practice) returned ${practiceResult}, storage holds ${practiceStorage._map.size} keys`);
   }
 
+  // --- Themes (inc-019): name integrity, counts, themed generation,
+  // and the band-relaxation fallback (theme never relaxed). ---
+  {
+    const datasetNames = new Set(INVENTIONS.map(i => i.name));
+    const counts = {};
+    let allNamesExist = true, countsOk = true;
+    for (const [id, def] of Object.entries(THEMES)) {
+      counts[id] = def.items.length;
+      if (!def.items.every(n => datasetNames.has(n))) allNamesExist = false;
+      if (themeItems(id).length !== def.items.length || def.items.length < 20) countsOk = false;
+    }
+    check("Every theme name exists in the dataset (no dangling names)",
+      allNamesExist, `themes checked: ${Object.keys(THEMES).join(", ")}`);
+    check("Each theme's resolved item count matches its list and is at least 20",
+      countsOk, `counts: computing ${counts.computing}, transport ${counts.transport}, home ${counts.home}, science ${counts.science}`);
+    check("'All themes' means the whole dataset (no restriction)",
+      themeItems("all") === null && pairInTheme([INVENTIONS[0], INVENTIONS[128]], "all") === true,
+      "themeItems('all') is null; any pair is in-theme");
+
+    for (const id of Object.keys(THEMES)) {
+      const rngT = mulberry32(777);
+      const usedT = new Set();
+      const pool = themeItems(id);
+      let allInTheme = true;
+      for (let i = 0; i < 20; i++) {
+        const pair = pickFreePlayPair(rngT, usedT, "standard", null, pool);
+        if (!pairInTheme(pair, id)) allInTheme = false;
+      }
+      check(`Seeded themed generation serves only in-theme pairs (${THEMES[id].label})`,
+        allInTheme, `20 seeded standard-band pairs, all in-theme: ${allInTheme}`);
+    }
+
+    // Band relaxation: a pool whose years all sit within 40 years of each
+    // other has NO easy pairs; generation under "easy" must relax the
+    // band but stay inside the pool.
+    {
+      const cluster = INVENTIONS.filter(i => i.year >= 2012);
+      const pair = pickFreePlayPair(mulberry32(31), new Set(), "easy", null, cluster);
+      check("Band is relaxed when the theme has no pair in the band (theme never relaxed)",
+        cluster.includes(pair[0]) && cluster.includes(pair[1]) && difficultyBand(pair[0], pair[1]) === "hard",
+        `easy requested over the 2012-2022 cluster; served ${pair[0].name}/${pair[1].name} (in-pool, band relaxed to hard)`);
+    }
+
+    // Single-pair refinement: a pool with exactly ONE easy pair serves
+    // it once, then relaxes the band rather than repeating it.
+    {
+      const trio = [{ name: "T1", year: 1900 }, { name: "T2", year: 2000 }, { name: "T3", year: 1950 }];
+      const usedS = new Set();
+      const first = pickFreePlayPair(mulberry32(5), usedS, "easy", null, trio);
+      const second = pickFreePlayPair(mulberry32(6), usedS, "easy", pairKey(first[0], first[1]), trio);
+      check("A single in-band pair is served once, then the band relaxes (no endless repeat)",
+        pairKey(first[0], first[1]) === pairKey(trio[0], trio[1]) && pairKey(second[0], second[1]) !== pairKey(trio[0], trio[1]),
+        `first: ${first[0].name}/${first[1].name} (the only easy pair); second: ${second[0].name}/${second[1].name} (band relaxed, in-pool)`);
+    }
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;
