@@ -536,6 +536,84 @@
       "guard + relative sw.js URL + swallowed rejection");
   }
 
+  // --- v2.1 deploy invariants (inc-022): schedule invariance over the
+  // whole frozen range, a defined deterministic runway after it, and
+  // localStorage preservation over pre-existing daily keys. ---
+  {
+    const schedResp2 = await fetch("puzzles.json");
+    const sched2 = await schedResp2.json();
+    const pairSeq = (pairs) => JSON.stringify(pairs.map(([a, b]) => [[a.name, a.year], [b.name, b.year]]));
+
+    const frozenDates = Object.keys(sched2).sort();
+    let verbatim = 0;
+    for (const date of frozenDates) {
+      if (pairSeq(getDailyPairs(date, sched2)) === pairSeq(pairsFromFrozen(sched2[date]))) verbatim++;
+    }
+    check("Invariance: every frozen date serves exactly its frozen pairs (names + years, in order)",
+      frozenDates.length === 100 && verbatim === 100,
+      `${verbatim}/${frozenDates.length} frozen dates verbatim (${frozenDates[0]} .. ${frozenDates[frozenDates.length - 1]})`);
+
+    // 365 days after the frozen range: 2027-03-01 .. 2028-02-28 (the
+    // 2028 leap day is day 366 of the runway, probed separately below).
+    // Stepping is done in UTC so the test itself is timezone-independent.
+    let runwayOk = 0, runwayDates = [];
+    const startMs = Date.UTC(2027, 2, 1);
+    for (let i = 0; i < 365; i++) {
+      const ds = new Date(startMs + i * 86400000).toISOString().slice(0, 10);
+      runwayDates.push(ds);
+      const first = getDailyPairs(ds, sched2);
+      const second = getDailyPairs(ds, sched2);
+      const distinctItems = new Set(first.flatMap(([a, b]) => [a.name, b.name])).size;
+      if (first.length === TOTAL_ROUNDS && pairSeq(first) === pairSeq(second) && distinctItems === 20) runwayOk++;
+    }
+    const leapDay = getDailyPairs("2028-02-29", sched2);
+    const leapDayOk = leapDay.length === TOTAL_ROUNDS && pairSeq(leapDay) === pairSeq(getDailyPairs("2028-02-29", sched2));
+    check("Runway: all 365 post-freeze dates return a full deterministic pair set via the seeded fallback",
+      runwayOk === 365 && runwayDates[0] === "2027-03-01" && runwayDates[364] === "2028-02-28" && leapDayOk,
+      `${runwayOk}/365 dates defined and deterministic (${runwayDates[0]} .. ${runwayDates[364]}); leap day 2028-02-29 also defined and deterministic`);
+
+    // Preservation: a representative pre-existing history — a 3-day
+    // streak ending "today", one isolated day, and an unrelated key.
+    const pMap = new Map([
+      ["firstdle.daily.2026-11-10", "4"],
+      ["firstdle.daily.2026-11-22", "8"],
+      ["firstdle.daily.2026-11-23", "6"],
+      ["firstdle.daily.2026-11-24", "9"],
+      ["unrelated.key", "x"],
+    ]);
+    const pStorage = {
+      get length() { return pMap.size; },
+      key: i => ([...pMap.keys()][i] ?? null),
+      getItem: k => (pMap.has(k) ? pMap.get(k) : null),
+      setItem: (k, v) => pMap.set(k, String(v)),
+      removeItem: k => pMap.delete(k),
+    };
+    const snapshot = () => JSON.stringify([...pMap.entries()].sort());
+    const beforeReads = snapshot();
+    const pStats = computeDailyStats(pStorage, "2026-11-24");
+    const pStreak = loadDayStreak(pStorage, "2026-11-24");
+    check("Preservation: stats/streak over seeded firstdle.daily.* keys return today's values",
+      pStats.gamesPlayed === 4 && pStats.currentStreak === 3 && pStats.bestStreak === 3 && pStreak === 3 &&
+      pStats.distribution[4] === 1 && pStats.distribution[6] === 1 && pStats.distribution[8] === 1 && pStats.distribution[9] === 1,
+      `played ${pStats.gamesPlayed}, current ${pStats.currentStreak}, best ${pStats.bestStreak}, streak ${pStreak}, scores 4/6/8/9 counted once each`);
+    check("Preservation: reads do not mutate seeded storage (keys and values byte-identical)",
+      snapshot() === beforeReads,
+      "snapshot after computeDailyStats + loadDayStreak equals the seeded snapshot, unrelated key included");
+
+    const kMap = new Map();
+    const kStorage = {
+      get length() { return kMap.size; },
+      key: i => ([...kMap.keys()][i] ?? null),
+      getItem: k => (kMap.has(k) ? kMap.get(k) : null),
+      setItem: (k, v) => kMap.set(k, String(v)),
+      removeItem: k => kMap.delete(k),
+    };
+    recordGameResult(kStorage, "daily", "2026-11-25", 7);
+    check("Key scheme: a Daily record writes only its firstdle.daily.* key",
+      [...kMap.keys()].join(",") === "firstdle.daily.2026-11-25" && kMap.get("firstdle.daily.2026-11-25") === "7",
+      `keys after one Daily record: ${[...kMap.keys()].join(", ")}`);
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;
