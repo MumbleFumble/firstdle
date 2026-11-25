@@ -486,6 +486,56 @@
     }
   }
 
+  // --- PWA offline (inc-020): manifest, service worker, registration. ---
+  {
+    const indexResp = await fetch("index.html");
+    const indexText = await indexResp.text();
+    check("Manifest is linked from index.html",
+      indexText.includes('rel="manifest"') && indexText.includes("manifest.webmanifest"),
+      "index.html head carries the manifest link");
+
+    const manifestResp = await fetch("manifest.webmanifest");
+    const manifest = await manifestResp.json();
+    check("Manifest parses with the required fields and palette colours",
+      manifest.name === "Firstdle" && manifest.short_name === "Firstdle" &&
+      manifest.display === "standalone" && manifest.start_url === "." &&
+      manifest.theme_color === "#1a1a2e" && manifest.background_color === "#f6f7fb" &&
+      Array.isArray(manifest.icons) && manifest.icons.some(i => i.sizes === "192x192") &&
+      manifest.icons.some(i => i.sizes === "512x512"),
+      `name ${manifest.name}, display ${manifest.display}, theme ${manifest.theme_color}, background ${manifest.background_color}, icons ${manifest.icons.map(i => i.sizes).join("/")}`);
+
+    let iconsExist = true;
+    for (const icon of manifest.icons) {
+      const r = await fetch(icon.src);
+      if (!r.ok) iconsExist = false;
+    }
+    const touchResp = await fetch("apple-touch-icon.png");
+    check("Every icon file referenced exists", iconsExist && touchResp.ok,
+      `manifest icons + apple-touch-icon.png all fetchable`);
+
+    const swResp = await fetch("sw.js");
+    const swText = await swResp.text();
+    const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
+    const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
+    check("Service worker precaches exactly the four shell files",
+      JSON.stringify(shellEntries) === JSON.stringify(["index.html", "style.css", "script.js", "puzzles.json"]),
+      `SHELL = [${shellEntries.join(", ")}]`);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v\d+)"/);
+    check("Cache name is versioned and activate deletes superseded firstdle caches",
+      !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
+      `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
+    check("Fetch handler is allowlisted to the shell (other pages untouched)",
+      swText.includes("SHELL_KEYS") && swText.includes("if (!SHELL_KEYS.has(key)) return;"),
+      "non-shell requests get no respondWith");
+
+    const scriptResp = await fetch("script.js");
+    const scriptText = await scriptResp.text();
+    check("Registration is feature-detected and failure-isolated in script.js",
+      scriptText.includes('"serviceWorker" in navigator') && scriptText.includes('register("sw.js")') &&
+      scriptText.includes(".catch(() => {})"),
+      "guard + relative sw.js URL + swallowed rejection");
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;

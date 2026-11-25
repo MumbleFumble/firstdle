@@ -1115,6 +1115,25 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   document.getElementById("choice-b").addEventListener("click", () => handlePick(1));
   document.getElementById("next-btn").addEventListener("click", nextRound);
   document.getElementById("play-again-btn").addEventListener("click", () => startGame(mode));
+  // Service worker registration (inc-020): feature-detected and
+  // failure-isolated — any error or unsupported environment leaves the
+  // game exactly as it was. Runs only in this game-page bootstrap, so
+  // tests.html never registers. On localhost (the dev/test server) any
+  // existing registration is removed instead, so local edits and the
+  // test suite are never served from the cache.
+  try {
+    if ("serviceWorker" in navigator) {
+      if (["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+        navigator.serviceWorker.getRegistrations()
+          .then((rs) => rs.forEach((r) => r.unregister()))
+          .catch(() => {});
+      } else {
+        const registerSW = () => navigator.serviceWorker.register("sw.js").catch(() => {});
+        if (document.readyState === "complete") registerSW();
+        else window.addEventListener("load", registerSW, { once: true });
+      }
+    }
+  } catch (_) { /* service worker is an enhancement only */ }
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));
