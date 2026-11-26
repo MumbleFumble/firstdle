@@ -727,6 +727,82 @@
       "no sw-kill reference in index.html or script.js; script.js registers only \"sw.js\"");
   }
 
+  // --- Share improvements (inc-027): per-round mark row + Web Share ---
+  {
+    check("Share text without outcomes is the legacy single line (byte-identical format)",
+      buildShareText("2026-11-21", 7, 10, 3) === "Firstdle 2026-11-21 — 7/10 · Day streak: 3" &&
+      buildShareText("2026-11-21", 7, 10, 0) === "Firstdle 2026-11-21 — 7/10",
+      "4-arg calls reproduce the inc-004 format exactly, streak suffix only when > 0");
+
+    const mixed = [true, true, false, true, true, true, false, true, false, true]; // 7 correct
+    check("Share mark row: mixed outcomes render one mark per round, in order, under the unchanged first line",
+      buildShareText("2026-11-26", 7, 10, 3, mixed) ===
+        "Firstdle 2026-11-26 — 7/10 · Day streak: 3\n🟩🟩🟥🟩🟩🟩🟥🟩🟥🟩",
+      buildShareText("2026-11-26", 7, 10, 3, mixed).replace("\n", " / "));
+    check("Share mark row: all-correct and all-wrong runs",
+      buildShareText("2026-11-26", 10, 10, 0, Array(10).fill(true)) === "Firstdle 2026-11-26 — 10/10\n" + "🟩".repeat(10) &&
+      buildShareText("2026-11-26", 0, 10, 0, Array(10).fill(false)) === "Firstdle 2026-11-26 — 0/10\n" + "🟥".repeat(10),
+      "10 marks, no streak suffix at streak 0");
+
+    check("Share mark row degrades honestly: absent, short, non-boolean, or score-inconsistent outcomes omit the row (never fabricated)",
+      buildShareText("2026-11-26", 3, 10, 0, [true, true, true]) === "Firstdle 2026-11-26 — 3/10" &&
+      buildShareText("2026-11-26", 5, 10, 0, mixed) === "Firstdle 2026-11-26 — 5/10" &&
+      buildShareText("2026-11-26", 7, 10, 0, [true, true, "yes", true, true, true, false, true, false, true]) === "Firstdle 2026-11-26 — 7/10" &&
+      buildOutcomeRow(undefined, 7, 10) === "" && buildOutcomeRow(null, 7, 10) === "",
+      "short list (3 of 10), mismatched score (row has 7 correct, score says 5), and a non-boolean entry each suppress the row");
+
+    // Spoiler-free against a real day's pairs, marks included.
+    const schedResp3 = await fetch("puzzles.json");
+    const sched3 = await schedResp3.json();
+    const dayPairs = sched3["2026-11-21"];
+    const pattern = [true, false, true, true, false, true, true, false, true, true]; // 7 correct
+    const markedText = buildShareText("2026-11-21", 7, 10, 2, pattern);
+    const leaked = [];
+    for (const [a, b] of dayPairs) for (const item of [a, b]) {
+      if (markedText.includes(item.name)) leaked.push(item.name);
+      if (markedText.includes(String(item.year))) leaked.push(String(item.year));
+    }
+    check("Share text with mark row is spoiler-free against the day's actual pairs",
+      leaked.length === 0 && markedText.split("\n").length === 2,
+      leaked.length === 0 ? "no pair name or year appears; text is first line + mark row only" : `leaked: ${leaked.join(", ")}`);
+
+    // recordOutcome: the pure recorder used by the Daily pick handler.
+    const start = [];
+    const seq = [true, false, true].reduce((acc, v) => recordOutcome(acc, v), start);
+    check("recordOutcome appends in order without mutating its input",
+      JSON.stringify(seq) === "[true,false,true]" && start.length === 0 &&
+      JSON.stringify(recordOutcome(undefined, true)) === "[true]",
+      `sequence -> ${JSON.stringify(seq)}; original array untouched; non-array input starts fresh`);
+
+    // shareText path selection (the injectable Web Share helper).
+    const abortErr = new Error("cancelled"); abortErr.name = "AbortError";
+    let clipCalls = 0;
+    const okClip = { writeText: async () => { clipCalls++; } };
+    const badClip = { writeText: async () => { clipCalls++; throw new Error("denied"); } };
+    const sharedData = [];
+    const rShared = await shareText("T", async (d) => { sharedData.push(d); }, okClip);
+    const callsAfterShared = clipCalls;
+    const rCancelled = await shareText("T", async () => { throw abortErr; }, okClip);
+    const callsAfterCancelled = clipCalls;
+    const rFallthrough = await shareText("T", async () => { throw new Error("NotAllowedError"); }, okClip);
+    const rNoShareApi = await shareText("T", undefined, okClip);
+    const rClipFail = await shareText("T", undefined, badClip);
+    const rNothing = await shareText("T", async () => { throw new Error("NotAllowedError"); }, undefined);
+    check("shareText path selection: shared / cancelled (no clipboard attempt) / non-abort fallback / no-API clipboard / clipboard failure",
+      rShared === "shared" && sharedData.length === 1 && sharedData[0].text === "T" && callsAfterShared === 0 &&
+      rCancelled === "cancelled" && callsAfterCancelled === 0 &&
+      rFallthrough === "copied" && rNoShareApi === "copied" &&
+      rClipFail === "failed" && rNothing === "failed",
+      `shared=${rShared} (clipboard untouched), cancelled=${rCancelled} (clipboard untouched), non-abort->${rFallthrough}, no-API->${rNoShareApi}, clip-fail=${rClipFail}, nothing=${rNothing}`);
+
+    const scriptSrc3 = await (await fetch("script.js")).text();
+    check("handleShare wiring: Web Share attempted via a bound navigator.share, outcomes recorded only in Daily picks",
+      /navigator\.share\.bind\(navigator\)/.test(scriptSrc3) &&
+      /if \(mode === "daily"\) dailyOutcomes = recordOutcome\(dailyOutcomes, isCorrect\)/.test(scriptSrc3) &&
+      !/setItem\([^)]*[Oo]utcome/.test(scriptSrc3),
+      "share is bound before use; the Daily branch of the pick handler is the only recorder; no storage write touches the outcomes");
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;

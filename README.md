@@ -12,7 +12,7 @@ Daily puzzles for 2026-11-21 to 2027-02-28 are frozen in `puzzles.json` (precomp
 
 Daily results are saved in your browser (`localStorage`, keys like `firstdle.daily.2026-11-21`) and the start screen shows your day streak — consecutive days with a completed daily — plus a Daily record panel (games played, current and best streaks, and your score distribution), all computed from those saved results. Replaying a day's daily is allowed, but the **first** result for that day is the one kept; replays do not overwrite it. Free Play results are never saved.
 
-After a Daily run, the end screen has a **Share result** button that copies a spoiler-free summary (date, score, day streak — no answers), with a selectable text fallback if clipboard access is unavailable. Free Play has no share button.
+After a Daily run, the end screen has a **Share result** button that shares a spoiler-free summary: the date, score and day streak, plus a row of 🟩/🟥 marks showing which rounds were right — never any answers. It uses the system share sheet where the browser offers one (cancelling it just says "Share cancelled"), otherwise it copies the text to the clipboard, with a selectable text fallback if clipboard access is unavailable. Free Play has no share button.
 
 ## How to run
 

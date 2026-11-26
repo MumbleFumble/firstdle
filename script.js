@@ -599,6 +599,10 @@ function pairInTheme(pair, themeId) {
 // this variable, is reset on every Practice start, and is never written
 // to any storage key.
 let practiceTally = { played: 0, correct: 0 };
+// The current Daily run's per-round outcomes, in order (inc-027).
+// In-memory only — never written to any storage; reset on every
+// startGame, appended to on each answered Daily round.
+let dailyOutcomes = [];
 
 // Pure: advance a practice tally by one answered round.
 function tallyPracticePick(tally, wasCorrect) {
@@ -874,10 +878,54 @@ function renderStats() {
 // Spoiler-free by construction: the text contains only the game name, the
 // daily date, the score, and (when > 0) the day streak — never any
 // invention names or years from the day's pairs.
-function buildShareText(dateString, scoreValue, totalRounds, dayStreak) {
+// Records one round's outcome for the Daily share text (inc-027).
+// Pure: returns a new array, never mutates its input. The raw value is
+// stored as given; buildOutcomeRow validates that entries are
+// booleans before any mark is published.
+function recordOutcome(outcomes, wasCorrect) {
+  const prev = Array.isArray(outcomes) ? outcomes : [];
+  return [...prev, wasCorrect];
+}
+
+// The spoiler-free per-round mark row for the share text (inc-027):
+// one mark per round, in order, and nothing else — no names, years or
+// pair content can enter it. Honest degradation: the row exists only
+// for a complete, self-consistent record — outcomes must be an array
+// of exactly totalRounds booleans whose correct count equals the
+// run's score. Anything absent, short, or inconsistent yields ""
+// (no row); marks are never fabricated or padded.
+function buildOutcomeRow(outcomes, scoreValue, totalRounds) {
+  if (!Array.isArray(outcomes) || outcomes.length !== totalRounds) return "";
+  if (!outcomes.every((o) => typeof o === "boolean")) return "";
+  if (outcomes.filter((o) => o).length !== scoreValue) return "";
+  return outcomes.map((o) => (o ? "🟩" : "🟥")).join("");
+}
+
+function buildShareText(dateString, scoreValue, totalRounds, dayStreak, outcomes) {
   let text = `Firstdle ${dateString} — ${scoreValue}/${totalRounds}`;
   if (dayStreak > 0) text += ` · Day streak: ${dayStreak}`;
+  const row = buildOutcomeRow(outcomes, scoreValue, totalRounds);
+  if (row) text += `\n${row}`;
   return text;
+}
+
+// Shares or copies the text, in the same injectable style as copyText
+// (inc-027). Tries the Web Share API first when a share function is
+// provided: success -> "shared"; a user cancellation (AbortError) ->
+// "cancelled" and does NOT fall through to copying; any other share
+// failure falls back to the clipboard. Clipboard success -> "copied";
+// everything else -> "failed" (the caller shows the textarea).
+async function shareText(text, shareFn, clipboard) {
+  if (typeof shareFn === "function") {
+    try {
+      await shareFn({ text });
+      return "shared";
+    } catch (err) {
+      if (err && err.name === "AbortError") return "cancelled";
+      // Any other share failure: fall through to the clipboard.
+    }
+  }
+  return (await copyText(text, clipboard)) ? "copied" : "failed";
 }
 
 // Copy via navigator.clipboard where available. Takes the clipboard object
@@ -948,6 +996,8 @@ function handlePick(pickedIndex) {
   }
   // A practice round counts as played once it is answered (inc-018).
   if (mode === "practice") practiceTally = tallyPracticePick(practiceTally, isCorrect);
+  // A Daily round's outcome is recorded for the share text (inc-027).
+  if (mode === "daily") dailyOutcomes = recordOutcome(dailyOutcomes, isCorrect);
 
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -1037,6 +1087,7 @@ function startGame(selectedMode) {
   streak = 0;
   bestStreak = 0;
   practiceTally = { played: 0, correct: 0 };
+  dailyOutcomes = [];
   usedPairKeys = new Set();
   if (mode === "daily") {
     dailyDate = getTodayDateString();
@@ -1068,22 +1119,45 @@ function startGame(selectedMode) {
   showRound();
 }
 
+// Guards against a double-tap re-entering the share flow while a
+// share sheet is already open (a second share() would reject with
+// InvalidStateError and fall through to copying — inc-027).
+let shareInProgress = false;
+
 async function handleShare() {
-  const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak);
-  const shareTextEl = document.getElementById("share-text");
-  shareTextEl.value = text;
-  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-  const copied = await copyText(text, clipboard);
-  if (copied) {
-    shareTextEl.hidden = true;
-    document.getElementById("share-status").textContent = "Copied to clipboard!";
-    announce("Results copied to clipboard.");
-  } else {
-    // Fallback: show the text in a selectable textarea for manual copying.
-    shareTextEl.hidden = false;
-    shareTextEl.select();
-    document.getElementById("share-status").textContent = "Clipboard unavailable — copy the text below:";
-    announce("Clipboard unavailable. The share text is shown for manual copying.");
+  if (shareInProgress) return;
+  shareInProgress = true;
+  try {
+    const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes);
+    const shareTextEl = document.getElementById("share-text");
+    shareTextEl.value = text;
+    // navigator.share must be called bound: unbound it throws
+    // "Illegal invocation" and the share sheet would never open.
+    const shareFn = typeof navigator !== "undefined" && typeof navigator.share === "function"
+      ? navigator.share.bind(navigator) : undefined;
+    const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    const outcome = await shareText(text, shareFn, clipboard);
+    if (outcome === "shared") {
+      shareTextEl.hidden = true;
+      document.getElementById("share-status").textContent = "Shared!";
+      announce("Results shared.");
+    } else if (outcome === "cancelled") {
+      shareTextEl.hidden = true;
+      document.getElementById("share-status").textContent = "Share cancelled";
+      announce("Share cancelled.");
+    } else if (outcome === "copied") {
+      shareTextEl.hidden = true;
+      document.getElementById("share-status").textContent = "Copied to clipboard!";
+      announce("Results copied to clipboard.");
+    } else {
+      // Fallback: show the text in a selectable textarea for manual copying.
+      shareTextEl.hidden = false;
+      shareTextEl.select();
+      document.getElementById("share-status").textContent = "Clipboard unavailable — copy the text below:";
+      announce("Clipboard unavailable. The share text is shown for manual copying.");
+    }
+  } finally {
+    shareInProgress = false;
   }
 }
 
@@ -1170,7 +1244,7 @@ function buildRevealFacts(pair) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
