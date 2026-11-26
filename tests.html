@@ -268,9 +268,10 @@
   }
 
   // --- Frozen schedule (puzzles.json) ---
-  // The frozen range, as stated in the inc-006 report.
+  // The frozen range: launched 2026-11-21 (inc-006), extended
+  // append-only in inc-026 to 2027-11-26.
   const FROZEN_START = "2026-11-21";
-  const FROZEN_END = "2027-02-28";
+  const FROZEN_END = "2027-11-26";
   function nextDateString(s) {
     const [y, m, d] = s.split("-").map(Number);
     const dt = new Date(y, m - 1, d + 1, 12);
@@ -297,6 +298,21 @@
     check("Frozen schedule is contiguous with no missing dates",
       missing === 0 && frozenDates.length === expectedCount,
       `${frozenDates.length} dates, ${missing} missing`);
+    // Append-only preservation (inc-026): the original 100 published
+    // dates (2026-11-21 .. 2027-02-28) must survive every extension
+    // byte-for-value. Fingerprint = SHA-256 of the canonical JSON of
+    // those 100 entries in date order, recorded at inc-026 from the
+    // pre-extension file (whose own sha256 was 9a8c6a2d…7098).
+    {
+      const original = {};
+      let c = FROZEN_START;
+      for (let i = 0; i < 100; i++) { original[c] = schedule[c]; c = nextDateString(c); }
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(original)));
+      const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+      check("Append-only: the original 100 published dates are unchanged (recorded fingerprint)",
+        hex === "0f2ba14ca94c91e3e58fc5dd29a9f745b44f1b474bb384ab971d91691b28d232",
+        `first-100-dates fingerprint ${hex.slice(0, 12)}… (expected 0f2ba14ca94c…)`);
+    }
     check("Every frozen date has exactly 10 pairs",
       frozenDates.every(d => Array.isArray(schedule[d]) && schedule[d].length === 10));
     // What the game serves for a frozen date must be the frozen pairs themselves.
@@ -550,7 +566,7 @@
       if (pairSeq(getDailyPairs(date, sched2)) === pairSeq(pairsFromFrozen(sched2[date]))) verbatim++;
     }
     check("Invariance: every frozen date serves exactly its frozen pairs (names + years, in order)",
-      frozenDates.length === 100 && verbatim === 100,
+      frozenDates.length > 0 && verbatim === frozenDates.length,
       `${verbatim}/${frozenDates.length} frozen dates verbatim (${frozenDates[0]} .. ${frozenDates[frozenDates.length - 1]})`);
 
     // 365 days after the frozen range: 2027-03-01 .. 2028-02-28 (the
