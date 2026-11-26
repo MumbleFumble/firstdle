@@ -6,7 +6,7 @@
 // or the manifest/icons MUST bump the version integer here in the same
 // commit — changing this file's bytes is what makes browsers check for
 // an update, and the new cache name is what busts the old cache.
-const CACHE_NAME = "firstdle-v1";
+const CACHE_NAME = "firstdle-v2";
 
 // The complete app shell: exactly the four files the game needs.
 // (sw.js itself is never precached; the manifest and icons are loaded

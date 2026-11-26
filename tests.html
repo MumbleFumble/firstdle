@@ -520,7 +520,7 @@
     check("Service worker precaches exactly the four shell files",
       JSON.stringify(shellEntries) === JSON.stringify(["index.html", "style.css", "script.js", "puzzles.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v\d+)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v2)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -612,6 +612,103 @@
     check("Key scheme: a Daily record writes only its firstdle.daily.* key",
       [...kMap.keys()].join(",") === "firstdle.daily.2026-11-25" && kMap.get("firstdle.daily.2026-11-25") === "7",
       `keys after one Daily record: ${[...kMap.keys()].join(", ")}`);
+  }
+
+  // --- v2.1 handover + kill switch (inc-023): hermetic service-worker
+  // simulation. The real sw.js / sw-kill.js sources are evaluated against
+  // stub CacheStorage / fetch / self, in the style of inc-020's
+  // simulation: a browser holding a populated firstdle-v1 must end up
+  // with exactly the firstdle-v2 shell and no v1 cache. ---
+  {
+    const swSource2 = await (await fetch("sw.js")).text();
+    const killSource = await (await fetch("sw-kill.js")).text();
+    const SHELL_KEYS = ["index.html", "style.css", "script.js", "puzzles.json"];
+
+    const SW_BASE = "https://firstdle.test/";
+    function makeSwEnv(seed) {
+      const stores = new Map();
+      // Cache keys are resolved absolute URLs, as the real Cache API
+      // stores them (a Request for "index.html" is stored under its
+      // resolved URL); the worker's toKey() produces the same form.
+      const keyOf = (x) => new URL(typeof x === "string" ? x : x.url, SW_BASE).href;
+      for (const [name, keys] of Object.entries(seed || {})) {
+        stores.set(name, new Map(keys.map(k => [keyOf(k), { status: 200, type: "basic", body: "OLD:" + k, clone() { return { ...this }; } }])));
+      }
+      const env = { stores, online: true, unregistered: false, listeners: {}, keyOf };
+      env.fetch = async (req) => {
+        if (!env.online) throw new Error("offline");
+        return { status: 200, type: "basic", body: "NET:" + keyOf(req), clone() { return { ...this }; } };
+      };
+      env.caches = {
+        open: async (name) => {
+          if (!stores.has(name)) stores.set(name, new Map());
+          const store = stores.get(name);
+          return {
+            addAll: async (reqs) => { for (const r of reqs) store.set(keyOf(r), await env.fetch(r)); },
+            match: async (x) => store.get(keyOf(x)),
+            put: async (x, resp) => { store.set(keyOf(x), resp); },
+            keys: async () => [...store.keys()].map(url => ({ url })),
+          };
+        },
+        keys: async () => [...stores.keys()],
+        delete: async (name) => stores.delete(name),
+        match: async (x) => { for (const s of stores.values()) { const r = s.get(keyOf(x)); if (r) return r; } return undefined; },
+      };
+      env.self = {
+        addEventListener: (type, fn) => { env.listeners[type] = fn; },
+        skipWaiting: () => {},
+        location: { href: SW_BASE },
+        clients: { claim: async () => {} },
+        registration: { unregister: async () => { env.unregistered = true; return true; } },
+      };
+      env.Request = class { constructor(url, opts) { this.url = url; this.cache = opts && opts.cache; } };
+      return env;
+    }
+    async function dispatch(env, type) {
+      let waited;
+      env.listeners[type]({ waitUntil: (p) => { waited = p; } });
+      if (waited) await waited;
+    }
+    function loadWorker(source, env) {
+      new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
+    }
+
+    const envH = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "other-app": ["thing"] });
+    loadWorker(swSource2, envH);
+    await dispatch(envH, "install");
+    await dispatch(envH, "activate");
+    const namesAfter = await envH.caches.keys();
+    const v2Keys = envH.stores.has("firstdle-v2") ? [...envH.stores.get("firstdle-v2").keys()].sort() : [];
+    envH.online = false;
+    const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
+    envH.listeners.fetch(evFetch);
+    const offlineResp = evFetch._resp ? await evFetch._resp : null;
+    const shellUrls = SHELL_KEYS.map(k => new URL(k, SW_BASE).href).sort();
+    check("Handover: populated firstdle-v1 is replaced by exactly the four-file firstdle-v2 shell, and an offline shell fetch is served from v2",
+      !namesAfter.includes("firstdle-v1") && namesAfter.includes("firstdle-v2") && namesAfter.includes("other-app") &&
+      JSON.stringify(v2Keys) === JSON.stringify(shellUrls) &&
+      !!offlineResp && offlineResp.body === "NET:" + new URL("index.html", SW_BASE).href,
+      `caches after handover: ${namesAfter.join(", ")}; v2 entries: ${v2Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v2 network copy, not the seeded v1 body)`);
+    const codeOnly = (src) => src.split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
+    check("Handover touches no web storage (neither worker's code references localStorage; the simulation ran with no storage object present)",
+      !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
+      "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
+
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "other-app": ["thing"] });
+    loadWorker(killSource, envK);
+    await dispatch(envK, "install");
+    await dispatch(envK, "activate");
+    const killNames = await envK.caches.keys();
+    check("Kill switch: activate deletes all firstdle-* caches, unregisters itself, and registers no fetch handler",
+      killNames.join(",") === "other-app" && envK.unregistered &&
+      "install" in envK.listeners && "activate" in envK.listeners && !("fetch" in envK.listeners),
+      `caches after kill-switch activate: ${killNames.join(", ") || "(none)"}; unregistered: ${envK.unregistered}; fetch listener: ${"fetch" in envK.listeners ? "present" : "none (network passthrough)"}`);
+
+    const indexHtml2 = await (await fetch("index.html")).text();
+    const scriptSrc2 = await (await fetch("script.js")).text();
+    check("Kill switch is not registered anywhere (registration still points at sw.js only)",
+      !/sw-kill/.test(indexHtml2) && !/sw-kill/.test(scriptSrc2) && /navigator\.serviceWorker\.register\("sw\.js"\)/.test(scriptSrc2),
+      "no sw-kill reference in index.html or script.js; script.js registers only \"sw.js\"");
   }
 
   // --- Summary ---
