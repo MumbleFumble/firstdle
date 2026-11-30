@@ -243,10 +243,10 @@
     const tel = INVENTIONS.find(i => i.name === "Telephone");
     const bulb = INVENTIONS.find(i => i.name === "Light Bulb");
     check("A11y: outcome announcement (correct) has outcome, both items with years, score and round",
-      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1) === "Correct. Telephone, 1876, came before Light Bulb, 1879. Score 1. Round 1 of 10.",
+      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1) === "Correct. Telephone 1876, Light Bulb 1879, 3 years apart. Score 1. Round 1 of 10.",
       buildOutcomeAnnouncement([tel, bulb], 0, 1, 1));
-    check("A11y: outcome announcement (incorrect) names the pick and the correct item",
-      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1) === "Incorrect. You picked Light Bulb, 1879. Telephone, 1876, came first. Score 0. Round 1 of 10.",
+    check("A11y: outcome announcement (incorrect) names the correct item and the gap",
+      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1) === "Incorrect. Close: 3 years apart. Telephone 1876, Light Bulb 1879. Score 0. Round 1 of 10.",
       buildOutcomeAnnouncement([tel, bulb], 1, 0, 1));
     check("A11y: completion announcements (Daily with plural/singular streak, Free Play)",
       buildCompletionAnnouncement(true, 7, 5) === "Daily puzzle complete. Final score 7 out of 10. Day streak: 5 days." &&
@@ -515,7 +515,7 @@
     check("Manifest parses with the required fields and palette colours",
       manifest.name === "Firstdle" && manifest.short_name === "Firstdle" &&
       manifest.display === "standalone" && manifest.start_url === "./" &&
-      manifest.theme_color === "#1a1a2e" && manifest.background_color === "#f6f7fb" &&
+      manifest.theme_color === "#1C1A17" && manifest.background_color === "#F5F1E8" &&
       Array.isArray(manifest.icons) && manifest.icons.some(i => i.sizes === "192x192") &&
       manifest.icons.some(i => i.sizes === "512x512"),
       `name ${manifest.name}, display ${manifest.display}, theme ${manifest.theme_color}, background ${manifest.background_color}, icons ${manifest.icons.map(i => i.sizes).join("/")}`);
@@ -536,7 +536,7 @@
     check("Service worker precaches exactly the four shell files",
       JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v4)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v5)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -634,8 +634,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v3 must end up with exactly the firstdle-v4
-  // shell and no v2 cache. ---
+  // populated firstdle-v4 must end up with exactly the firstdle-v5
+  // shell and no v4 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -690,22 +690,22 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v3": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v4": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v4Keys = envH.stores.has("firstdle-v4") ? [...envH.stores.get("firstdle-v4").keys()].sort() : [];
+    const v5Keys = envH.stores.has("firstdle-v5") ? [...envH.stores.get("firstdle-v5").keys()].sort() : [];
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = SHELL_KEYS.map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v3 is replaced by exactly the four-file firstdle-v4 shell, and an offline shell fetch is served from v4",
-      !namesAfter.includes("firstdle-v3") && namesAfter.includes("firstdle-v4") && namesAfter.includes("other-app") &&
-      JSON.stringify(v4Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v4 is replaced by exactly the four-file firstdle-v5 shell, and an offline shell fetch is served from v5",
+      !namesAfter.includes("firstdle-v4") && namesAfter.includes("firstdle-v5") && namesAfter.includes("other-app") &&
+      JSON.stringify(v5Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v4 entries: ${v4Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v4 network copy, not the seeded v3 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v5 entries: ${v5Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v5 network copy, not the seeded v4 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -718,7 +718,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -831,10 +831,10 @@
       cssT.includes('"Iowan Old Style"') && cssT.includes("Palatino") && cssT.includes("Georgia"),
       "Iowan Old Style, Palatino, Georgia, serif");
     check("Archive card: choice cards are flat index cards (1px ink border, brick top rule)",
-      /\.choice\s*\{[^}]*border: 1px solid var\(--ink\);[^}]*border-top: 3px solid var\(--brick\);/.test(cssT),
-      "1px ink border with a 3px brick rule across the top");
+      /\.card-face\s*\{[^}]*border: 1px solid var\(--ink\);[^}]*border-top: 3px solid var\(--brick\);/.test(cssT),
+      "1px ink border with a 3px brick rule across the top (on the flip faces since inc-036)");
     check("Archive card: verdict states map to the feedback colours",
-      /\.choice\.correct\s*\{[^}]*var\(--green\)/.test(cssT) && /\.choice\.incorrect\s*\{[^}]*var\(--brick\)/.test(cssT),
+      /\.choice\.correct \.card-face\s*\{[^}]*var\(--green\)/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*var\(--brick\)/.test(cssT),
       "correct -> oxidised green, incorrect -> brick (text verdicts unchanged)");
     check("Archive card: no shadows, no gradients anywhere in the stylesheet",
       !/box-shadow/.test(cssT) && !/gradient\(/.test(cssT),
@@ -842,6 +842,65 @@
     check("Archive card: years and figures use tabular numerals",
       cssT.includes("font-variant-numeric: tabular-nums"),
       "tabular-nums on the reveal years, HUD and stats");
+  }
+
+  // --- v3.0 pair reveal (inc-036): schedule budget, gap label,
+  // motion preference, card faces, transform/opacity-only. The DOM
+  // behaviour itself (skip, end states) is verified by the manager's
+  // simulation runs; here the pure builders and the source are pinned.
+  {
+    check("Reveal: gap label — plain for correct and far picks, graded Close for a wrong pick within 10 years",
+      buildGapLabel(34, true).text === "34 years apart" && buildGapLabel(34, true).close === false &&
+      buildGapLabel(34, false).text === "34 years apart" && buildGapLabel(34, false).close === false &&
+      buildGapLabel(6, false).text === "Close: 6 years apart" && buildGapLabel(6, false).close === true &&
+      buildGapLabel(1, false).text === "Close: 1 year apart",
+      "Close: only when wrong AND gap <= 10; singular 'year' at gap 1");
+    check("Reveal: motion preference — stored choice wins, otherwise the OS setting rules",
+      resolveMotion("on", true) === "full" && resolveMotion("on", false) === "full" &&
+      resolveMotion("off", true) === "reduced" && resolveMotion("off", false) === "reduced" &&
+      resolveMotion(null, true) === "reduced" && resolveMotion(null, false) === "full" &&
+      MOTION_KEY === "firstdle-motion",
+      "firstdle-motion stores on/off; unset follows prefers-reduced-motion");
+    const sched = revealSchedule();
+    const byBeat = Object.fromEntries(sched.map(b => [b.beat, b]));
+    check("Reveal: the whole beat schedule fits the 1100ms budget (facts visible + Next usable)",
+      sched.every(b => b.end <= 1100) && byBeat["facts-rise"].end <= 1100 &&
+      byBeat["press-in"].start === 0 && byBeat["press-in"].end === 80 &&
+      byBeat["flip-chosen"].end - 0 === 420 && byBeat["flip-other"].start === 200 &&
+      byBeat["verdict-lands"].start === 250,
+      `beats: ${sched.map(b => `${b.beat} ${b.start}-${b.end}`).join("; ")}`);
+    check("Reveal: end-of-set celebration fits the 1500ms budget",
+      endSetSchedule().every(b => b.end <= 1500) && Math.max(...endSetSchedule().map(b => b.end)) === 600,
+      "streak roll 320ms, flame flicker and milestone pulse 600ms, all concurrent");
+    const radio = INVENTIONS.find(i => i.name === "Radio");
+    const tv = INVENTIONS.find(i => i.name === "Television");
+    check("Reveal: announcement — a wrong pick beyond 10 years is the plain Incorrect form (no Close)",
+      buildOutcomeAnnouncement([radio, tv], 1, 0, 2) === "Incorrect. Radio 1895, Television 1927, 32 years apart. Score 0. Round 2 of 10.",
+      buildOutcomeAnnouncement([radio, tv], 1, 0, 2));
+    const card = buildCardHTML({ name: "Test & Co", year: 1876 });
+    check("Reveal: card faces — front is the name, back is the digit-roll year over the name, back aria-hidden, name escaped",
+      card.includes('card-face card-front">Test &amp; Co<') && card.includes('card-face card-back" aria-hidden="true"') &&
+      (card.match(/digit-window/g) || []).length === 4 && card.includes('data-steps="5"') &&
+      ["1", "8", "7", "6"].every(d => card.includes(`<span>${d}</span></span></span>`)) &&
+      card.includes('card-name">Test &amp; Co<'),
+      "four digit windows for 1876, each strip's last span is that column's real digit (the resting state shows the true year)");
+    const scriptText = await (await fetch("script.js")).text();
+    const animSections = ["function animateReveal", "function celebrateStreak"].map(marker => {
+      const start = scriptText.indexOf(marker);
+      return start === -1 ? "" : scriptText.slice(start, scriptText.indexOf("\nfunction ", start + 10) === -1 ? undefined : scriptText.indexOf("\nfunction ", start + 10));
+    }).join("\n");
+    const layoutProp = /(width|height|top|left|right|bottom|margin|padding)\s*:/;
+    check("Reveal: animation code animates transform and opacity only (no layout properties, no forwards fill, no commitStyles)",
+      animSections.includes("animate(") && !layoutProp.test(animSections) &&
+      !/fill:\s*"forwards"/.test(animSections) && !/\.commitStyles\(/.test(animSections) &&
+      scriptText.includes("armRevealSkip") && scriptText.includes('"pointerdown"') && scriptText.includes('"keydown"'),
+      "skip is armed on pointerdown/keydown (capture), never click; cancelling lands on the committed state");
+    const indexHtml3 = await (await fetch("index.html")).text();
+    check("Reveal: the new presentation hooks exist (pips, timeline, motion toggle, streak flame)",
+      indexHtml3.includes('id="pips"') && indexHtml3.includes('id="timeline"') && indexHtml3.includes('id="timeline-gap"') &&
+      indexHtml3.includes('id="motion-toggle"') && indexHtml3.includes('id="streak-flame"') &&
+      scriptText.includes("getItem(MOTION_KEY)") && scriptText.includes("setItem(MOTION_KEY,"),
+      "toggle writes firstdle-motion; the resolved setting is read live at each pick");
   }
 
   // --- Summary ---

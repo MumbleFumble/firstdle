@@ -603,6 +603,16 @@ let practiceTally = { played: 0, correct: 0 };
 // In-memory only — never written to any storage; reset on every
 // startGame, appended to on each answered Daily round.
 let dailyOutcomes = [];
+// Per-round outcomes for the progress pips, all modes (inc-036).
+// In-memory only, reset on every startGame, like dailyOutcomes.
+let roundOutcomes = [];
+// The resolved motion setting: "full" or "reduced" (inc-036). The
+// bootstrap resolves it from the stored preference / OS setting; the
+// reveal code reads it live so the start-screen toggle takes effect
+// on the very next pick.
+let motionSetting = "full";
+// The in-flight reveal's animation token, or null (inc-036).
+let activeReveal = null;
 
 // Pure: advance a practice tally by one answered round.
 function tallyPracticePick(tally, wasCorrect) {
@@ -960,23 +970,181 @@ function updateHud() {
   document.getElementById("best-streak").textContent = `Best: ${bestStreak}`;
 }
 
+function renderPips() {
+  const el = document.getElementById("pips");
+  if (!el) return null;
+  el.innerHTML = roundOutcomes.map(ok => `<span class="pip ${ok ? "correct" : "incorrect"}"></span>`).join("");
+  return el.lastElementChild;
+}
+
 function showRound() {
+  // Defensive: a reveal animation never survives into the next round.
+  if (activeReveal) finalizeReveal(false);
   answered = false;
   currentPair = runPairs ? runPairs[round - 1] : pickFreePlayPair(Math.random, usedPairKeys, difficulty, currentPair ? pairKey(currentPair[0], currentPair[1]) : null, themeItems(theme));
   const [a, b] = currentPair;
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
-  btnA.textContent = a.name;
-  btnB.textContent = b.name;
+  // Flip-card faces are rebuilt each round (inc-036): the front shows
+  // the name, the back (aria-hidden, with the button's aria-label
+  // carrying the name) shows the year over the name.
+  btnA.innerHTML = buildCardHTML(a);
+  btnB.innerHTML = buildCardHTML(b);
+  btnA.setAttribute("aria-label", a.name);
+  btnB.setAttribute("aria-label", b.name);
   btnA.disabled = false;
   btnB.disabled = false;
   btnA.className = "choice";
   btnB.className = "choice";
+  const choicesEl = document.querySelector(".choices");
+  if (choicesEl) choicesEl.classList.remove("chrono-swap");
+  const timelineEl = document.getElementById("timeline");
+  if (timelineEl) timelineEl.hidden = true;
+  const gapEl = document.getElementById("timeline-gap");
+  if (gapEl) { gapEl.textContent = ""; gapEl.className = "timeline-gap"; }
   document.getElementById("reveal").hidden = true;
   updateHud();
   // New round: the control that had focus (Next, or a mode button) is now
   // hidden, so put focus on the first choice — the next action.
   document.getElementById("choice-a").focus();
+}
+
+// --- Reveal animation machinery (inc-036, browser-side) ---
+// [Adapted from a Claude draft — see the inc-036 report for what was
+// adopted, adapted and not adopted.]
+function storedMotionPref() {
+  try { return window.localStorage.getItem(MOTION_KEY); } catch (_) { return null; }
+}
+function osPrefersReduced() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function refreshMotion() {
+  motionSetting = resolveMotion(storedMotionPref(), osPrefersReduced());
+  return motionSetting;
+}
+// Land the reveal in its finished state: cancel every animation (the
+// finished state was committed synchronously, so cancelling exposes
+// it), apply the verdict classes if the cue has not fired yet, and
+// focus Next. Idempotent; runs on natural completion and on skip.
+function finalizeReveal(deferFocus) {
+  const r = activeReveal;
+  if (!r) return;
+  activeReveal = null;
+  if (r.disarm) r.disarm();
+  r.anims.forEach(a => { try { a.cancel(); } catch (_) {} });
+  r.applyVerdict();
+  if (deferFocus) {
+    // A Space keyup after a keyboard skip would activate the newly
+    // focused button; focus on keyup instead (Claude's catch).
+    document.addEventListener("keyup", () => document.getElementById("next-btn").focus(), { once: true });
+  } else {
+    document.getElementById("next-btn").focus();
+  }
+}
+// After a pointer skip, the click that follows the pointerdown could
+// land on the freshly focused Next and advance a round the player did
+// not choose; swallow exactly that one click.
+function swallowNextClick() {
+  const kill = (e) => { e.stopPropagation(); e.preventDefault(); };
+  document.addEventListener("click", kill, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener("click", kill, true), 600);
+}
+// Any tap or keypress during the reveal skips to the finished state.
+// Armed on pointerdown/keydown in the capture phase — never on click:
+// handlePick itself runs inside a click dispatch, and a click listener
+// armed during it would fire for that same event and self-skip.
+function armRevealSkip() {
+  const onPointer = (e) => {
+    if (e.isPrimary === false) return;
+    swallowNextClick();
+    finalizeReveal(false);
+  };
+  const onKey = (e) => {
+    if (e.repeat) return; // a held key from the pick is not a skip
+    if (e.key === "Enter" || e.key === " ") e.preventDefault();
+    finalizeReveal(e.key === "Enter" || e.key === " ");
+  };
+  document.addEventListener("pointerdown", onPointer, true);
+  document.addEventListener("keydown", onKey, true);
+  return () => {
+    document.removeEventListener("pointerdown", onPointer, true);
+    document.removeEventListener("keydown", onKey, true);
+  };
+}
+// Create the full-motion reveal animations for a committed end state.
+// Every effect uses fill: "backwards" (or none) — never "forwards",
+// never commitStyles — so cancelling lands on the committed classes.
+// Only transform and opacity are animated, anywhere.
+function animateReveal(ctx) {
+  const T = REVEAL_T;
+  const chosenMid = T.press + T.flip / 2;
+  const otherAt = T.press + T.flipLag;
+  const otherMid = otherAt + T.flip / 2;
+  const slideAt = otherAt + T.flip;
+  const factsAt = slideAt + 160;
+  const anims = [];
+  const add = (el, frames, opts) => {
+    if (!el || typeof el.animate !== "function") return null;
+    const a = el.animate(frames, opts);
+    anims.push(a);
+    return a;
+  };
+  const back = { fill: "backwards" };
+  // FLIP slides first: composite order follows creation order, so the
+  // nudge (composite: "add") can sit on top of the picked card's slide.
+  ctx.moving.forEach((el, k) => {
+    const dx = ctx.dxs[k];
+    if (Math.abs(dx) < 0.5) return;
+    add(el, [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
+      { ...back, duration: T.slide, delay: slideAt, easing: "cubic-bezier(.2,.7,.2,1)" });
+  });
+  // Press-in and flip as one effect (identical transform function
+  // lists across keyframes, so interpolation never falls back to a
+  // matrix and spins the card the wrong way).
+  const p = T.press / (T.press + T.flip);
+  add(ctx.pickedInner, [
+    { transform: "rotateY(0deg) scale(1)", easing: "ease-out" },
+    { transform: "rotateY(0deg) scale(.97)", easing: "ease-in-out", offset: p },
+    { transform: "rotateY(180deg) scale(1)" },
+  ], { duration: T.press + T.flip });
+  add(ctx.otherInner, [{ transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)" }],
+    { ...back, duration: T.flip, delay: otherAt, easing: "ease-in-out" });
+  // The verdict cue: an empty effect on the same timeline, so the
+  // classes land exactly at the chosen card's flip midpoint even if
+  // the main thread janks (a setTimeout could drift).
+  const cue = add(ctx.pickedBtn, [], { duration: chosenMid });
+  if (cue && cue.finished) cue.finished.then(ctx.applyVerdict, () => {});
+  // Digit rolls start as each card turns edge-on, columns staggered.
+  [[ctx.pickedInner, chosenMid], [ctx.otherInner, otherMid]].forEach(([inner, at]) => {
+    if (!inner) return;
+    inner.querySelectorAll(".digit-strip").forEach((strip, i) => {
+      add(strip, [{ transform: `translateY(${strip.dataset.steps}em)` }, { transform: "translateY(0em)" }],
+        { ...back, duration: T.roll, delay: at + i * T.rollLag, easing: "cubic-bezier(.3,.9,.3,1)" });
+    });
+  });
+  // Wrong pick: one small nudge (±4px), not a shake.
+  if (ctx.wrong) {
+    add(ctx.pickedBtn, [
+      { transform: "translateX(0px)" },
+      { transform: "translateX(-4px)", offset: 0.4 },
+      { transform: "translateX(4px)", offset: 0.7 },
+      { transform: "translateX(0px)" },
+    ], { duration: T.nudge, delay: T.press + T.flip, easing: "ease-in-out", composite: "add" });
+  }
+  // Reveal verdict text fades in as the verdict lands; the timeline
+  // draws and the gap label rises with the slide; facts rise last.
+  ctx.textLines.forEach(el => add(el, [{ opacity: 0 }, { opacity: 1 }],
+    { ...back, duration: T.line, delay: chosenMid, easing: "ease-out" }));
+  add(ctx.timelineLine, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+    { ...back, duration: T.line, delay: slideAt, easing: "ease-out" });
+  add(ctx.gapLabel, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0px)" }],
+    { ...back, duration: T.line, delay: slideAt + 60, easing: "ease-out" });
+  add(ctx.factsEl, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0px)" }],
+    { ...back, duration: T.facts, delay: factsAt, easing: "ease-out" });
+  // The newest progress pip stamps in.
+  add(ctx.newPip, [{ transform: "scale(1.25)" }, { transform: "scale(1)" }],
+    { duration: 180, easing: "ease-out" });
+  return anims;
 }
 
 function handlePick(pickedIndex) {
@@ -1005,8 +1173,13 @@ function handlePick(pickedIndex) {
   btnB.disabled = true;
   const correctBtn = correctItem === a ? btnA : btnB;
   const pickedBtn = pickedIndex === 0 ? btnA : btnB;
-  correctBtn.classList.add("correct");
-  if (!isCorrect) pickedBtn.classList.add("incorrect");
+  // The verdict classes are applied by this closure: immediately in
+  // the reduced path, at the flip midpoint (via the cue animation) in
+  // the full path, or by finalizeReveal on a skip — idempotently.
+  const applyVerdict = () => {
+    correctBtn.classList.add("correct");
+    if (!isCorrect) pickedBtn.classList.add("incorrect");
+  };
 
   const facts = buildRevealFacts(currentPair);
   document.getElementById("reveal-result").textContent = isCorrect ? "Correct!" : "Not quite!";
@@ -1021,15 +1194,63 @@ function handlePick(pickedIndex) {
   sourceEl.hidden = !facts.sourceText;
   document.getElementById("reveal-facts").hidden = !facts.noteText && !facts.sourceText;
   document.getElementById("next-btn").textContent = mode !== "practice" && round >= TOTAL_ROUNDS ? "See results" : "Next";
+  // Timeline + graded gap label (inc-036).
+  const gapLabel = buildGapLabel(Math.abs(a.year - b.year), isCorrect);
+  const gapEl = document.getElementById("timeline-gap");
+  gapEl.textContent = gapLabel.text;
+  gapEl.classList.toggle("close", gapLabel.close);
+  document.getElementById("timeline").hidden = false;
+  // Progress pips (inc-036).
+  roundOutcomes = [...roundOutcomes, isCorrect];
+  const newPip = renderPips();
   document.getElementById("reveal").hidden = false;
   updateHud();
-  // Announce the outcome and move focus to Next: the picked button is now
-  // disabled, so without this focus would fall back to the top of the page.
-  // Practice announcements carry the tally instead of a score/total tail.
+  // Announce the outcome (focus moves to Next at finalize in the full
+  // path, immediately in the reduced path — see below). Practice
+  // announcements carry the tally instead of a score/total tail.
   announce(mode === "practice"
     ? buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, `Correct ${practiceTally.correct} of ${practiceTally.played}. Round ${round}.`)
     : buildOutcomeAnnouncement(currentPair, pickedIndex, score, round));
-  document.getElementById("next-btn").focus();
+
+  // --- Reveal presentation (inc-036) ---
+  const choicesEl = document.querySelector(".choices");
+  const vsEl = choicesEl.querySelector(".vs");
+  const moving = [btnA, vsEl, btnB];
+  // FLIP First: measure before the chronological order is committed.
+  const first = moving.map(el => el.getBoundingClientRect().left);
+  if (correctItem === b) choicesEl.classList.add("chrono-swap");
+  const dxs = moving.map((el, k) => first[k] - el.getBoundingClientRect().left);
+  const waapi = typeof btnA.animate === "function";
+  if (motionSetting !== "full" || !waapi) {
+    // Reduced motion (or no WAAPI): the finished state, instantly —
+    // verdict applied now, order snapped, no flips/slides/rolls; at
+    // most a short opacity crossfade on the reveal panel.
+    applyVerdict();
+    if (waapi) {
+      const fade = document.getElementById("reveal").animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_T.fade, easing: "linear" });
+      if (fade && fade.finished) fade.finished.catch(() => {});
+    }
+    document.getElementById("next-btn").focus();
+    return;
+  }
+  // Full motion: commit the flipped end state synchronously, then
+  // play the beats "from the past" (see animateReveal).
+  btnA.classList.add("flipped");
+  btnB.classList.add("flipped");
+  const otherBtn = pickedBtn === btnA ? btnB : btnA;
+  const anims = animateReveal({
+    pickedBtn,
+    pickedInner: pickedBtn.querySelector(".card-inner"),
+    otherInner: otherBtn.querySelector(".card-inner"),
+    wrong: !isCorrect, moving, dxs, applyVerdict, newPip,
+    textLines: ["reveal-result", "reveal-years", "reveal-gap"].map(id => document.getElementById(id)),
+    timelineLine: document.querySelector(".timeline-line"),
+    gapLabel: gapEl,
+    factsEl: document.getElementById("reveal-facts"),
+  });
+  const token = { anims, applyVerdict, disarm: armRevealSkip() };
+  activeReveal = token;
+  Promise.all(anims.map(a => a.finished)).then(() => { if (activeReveal === token) finalizeReveal(false); }, () => {});
 }
 
 // End a Practice run (the End practice control): show the session tally
@@ -1045,11 +1266,50 @@ function endPractice() {
   document.getElementById("final-score").textContent = `Rounds played: ${practiceTally.played}`;
   document.getElementById("final-streak").textContent = `Correct picks: ${practiceTally.correct}`;
   document.getElementById("final-day-streak").textContent = "";
+  document.getElementById("streak-flame").hidden = true;
   document.getElementById("share-btn").hidden = true;
   document.getElementById("share-status").textContent = "";
   document.getElementById("share-text").hidden = true;
   document.getElementById("end-title").focus();
   announce(`Practice over. ${practiceTally.played} rounds played, ${practiceTally.correct} correct picks. Nothing was saved.`);
+}
+
+// Consecutive saved days ending exactly on dateStr (inc-036 helper
+// for the streak celebration; computeDayStreak's today/yesterday
+// anchoring is the display rule, this is the exact-end variant).
+function streakEndingOn(storage, dateStr) {
+  const saved = new Set(getSavedDailyDates(storage));
+  let n = 0;
+  let d = dateStr;
+  while (saved.has(d)) { n++; d = previousDateString(d); }
+  return n;
+}
+
+// End-of-set streak celebration (inc-036): the streak line rolls up
+// and the flame flickers — only when this run actually increased the
+// day streak. Milestones (7/30/100) add one pulse. Reduced motion:
+// the flame is simply shown, still. All beats are concurrent and
+// finish within 600ms (endSetSchedule), inside the 1500ms cap.
+function celebrateStreak(increased, streakNow) {
+  const flame = document.getElementById("streak-flame");
+  flame.hidden = !(increased && streakNow > 0);
+  if (!increased || motionSetting !== "full") return;
+  const line = document.getElementById("final-day-streak");
+  if (typeof line.animate !== "function") return;
+  line.animate([{ transform: "translateY(0.4em)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }],
+    { duration: 320, easing: "ease-out" }).finished.catch(() => {});
+  flame.animate([
+    { transform: "scale(1)", opacity: 1 },
+    { transform: "scale(1.18)", opacity: 0.75, offset: 0.25 },
+    { transform: "scale(0.94)", opacity: 1, offset: 0.5 },
+    { transform: "scale(1.12)", opacity: 0.8, offset: 0.75 },
+    { transform: "scale(1)", opacity: 1 },
+  ], { duration: 600, easing: "ease-in-out" }).finished.catch(() => {});
+  if ([7, 30, 100].includes(streakNow)) {
+    const wrap = document.querySelector(".streak-line");
+    if (wrap) wrap.animate([{ transform: "scale(1)" }, { transform: "scale(1.12)", offset: 0.5 }, { transform: "scale(1)" }],
+      { duration: 600, easing: "ease-in-out" }).finished.catch(() => {});
+  }
 }
 
 function nextRound() {
@@ -1058,13 +1318,20 @@ function nextRound() {
     document.getElementById("end-screen").hidden = false;
     document.getElementById("end-title").textContent = "Game over";
     if (mode === "daily") {
+      // Streak celebration inputs (inc-036), captured before the save:
+      // whether today was already recorded (a replay cannot increase
+      // the streak) and the streak ending yesterday.
+      const hadToday = getSavedDailyDates(window.localStorage).includes(dailyDate);
+      const streakBefore = streakEndingOn(window.localStorage, previousDateString(dailyDate));
       endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
       renderStats(); // keep the start screen's panel current after a Daily run
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
+      celebrateStreak(!hadToday && endDayStreak > streakBefore, endDayStreak);
     } else {
       endDayStreak = 0;
       document.getElementById("final-day-streak").textContent = "";
+      document.getElementById("streak-flame").hidden = true;
       document.getElementById("share-btn").hidden = true;
     }
     document.getElementById("share-status").textContent = "";
@@ -1088,6 +1355,8 @@ function startGame(selectedMode) {
   bestStreak = 0;
   practiceTally = { played: 0, correct: 0 };
   dailyOutcomes = [];
+  roundOutcomes = [];
+  renderPips();
   usedPairKeys = new Set();
   if (mode === "daily") {
     dailyDate = getTodayDateString();
@@ -1186,10 +1455,17 @@ function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber, tail
   const earlier = a.year < b.year ? a : b;
   const later = earlier === a ? b : a;
   const picked = pair[pickedIndex];
+  const gap = Math.abs(a.year - b.year);
+  const unit = gap === 1 ? "year" : "years";
   const tail = tailOverride || `Score ${scoreNow}. Round ${roundNumber} of ${TOTAL_ROUNDS}.`;
-  return picked === earlier
-    ? `Correct. ${earlier.name}, ${earlier.year}, came before ${later.name}, ${later.year}. ${tail}`
-    : `Incorrect. You picked ${picked.name}, ${picked.year}. ${earlier.name}, ${earlier.year}, came first. ${tail}`;
+  // v3.0 announcement form (PLAN-V3): verdict, then the facts in
+  // chronological order with the gap; a wrong pick within 10 years is
+  // announced as the graded "Close" case, matching the timeline label.
+  if (picked === earlier)
+    return `Correct. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}, ${gap} ${unit} apart. ${tail}`;
+  if (gap <= 10)
+    return `Incorrect. Close: ${gap} ${unit} apart. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}. ${tail}`;
+  return `Incorrect. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}, ${gap} ${unit} apart. ${tail}`;
 }
 
 function buildCompletionAnnouncement(isDaily, scoreNow, dayStreak) {
@@ -1243,8 +1519,86 @@ function buildRevealFacts(pair) {
   };
 }
 
+// --- v3.0 pair reveal: motion preference, gap label, card faces,
+// animation schedule (presentation only; game logic unchanged) ---
+// [Orchestration design adapted from a Claude draft — see the inc-036
+// report. Core idea: the finished state is committed synchronously at
+// pick time (classes, order, panels), and every animation only plays
+// "from the past" with fill: "backwards". Cancelling all animations
+// therefore lands on exactly the finished state, so a skip is simply
+// "cancel everything" and both paths converge.]
+const MOTION_KEY = "firstdle-motion";
+// Stored preference: "on" (full animation), "off" (reduced), or unset
+// (follow the OS prefers-reduced-motion setting).
+function resolveMotion(stored, osReduced) {
+  if (stored === "on") return "full";
+  if (stored === "off") return "reduced";
+  return osReduced ? "reduced" : "full";
+}
+// The timeline's gap label: plain for correct/far picks, the graded
+// ochre "Close:" form for a wrong pick within 10 years.
+function buildGapLabel(gap, wasCorrect) {
+  const close = !wasCorrect && gap <= 10;
+  const unit = gap === 1 ? "year" : "years";
+  return { text: close ? `Close: ${gap} ${unit} apart` : `${gap} ${unit} apart`, close };
+}
+// Beat timings (ms) for the reveal. revealSchedule() derives the
+// absolute schedule from these constants — the animation code and the
+// tests read the same source, so the ≤1100ms budget is checked against
+// what actually runs.
+const REVEAL_T = { press: 80, flip: 340, flipLag: 120, roll: 320, rollLag: 40, slide: 260, line: 200, facts: 200, nudge: 160, fade: 120 };
+function revealSchedule() {
+  const T = REVEAL_T;
+  const chosenMid = T.press + T.flip / 2;   // 250: verdict lands, chosen roll starts
+  const otherAt = T.press + T.flipLag;      // 200: other card starts flipping
+  const otherMid = otherAt + T.flip / 2;    // 370: other roll starts
+  const slideAt = otherAt + T.flip;         // 540: both face up — slide + timeline
+  const factsAt = slideAt + 160;            // 700: fact lines rise
+  return [
+    { beat: "press-in", start: 0, end: T.press },
+    { beat: "flip-chosen", start: 0, end: T.press + T.flip },
+    { beat: "flip-other", start: otherAt, end: otherAt + T.flip },
+    { beat: "verdict-lands", start: chosenMid, end: chosenMid },
+    { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + T.roll + 3 * T.rollLag },
+    { beat: "digit-roll-other", start: otherMid, end: otherMid + T.roll + 3 * T.rollLag },
+    { beat: "reveal-text-fade", start: chosenMid, end: chosenMid + T.line },
+    { beat: "timeline-draw", start: slideAt, end: slideAt + T.line },
+    { beat: "slide-to-chronological", start: slideAt, end: slideAt + T.slide },
+    { beat: "gap-label", start: slideAt + 60, end: slideAt + 60 + T.line },
+    { beat: "facts-rise", start: factsAt, end: factsAt + T.facts },
+  ];
+}
+// End-of-set celebration beats (daily completion): all concurrent, so
+// the set ends when the longest finishes — well inside the 1500ms cap.
+function endSetSchedule() {
+  return [
+    { beat: "streak-roll", start: 0, end: 320 },
+    { beat: "flame-flicker", start: 0, end: 600 },
+    { beat: "milestone-pulse", start: 0, end: 600 },
+  ];
+}
+function escapeHTML(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+// One digit column of the year roll: a strip of digits ending on the
+// real digit, bottom-anchored in its window, so the resting state
+// (no transform) already shows the true digit.
+function buildDigitStrip(digit) {
+  const d = Number(digit);
+  const steps = 5;
+  let spans = "";
+  for (let k = 0; k <= steps; k++) spans += `<span>${(((d - steps + k) % 10) + 10) % 10}</span>`;
+  return `<span class="digit-window"><span class="digit-strip" data-steps="${steps}">${spans}</span></span>`;
+}
+// The flip-card markup for one choice button: front = the name (what
+// the player picks), back = the year large over the name small.
+function buildCardHTML(item) {
+  const digits = [...String(item.year)].map(buildDigitStrip).join("");
+  return `<span class="card-inner"><span class="card-face card-front">${escapeHTML(item.name)}</span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${escapeHTML(item.name)}</span></span></span>`;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1286,6 +1640,24 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   });
   document.getElementById("change-mode-btn").addEventListener("click", () => showStartScreen(true));
   document.getElementById("share-btn").addEventListener("click", handleShare);
+  // Motion toggle (inc-036): flips the stored preference; with no
+  // stored preference the OS setting rules (and keeps ruling, via the
+  // change listener, until the player chooses explicitly).
+  const motionBtn = document.getElementById("motion-toggle");
+  const syncMotionBtn = () => { motionBtn.textContent = motionSetting === "full" ? "Motion: On" : "Motion: Off"; };
+  refreshMotion();
+  syncMotionBtn();
+  motionBtn.addEventListener("click", () => {
+    try { window.localStorage.setItem(MOTION_KEY, motionSetting === "full" ? "off" : "on"); } catch (_) {}
+    refreshMotion();
+    syncMotionBtn();
+  });
+  if (typeof window.matchMedia === "function") {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", () => { if (!storedMotionPref()) { refreshMotion(); syncMotionBtn(); } });
+    }
+  }
   // Held-key guard: with focus moving to Next / first choice after a pick,
   // a held Enter or Space must not auto-activate the newly focused button.
   document.addEventListener("keydown", (e) => {

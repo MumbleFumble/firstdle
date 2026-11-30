@@ -47,11 +47,11 @@ h1 { margin: 8px 0 4px; font-size: 2.2rem; letter-spacing: 0.01em; }
 .subtitle { margin: 0 0 24px; color: var(--ink-muted); font-size: 1.1rem; }
 .hud { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; margin-bottom: 20px; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.06em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .choices { display: flex; align-items: stretch; justify-content: center; gap: 12px; }
-.choice { flex: 1; min-height: 120px; padding: 20px 12px; font-size: 1.25rem; font-weight: 700; border: 1px solid var(--ink); border-top: 3px solid var(--brick); border-radius: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
-.choice:hover:not(:disabled) { background: var(--surface-hover); }
-.choice:disabled { cursor: default; opacity: 0.95; }
-.choice.correct { border-color: var(--green); background: var(--green-tint); }
-.choice.incorrect { border-color: var(--brick); background: var(--brick-tint); }
+.choice { flex: 1; min-height: 120px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.choice:hover:not(:disabled) .card-front { background: var(--surface-hover); }
+.choice:disabled { cursor: default; }
+.choice.correct .card-face { border-color: var(--green); background: var(--green-tint); }
+.choice.incorrect .card-face { border-color: var(--brick); background: var(--brick-tint); }
 .vs { align-self: center; font-weight: 700; color: var(--ink-muted); }
 .reveal { margin-top: 24px; padding: 16px; background: var(--surface); border: 1px solid var(--ink); border-top: 3px solid var(--brick); border-radius: 0; }
 .reveal p { margin: 6px 0; }
@@ -110,4 +110,43 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 @media (max-width: 480px) {
   .choices { flex-direction: column; }
   .choice { min-height: 80px; width: 100%; }
+  .card-inner { min-height: 80px; }
 }
+/* v3.0 pair reveal (inc-036): flip cards, digit roll, timeline, pips.
+   All motion is driven by the Web Animations API from script.js —
+   these rules define only the finished states the animations land in,
+   so cancelling an animation snaps cleanly to the same end state. */
+.choice { perspective: 700px; }
+.card-inner { position: relative; display: block; width: 100%; height: 100%; min-height: 120px; transform-style: preserve-3d; }
+.choice.flipped .card-inner { transform: rotateY(180deg); }
+.card-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px 12px; font-size: 1.25rem; font-weight: 700; background: var(--surface); border: 1px solid var(--ink); border-top: 3px solid var(--brick); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card-back { transform: rotateY(180deg); }
+.card-year { font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; }
+.card-name { font-size: 0.95rem; font-weight: 400; }
+.digit-window { display: inline-flex; flex-direction: column; justify-content: flex-end; height: 1em; overflow: hidden; }
+.digit-strip { display: flex; flex-direction: column; line-height: 1; }
+.digit-strip > span { height: 1em; }
+/* Chronological order after a reveal: the earlier card sits first.
+   Applied via flex order (DOM order, ids and indices never change);
+   the FLIP slide in script.js covers the visual move. */
+.choices.chrono-swap #choice-a { order: 3; }
+.choices.chrono-swap .vs { order: 2; }
+.choices.chrono-swap #choice-b { order: 1; }
+.pips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: -8px 0 16px; min-height: 12px; }
+.pip { width: 12px; height: 12px; border: 1px solid var(--ink); border-radius: 50%; background: transparent; }
+.pip.correct { background: var(--green); border-color: var(--green); }
+.pip.incorrect { border-color: var(--brick); background: transparent; }
+.timeline { margin-top: 18px; }
+.timeline-line { position: relative; height: 1px; background: var(--ink); transform-origin: left center; }
+.timeline-line::before, .timeline-line::after { content: ""; position: absolute; top: -4px; width: 1px; height: 9px; background: var(--ink); }
+.timeline-line::before { left: 0; }
+.timeline-line::after { right: 0; }
+.timeline-gap { display: block; margin-top: 6px; font-size: 0.9rem; color: var(--ink-muted); letter-spacing: 0.04em; }
+.timeline-gap.close { color: var(--ochre); font-weight: 700; }
+.motion-row { margin-top: 16px; }
+#motion-toggle { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
+#motion-toggle:hover { background: var(--surface-hover); }
+.streak-line { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.streak-line p { margin: 0; }
+#streak-flame { color: var(--brick); display: inline-flex; }
+#streak-flame[hidden] { display: none; }
