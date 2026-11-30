@@ -514,7 +514,7 @@
     const manifest = await manifestResp.json();
     check("Manifest parses with the required fields and palette colours",
       manifest.name === "Firstdle" && manifest.short_name === "Firstdle" &&
-      manifest.display === "standalone" && manifest.start_url === "." &&
+      manifest.display === "standalone" && manifest.start_url === "./" &&
       manifest.theme_color === "#1a1a2e" && manifest.background_color === "#f6f7fb" &&
       Array.isArray(manifest.icons) && manifest.icons.some(i => i.sizes === "192x192") &&
       manifest.icons.some(i => i.sizes === "512x512"),
@@ -534,9 +534,9 @@
     const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
     const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
     check("Service worker precaches exactly the four shell files",
-      JSON.stringify(shellEntries) === JSON.stringify(["index.html", "style.css", "script.js", "puzzles.json"]),
+      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v2)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v3)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -630,15 +630,16 @@
       `keys after one Daily record: ${[...kMap.keys()].join(", ")}`);
   }
 
-  // --- v2.1 handover + kill switch (inc-023): hermetic service-worker
-  // simulation. The real sw.js / sw-kill.js sources are evaluated against
-  // stub CacheStorage / fetch / self, in the style of inc-020's
-  // simulation: a browser holding a populated firstdle-v1 must end up
-  // with exactly the firstdle-v2 shell and no v1 cache. ---
+  // --- v2.1 handover + kill switch (inc-023; versions updated at
+  // deploy-001): hermetic service-worker simulation. The real sw.js /
+  // sw-kill.js sources are evaluated against stub CacheStorage / fetch
+  // / self, in the style of inc-020's simulation: a browser holding a
+  // populated firstdle-v2 must end up with exactly the firstdle-v3
+  // shell and no v2 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
-    const SHELL_KEYS = ["index.html", "style.css", "script.js", "puzzles.json"];
+    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json"];
 
     const SW_BASE = "https://firstdle.test/";
     function makeSwEnv(seed) {
@@ -689,28 +690,35 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v2": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v2Keys = envH.stores.has("firstdle-v2") ? [...envH.stores.get("firstdle-v2").keys()].sort() : [];
+    const v3Keys = envH.stores.has("firstdle-v3") ? [...envH.stores.get("firstdle-v3").keys()].sort() : [];
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = SHELL_KEYS.map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v1 is replaced by exactly the four-file firstdle-v2 shell, and an offline shell fetch is served from v2",
-      !namesAfter.includes("firstdle-v1") && namesAfter.includes("firstdle-v2") && namesAfter.includes("other-app") &&
-      JSON.stringify(v2Keys) === JSON.stringify(shellUrls) &&
-      !!offlineResp && offlineResp.body === "NET:" + new URL("index.html", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v2 entries: ${v2Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v2 network copy, not the seeded v1 body)`);
+    check("Handover: populated firstdle-v2 is replaced by exactly the four-file firstdle-v3 shell, and an offline shell fetch is served from v3",
+      !namesAfter.includes("firstdle-v2") && namesAfter.includes("firstdle-v3") && namesAfter.includes("other-app") &&
+      JSON.stringify(v3Keys) === JSON.stringify(shellUrls) &&
+      !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
+      `caches after handover: ${namesAfter.join(", ")}; v3 entries: ${v3Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v3 network copy, not the seeded v2 body)`);
+    const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
+    envH.listeners.fetch(evNav);
+    const navResp = evNav._resp ? await evNav._resp : null;
+    check("Navigation requests are answered with the cached './' document (deploy-001, plan pitfall 2)",
+      !!navResp && navResp.body === "NET:" + new URL("./", SW_BASE).href,
+      `offline navigation to /some/deep/link served: ${navResp ? navResp.body : "(no response)"} — the precached root document, not a network fetch`);
+
     const codeOnly = (src) => src.split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
     check("Handover touches no web storage (neither worker's code references localStorage; the simulation ran with no storage object present)",
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
