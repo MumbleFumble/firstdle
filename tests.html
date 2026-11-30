@@ -515,7 +515,7 @@
     check("Manifest parses with the required fields and palette colours",
       manifest.name === "Firstdle" && manifest.short_name === "Firstdle" &&
       manifest.display === "standalone" && manifest.start_url === "./" &&
-      manifest.theme_color === "#1C1A17" && manifest.background_color === "#F5F1E8" &&
+      manifest.theme_color === "#1E4A6B" && manifest.background_color === "#1E4A6B" &&
       Array.isArray(manifest.icons) && manifest.icons.some(i => i.sizes === "192x192") &&
       manifest.icons.some(i => i.sizes === "512x512"),
       `name ${manifest.name}, display ${manifest.display}, theme ${manifest.theme_color}, background ${manifest.background_color}, icons ${manifest.icons.map(i => i.sizes).join("/")}`);
@@ -536,7 +536,7 @@
     check("Service worker precaches exactly the four shell files",
       JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v5)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v6)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -634,8 +634,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v4 must end up with exactly the firstdle-v5
-  // shell and no v4 cache. ---
+  // populated firstdle-v5 must end up with exactly the firstdle-v6
+  // shell and no v5 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -690,22 +690,22 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v4": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v5": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v5Keys = envH.stores.has("firstdle-v5") ? [...envH.stores.get("firstdle-v5").keys()].sort() : [];
+    const v6Keys = envH.stores.has("firstdle-v6") ? [...envH.stores.get("firstdle-v6").keys()].sort() : [];
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = SHELL_KEYS.map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v4 is replaced by exactly the four-file firstdle-v5 shell, and an offline shell fetch is served from v5",
-      !namesAfter.includes("firstdle-v4") && namesAfter.includes("firstdle-v5") && namesAfter.includes("other-app") &&
-      JSON.stringify(v5Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v5 is replaced by exactly the four-file firstdle-v6 shell, and an offline shell fetch is served from v6",
+      !namesAfter.includes("firstdle-v5") && namesAfter.includes("firstdle-v6") && namesAfter.includes("other-app") &&
+      JSON.stringify(v6Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v5 entries: ${v5Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v5 network copy, not the seeded v4 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v6 entries: ${v6Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v6 network copy, not the seeded v5 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -718,7 +718,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -811,35 +811,56 @@
       "share is bound before use; the Daily branch of the pick handler is the only recorder; no storage write touches the outcomes");
   }
 
-  // --- v3.0 archive-card design tokens (inc-035): the adopted visual
-  // identity is pinned so a future edit cannot silently drift it. ---
+  // --- v4.0 "Prior Art" design tokens (inc-037; replaces the inc-035
+  // archive-card pins): the adopted visual identity is pinned so a
+  // future edit cannot silently drift it. ---
   {
     const cssT = await (await fetch("style.css")).text();
-    check("Archive card: paper and ink tokens (light theme)",
-      cssT.includes("--paper: #F5F1E8") && cssT.includes("--ink: #1C1A17"),
-      "warm paper background, ink text");
-    check("Archive card: dark theme is first-class (prefers-color-scheme, ink ground)",
-      cssT.includes("prefers-color-scheme: dark") && cssT.includes("--paper: #14130F"),
-      "dark ground #14130F with paper-coloured text tokens");
-    check("Archive card: exactly the three feedback colours (light)",
-      cssT.includes("--green: #33654A") && cssT.includes("--ochre: #8F5E10") && cssT.includes("--brick: #9E3A2B"),
-      "oxidised green / ochre / brick");
-    check("Archive card: the three feedback colours (dark variants)",
-      cssT.includes("--green: #84B596") && cssT.includes("--ochre: #D9A648") && cssT.includes("--brick: #D08068"),
-      "lightened for the dark ground, same three roles");
-    check("Archive card: system serif stack, no font downloads",
-      cssT.includes('"Iowan Old Style"') && cssT.includes("Palatino") && cssT.includes("Georgia"),
-      "Iowan Old Style, Palatino, Georgia, serif");
-    check("Archive card: choice cards are flat index cards (1px ink border, brick top rule)",
-      /\.card-face\s*\{[^}]*border: 1px solid var\(--ink\);[^}]*border-top: 3px solid var\(--brick\);/.test(cssT),
-      "1px ink border with a 3px brick rule across the top (on the flip faces since inc-036)");
-    check("Archive card: verdict states map to the feedback colours",
-      /\.choice\.correct \.card-face\s*\{[^}]*var\(--green\)/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*var\(--brick\)/.test(cssT),
-      "correct -> oxidised green, incorrect -> brick (text verdicts unchanged)");
-    check("Archive card: no shadows, no gradients anywhere in the stylesheet",
-      !/box-shadow/.test(cssT) && !/gradient\(/.test(cssT),
-      "flat by construction");
-    check("Archive card: years and figures use tabular numerals",
+    check("Prior Art: blueprint page tokens (light and dark)",
+      cssT.includes("--blueprint: #1E4A6B") && cssT.includes("--blueprint: #0D1B29"),
+      "blueprint blue is the brand: #1E4A6B light, #0D1B29 dark");
+    check("Prior Art: the drafting grid is an SVG tile — no gradients anywhere in the stylesheet",
+      cssT.includes("data:image/svg+xml") && cssT.includes("stroke-opacity='.14'") && !/gradient\(/.test(cssT),
+      "1px grid at ~14% opacity, drawn as an SVG background tile");
+    check("Prior Art: paper card tokens (light and dark, with paper-2)",
+      cssT.includes("--paper: #F4EFE4") && cssT.includes("--paper: #16222E") &&
+      cssT.includes("--paper-2: #EAE2CE") && cssT.includes("--paper-2: #1D2C3D"),
+      "cards are the paper pinned to the blueprint");
+    check("Prior Art: ink tokens (light and dark, with ink-soft)",
+      cssT.includes("--ink: #1A2A36") && cssT.includes("--ink: #E8E2D2") &&
+      cssT.includes("--ink-soft: #4A5A66") && cssT.includes("--ink-soft: #9FB0BE"),
+      "ink #1A2A36 on paper; paper-coloured ink #E8E2D2 in the dark theme");
+    check("Prior Art: brass tokens and the brass plaque",
+      cssT.includes("--brass: #B08A2E") && cssT.includes("--brass: #C9A227") &&
+      /\.plaque\s*\{[^}]*background: var\(--brass\)/.test(cssT),
+      "brass #B08A2E / #C9A227; the name plaque is brass with ink text");
+    check("Prior Art: stamp inks (light values per the design record, contrast-lifted dark variants)",
+      cssT.includes("--stamp-green: #1E7A46") && cssT.includes("--stamp-red: #B3261E") &&
+      cssT.includes("--stamp-green: #4CC07A") && cssT.includes("--stamp-red: #E86A5E"),
+      "GRANTED green / REJECTED red; dark variants computed at 7.0:1 / 5.1:1 on the dark paper");
+    check("Prior Art: system serif and mono stacks, no font downloads",
+      cssT.includes('"Iowan Old Style"') && cssT.includes("Palatino") && cssT.includes("Georgia") &&
+      cssT.includes("--mono: ui-monospace"),
+      "display serif for names/years/stamps; ui-monospace for filing numbers");
+    check("Prior Art: plates are 2px ink plates and every shadow is the 3px hard offset shadow (0 blur)",
+      /\.card-face\s*\{[^}]*border: 2px solid var\(--ink\);[^}]*box-shadow: 3px 3px 0 var\(--ink\);/.test(cssT) &&
+      (cssT.match(/box-shadow: [^;]+;/g) || []).every(d => /box-shadow: \d+px \d+px 0 /.test(d)),
+      "2px solid ink border, 3px offset hard shadow; no blurred shadow exists in the file");
+    check("Prior Art: verdict states map to the stamp inks",
+      /\.choice\.correct \.card-face\s*\{[^}]*var\(--stamp-green\)/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*var\(--stamp-red\)/.test(cssT),
+      "correct -> stamp green, incorrect -> stamp red (the stamp text and labels carry the verdict)");
+    check("Prior Art: the rubber stamp — rotated -8deg, double border, ink by data attribute",
+      /\.stamp\s*\{[^}]*transform: rotate\(-8deg\);[^}]*border: 3px double currentColor;/.test(cssT) &&
+      cssT.includes('.stamp[data-ink="green"]') && cssT.includes('.stamp[data-ink="red"]'),
+      "the only rotated element; GRANTED/REJECTED text set by the pick handler");
+    check("Prior Art: dark theme is first-class via the data-theme attribute (pre-paint bootstrap + toggle)",
+      cssT.includes(':root[data-theme="dark"]') &&
+      (await (await fetch("index.html")).text()).includes('setAttribute("data-theme", theme)'),
+      "the bootstrap resolves firstdle-theme / OS preference before first paint; CSS keys off the attribute");
+    check("Prior Art: one round fits one viewport on desktop (100dvh fit rules present)",
+      cssT.includes("height: 100dvh") && cssT.includes("@media (min-width: 641px) and (min-height: 560px)"),
+      "container is a 100dvh flex column; cards take the height the chrome leaves");
+    check("Prior Art: years and figures use tabular numerals",
       cssT.includes("font-variant-numeric: tabular-nums"),
       "tabular-nums on the reveal years, HUD and stats");
   }
@@ -877,9 +898,9 @@
     check("Reveal: announcement — a wrong pick beyond 10 years is the plain Incorrect form (no Close)",
       buildOutcomeAnnouncement([radio, tv], 1, 0, 2) === "Incorrect. Radio 1895, Television 1927, 32 years apart. Score 0. Round 2 of 10.",
       buildOutcomeAnnouncement([radio, tv], 1, 0, 2));
-    const card = buildCardHTML({ name: "Test & Co", year: 1876 });
-    check("Reveal: card faces — front is the name, back is the digit-roll year over the name, back aria-hidden, name escaped",
-      card.includes('card-face card-front">Test &amp; Co<') && card.includes('card-face card-back" aria-hidden="true"') &&
+    const card = buildCardHTML({ name: "Test & Co", year: 1876 }, 1);
+    check("Reveal: card faces — back is the digit-roll year over the name, back aria-hidden, name escaped",
+      card.includes('card-face card-back" aria-hidden="true"') &&
       (card.match(/digit-window/g) || []).length === 4 && card.includes('data-steps="5"') &&
       ["1", "8", "7", "6"].every(d => card.includes(`<span>${d}</span></span></span>`)) &&
       card.includes('card-name">Test &amp; Co<'),
@@ -901,6 +922,50 @@
       indexHtml3.includes('id="motion-toggle"') && indexHtml3.includes('id="streak-flame"') &&
       scriptText.includes("getItem(MOTION_KEY)") && scriptText.includes("setItem(MOTION_KEY,"),
       "toggle writes firstdle-motion; the resolved setting is read live at each pick");
+  }
+
+  // --- v4.0 Prior Art shell (inc-037): accession, initials, plate
+  // anatomy, stamp beat, theme resolution, FILE No. header. ---
+  {
+    const telItem = INVENTIONS.find(i => i.name === "Telephone");
+    const bulbItem = INVENTIONS.find(i => i.name === "Light Bulb");
+    check("Prior Art: accession numbers are deterministic, item-derived, in the record's form",
+      accessionFor(telItem) === accessionFor({ name: "Telephone", year: 1876 }) &&
+      /^No\. 1876-\d{3}$/.test(accessionFor(telItem)) &&
+      accessionFor(telItem) !== accessionFor(bulbItem) &&
+      accessionFor({ name: "Not In Dataset", year: 2000 }) === "No. 2000-000",
+      `Telephone: ${accessionFor(telItem)}; Light Bulb: ${accessionFor(bulbItem)} (year + dataset serial)`);
+    check("Prior Art: plate initials come from the name's first two words",
+      buildInitials("Light Bulb") === "LB" && buildInitials("Telephone") === "T" &&
+      buildInitials("Hot Air Balloon") === "HA" && buildInitials("Post-it Note") === "PN",
+      "LB / T / HA / PN");
+    const cardB = buildCardHTML(bulbItem, 2);
+    check("Prior Art: plate anatomy — FIG. eyebrow + accession, typographic plate, brass plaque, stamp and tag slots",
+      cardB.includes("FIG. 2") && cardB.includes(accessionFor(bulbItem)) &&
+      cardB.includes('class="plate-area"') && cardB.includes('class="fig-ghost" aria-hidden="true">2<') &&
+      cardB.includes('class="plate-initials" aria-hidden="true">LB<') &&
+      cardB.includes('class="plate-name">Light Bulb<') && cardB.includes("NO PLATE ON FILE") &&
+      cardB.includes('class="plaque">Light Bulb<') &&
+      cardB.includes('class="stamp" aria-hidden="true"></span>') && cardB.includes("★ EARLIEST"),
+      "the photo occupies the plate area from inc-038; this step renders the designed typographic plate");
+    check("Prior Art: theme resolution — stored choice wins, otherwise the OS preference rules",
+      resolveTheme("dark", false) === "dark" && resolveTheme("light", true) === "light" &&
+      resolveTheme(null, true) === "dark" && resolveTheme(null, false) === "light" &&
+      resolveTheme("sepia", true) === "dark" && THEME_KEY === "firstdle-theme",
+      "firstdle-theme stores light/dark; anything else falls back to the OS");
+    const stampBeat = revealSchedule().find(b => b.beat === "stamp");
+    check("Prior Art: the stamp lands inside the reveal schedule (at the verdict, +120ms, budget intact)",
+      !!stampBeat && stampBeat.start === 250 && stampBeat.end === 370 && revealSchedule().every(b => b.end <= 1100),
+      `stamp ${stampBeat ? stampBeat.start + "-" + stampBeat.end : "missing"}; all beats still ≤1100ms`);
+    const indexHtml4 = await (await fetch("index.html")).text();
+    const scriptText4 = await (await fetch("script.js")).text();
+    check("Prior Art: pre-paint bootstrap runs before the stylesheet; FILE No. header and theme toggle exist",
+      indexHtml4.indexOf('getItem("firstdle-theme")') !== -1 &&
+      indexHtml4.indexOf('getItem("firstdle-theme")') < indexHtml4.indexOf('rel="stylesheet"') &&
+      indexHtml4.includes('id="file-no"') && indexHtml4.includes('id="theme-toggle"') &&
+      indexHtml4.includes("Office of Prior Art") &&
+      scriptText4.includes("FILE No. ") && scriptText4.includes("setItem(THEME_KEY,"),
+      "no flash of the wrong theme; the masthead shows the day as a file number");
   }
 
   // --- Summary ---

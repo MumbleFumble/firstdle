@@ -611,6 +611,10 @@ let roundOutcomes = [];
 // reveal code reads it live so the start-screen toggle takes effect
 // on the very next pick.
 let motionSetting = "full";
+// The resolved theme: "light" or "dark" (inc-037). The pre-paint
+// bootstrap in index.html sets data-theme before first paint; this
+// variable mirrors it for the toggle, resolved the same way.
+let themeSetting = "light";
 // The in-flight reveal's animation token, or null (inc-036).
 let activeReveal = null;
 
@@ -988,8 +992,8 @@ function showRound() {
   // Flip-card faces are rebuilt each round (inc-036): the front shows
   // the name, the back (aria-hidden, with the button's aria-label
   // carrying the name) shows the year over the name.
-  btnA.innerHTML = buildCardHTML(a);
-  btnB.innerHTML = buildCardHTML(b);
+  btnA.innerHTML = buildCardHTML(a, 1);
+  btnB.innerHTML = buildCardHTML(b, 2);
   btnA.setAttribute("aria-label", a.name);
   btnB.setAttribute("aria-label", b.name);
   btnA.disabled = false;
@@ -1014,6 +1018,17 @@ function showRound() {
 // adopted, adapted and not adopted.]
 function storedMotionPref() {
   try { return window.localStorage.getItem(MOTION_KEY); } catch (_) { return null; }
+}
+function storedThemePref() {
+  try { return window.localStorage.getItem(THEME_KEY); } catch (_) { return null; }
+}
+function osPrefersDark() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function refreshTheme() {
+  themeSetting = resolveTheme(storedThemePref(), osPrefersDark());
+  document.documentElement.setAttribute("data-theme", themeSetting);
+  return themeSetting;
 }
 function osPrefersReduced() {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1144,6 +1159,13 @@ function animateReveal(ctx) {
   // The newest progress pip stamps in.
   add(ctx.newPip, [{ transform: "scale(1.25)" }, { transform: "scale(1)" }],
     { duration: 180, easing: "ease-out" });
+  // The rubber stamp lands with the verdict (inc-037): ~120ms
+  // scale-in at the flip midpoint, rotation held at the end state's
+  // -8deg throughout so the keyframes interpolate cleanly.
+  add(ctx.stampEl, [
+    { transform: "rotate(-8deg) scale(1.7)", opacity: 0 },
+    { transform: "rotate(-8deg) scale(1)", opacity: 1 },
+  ], { ...back, duration: 120, delay: chosenMid, easing: "cubic-bezier(.2,.9,.3,1.25)" });
   return anims;
 }
 
@@ -1180,6 +1202,18 @@ function handlePick(pickedIndex) {
     correctBtn.classList.add("correct");
     if (!isCorrect) pickedBtn.classList.add("incorrect");
   };
+  // The rubber stamp and the EARLIEST tag are part of the committed
+  // end state (inc-037): set synchronously here; the full-motion path
+  // only animates the stamp's scale-in "from the past", so a skip
+  // lands it identically. The stamp is decorative reinforcement —
+  // the reveal text and the announcement carry the verdict.
+  const stampEl = pickedBtn.querySelector(".stamp");
+  if (stampEl) {
+    stampEl.textContent = isCorrect ? "GRANTED" : "REJECTED";
+    stampEl.setAttribute("data-ink", isCorrect ? "green" : "red");
+  }
+  const tagEl = correctBtn.querySelector(".earliest-tag");
+  if (tagEl) tagEl.hidden = false;
 
   const facts = buildRevealFacts(currentPair);
   document.getElementById("reveal-result").textContent = isCorrect ? "Correct!" : "Not quite!";
@@ -1247,6 +1281,7 @@ function handlePick(pickedIndex) {
     timelineLine: document.querySelector(".timeline-line"),
     gapLabel: gapEl,
     factsEl: document.getElementById("reveal-facts"),
+    stampEl,
   });
   const token = { anims, applyVerdict, disarm: armRevealSkip() };
   activeReveal = token;
@@ -1431,6 +1466,7 @@ async function handleShare() {
 }
 
 function showStartScreen(moveFocus) {
+  document.getElementById("file-no").textContent = `FILE No. ${getTodayDateString()}`;
   document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
   const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
   const streakEl = document.getElementById("day-streak");
@@ -1559,6 +1595,7 @@ function revealSchedule() {
     { beat: "flip-chosen", start: 0, end: T.press + T.flip },
     { beat: "flip-other", start: otherAt, end: otherAt + T.flip },
     { beat: "verdict-lands", start: chosenMid, end: chosenMid },
+    { beat: "stamp", start: chosenMid, end: chosenMid + 120 },
     { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + T.roll + 3 * T.rollLag },
     { beat: "digit-roll-other", start: otherMid, end: otherMid + T.roll + 3 * T.rollLag },
     { beat: "reveal-text-fade", start: chosenMid, end: chosenMid + T.line },
@@ -1580,6 +1617,33 @@ function endSetSchedule() {
 function escapeHTML(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+// --- Prior Art identity helpers (inc-037, presentation only) ---
+const THEME_KEY = "firstdle-theme";
+// Stored theme choice ("light"/"dark") wins; otherwise the OS
+// preference rules — the same resolution the pre-paint bootstrap in
+// index.html performs before first paint.
+function resolveTheme(stored, osDark) {
+  if (stored === "light" || stored === "dark") return stored;
+  return osDark ? "dark" : "light";
+}
+// The item's accession number, derived deterministically from the
+// item itself: its year plus its serial (dataset position), in the
+// design record's form — e.g. "No. 1876-010".
+function accessionFor(item) {
+  const idx = INVENTIONS.findIndex(inv => inv.name === item.name);
+  const serial = idx >= 0 ? idx + 1 : 0;
+  return `No. ${item.year}-${String(serial).padStart(3, "0")}`;
+}
+// The typographic plate's initials: the first letters of the item
+// name's first two words.
+function buildInitials(name) {
+  const words = String(name).split(/\s+/).filter(Boolean);
+  const initials = words.slice(0, 2).map(w => {
+    const m = w.match(/[A-Za-z]/);
+    return m ? m[0].toUpperCase() : "";
+  }).join("");
+  return initials || "?";
+}
 // One digit column of the year roll: a strip of digits ending on the
 // real digit, bottom-anchored in its window, so the resting state
 // (no transform) already shows the true digit.
@@ -1590,15 +1654,21 @@ function buildDigitStrip(digit) {
   for (let k = 0; k <= steps; k++) spans += `<span>${(((d - steps + k) % 10) + 10) % 10}</span>`;
   return `<span class="digit-window"><span class="digit-strip" data-steps="${steps}">${spans}</span></span>`;
 }
-// The flip-card markup for one choice button: front = the name (what
-// the player picks), back = the year large over the name small.
-function buildCardHTML(item) {
+// The flip-card markup for one choice button (inc-037 plate anatomy):
+// front = FIG. eyebrow + accession, the typographic plate (the photo
+// occupies this same area from inc-038), and the brass plaque with
+// the name; back = the year large over the name small. The stamp and
+// the EARLIEST tag are children of the button itself, so they do not
+// flip with the card. The back face and the decorative plate pieces
+// are aria-hidden; the button's aria-label carries the name.
+function buildCardHTML(item, fig) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
-  return `<span class="card-inner"><span class="card-face card-front">${escapeHTML(item.name)}</span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${escapeHTML(item.name)}</span></span></span>`;
+  const name = escapeHTML(item.name);
+  return `<span class="card-inner"><span class="card-face card-front"><span class="card-eyebrow"><span class="fig-label">FIG. ${fig}</span><span class="accession">${accessionFor(item)}</span></span><span class="plate-area"><span class="fig-ghost" aria-hidden="true">${fig}</span><span class="plate-initials" aria-hidden="true">${escapeHTML(buildInitials(item.name))}</span><span class="plate-name">${name}</span><span class="plate-note">NO PLATE ON FILE</span></span><span class="plaque">${name}</span></span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${name}</span></span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1656,6 +1726,24 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (typeof mq.addEventListener === "function") {
       mq.addEventListener("change", () => { if (!storedMotionPref()) { refreshMotion(); syncMotionBtn(); } });
+    }
+  }
+  // Theme toggle (inc-037): mirrors the motion toggle. The pre-paint
+  // bootstrap has already applied the resolved theme; this keeps the
+  // label honest and persists explicit choices to firstdle-theme.
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => { themeBtn.textContent = themeSetting === "dark" ? "Theme: Dark" : "Theme: Light"; };
+  refreshTheme();
+  syncThemeBtn();
+  themeBtn.addEventListener("click", () => {
+    try { window.localStorage.setItem(THEME_KEY, themeSetting === "dark" ? "light" : "dark"); } catch (_) {}
+    refreshTheme();
+    syncThemeBtn();
+  });
+  if (typeof window.matchMedia === "function") {
+    const mqTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    if (typeof mqTheme.addEventListener === "function") {
+      mqTheme.addEventListener("change", () => { if (!storedThemePref()) { refreshTheme(); syncThemeBtn(); } });
     }
   }
   // Held-key guard: with focus moving to Next / first choice after a pick,

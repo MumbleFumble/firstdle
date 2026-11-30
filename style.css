@@ -1,131 +1,226 @@
-/* Firstdle v3.0 — "the archive card" (inc-035, per PLAN-V3-claude.md).
-   Warm paper and ink, flat index cards with a brick top rule, exactly
-   three feedback colours (oxidised green / ochre / brick) that never
-   carry meaning alone — the verdict text and card labels always say
-   it too. No shadows, no gradients, no downloaded fonts. The design
-   tokens below are pinned by tests.html so they cannot drift. */
+/* Firstdle v4.0 — "Prior Art" (inc-037).
+   The game as a patent office's public gallery: blueprint paper
+   everywhere, every card a patent plate, the verdict a rubber stamp.
+   Design record: PLAN-V3B-claude.md. Tokens are pinned by tests.html
+   so the identity cannot silently drift.
+
+   Recognition rules:
+   1. Blueprint page — blueprint blue with a 1px drafting grid (an SVG
+      tile, not a gradient); cards are the paper pinned to it.
+   2. Every card is a patent plate — 2px ink border, 3px offset HARD
+      shadow (the only shadow in the file, always with 0 blur), square
+      corners, brass plaque with the name in serif small caps.
+   3. FIG. numbers and accession numbers are the decoration; mono for
+      every filing reference.
+   4. The verdict is a rubber stamp — GRANTED / REJECTED, rotated -8deg,
+      double border; the stamp text carries the verdict, never colour
+      alone. */
+
 :root {
-  --paper: #F5F1E8;
-  --surface: #FCFAF4;
-  --surface-hover: #EFE9DB;
-  --ink: #1C1A17;
-  --ink-muted: #57534A;
-  --green: #33654A;
-  --ochre: #8F5E10;
-  --brick: #9E3A2B;
-  --green-tint: #E2EBDC;
-  --brick-tint: #F2DFD6;
-  --btn-bg: #1C1A17;
-  --btn-text: #F5F1E8;
-  --btn-hover: #35302A;
-  --focus: #1C1A17;
+  color-scheme: light;
+  /* Prior Art tokens (design record) */
+  --blueprint: #1E4A6B;
+  --paper: #F4EFE4;
+  --paper-2: #EAE2CE;
+  --ink: #1A2A36;
+  --ink-soft: #4A5A66;
+  --brass: #B08A2E;
+  --stamp-green: #1E7A46;
+  --stamp-red: #B3261E;
+  /* Chrome: text that sits directly on the blueprint */
+  --chrome: #F4EFE4;
+  --brass-bright: #E3C878;
+  --on-blue-green: #4CC07A;
+  --on-blue-red: #F08379;
+  /* Component aliases (the inc-035/036 components read these) */
+  --surface: var(--paper);
+  --surface-hover: var(--paper-2);
+  --ink-muted: var(--ink-soft);
+  --green: var(--stamp-green);
+  --brick: var(--stamp-red);
+  --ochre: var(--brass);
+  --green-tint: #E4EBDA;
+  --brick-tint: #F0DCD2;
+  --btn-bg: var(--ink);
+  --btn-text: var(--paper);
+  --btn-hover: #2E4256;
+  --focus: var(--chrome);
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #14130F;
-    --surface: #1E1C17;
-    --surface-hover: #262319;
-    --ink: #EAE3D3;
-    --ink-muted: #A8A091;
-    --green: #84B596;
-    --ochre: #D9A648;
-    --brick: #D08068;
-    --green-tint: #22301F;
-    --brick-tint: #38231C;
-    --btn-bg: #EAE3D3;
-    --btn-text: #1C1A17;
-    --btn-hover: #D8CFBB;
-    --focus: #EAE3D3;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --blueprint: #0D1B29;
+  --paper: #16222E;
+  --paper-2: #1D2C3D;
+  --ink: #E8E2D2;
+  --ink-soft: #9FB0BE;
+  --brass: #C9A227;
+  --stamp-green: #4CC07A;
+  --stamp-red: #E86A5E;
+  --chrome: #E8E2D2;
+  --brass-bright: #C9A227;
+  --on-blue-green: #4CC07A;
+  --on-blue-red: #E86A5E;
+  --green-tint: #1E3325;
+  --brick-tint: #3A2422;
+  --btn-text: #16222E;
+  --btn-hover: #CFC7B4;
 }
+
 * { box-sizing: border-box; }
-body { margin: 0; font-family: var(--serif); background: var(--paper); color: var(--ink); }
+body {
+  margin: 0;
+  font-family: var(--serif);
+  background-color: var(--blueprint);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M28 .5H.5V28' fill='none' stroke='%23FFFFFF' stroke-opacity='.14'/%3E%3C/svg%3E");
+  color: var(--ink);
+  text-align: center;
+}
 button, textarea { font: inherit; }
-.container { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; text-align: center; }
-h1 { margin: 8px 0 4px; font-size: 2.2rem; letter-spacing: 0.01em; }
-.subtitle { margin: 0 0 24px; color: var(--ink-muted); font-size: 1.1rem; }
-.hud { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; margin-bottom: 20px; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.06em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
-.choices { display: flex; align-items: stretch; justify-content: center; gap: 12px; }
-.choice { flex: 1; min-height: 120px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
-.choice:hover:not(:disabled) .card-front { background: var(--surface-hover); }
-.choice:disabled { cursor: default; }
-.choice.correct .card-face { border-color: var(--green); background: var(--green-tint); }
-.choice.incorrect .card-face { border-color: var(--brick); background: var(--brick-tint); }
-.vs { align-self: center; font-weight: 700; color: var(--ink-muted); }
-.reveal { margin-top: 24px; padding: 16px; background: var(--surface); border: 1px solid var(--ink); border-top: 3px solid var(--brick); border-radius: 0; }
-.reveal p { margin: 6px 0; }
-#reveal-result { font-weight: 700; }
-#reveal-years { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.reveal-facts { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ink-muted); }
-.reveal .reveal-note { margin: 0 0 8px; font-size: 1.05rem; line-height: 1.5; }
-.reveal .reveal-source { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--ink-muted); overflow-wrap: anywhere; }
-#next-btn, #play-again-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; background: var(--btn-bg); color: var(--btn-text); cursor: pointer; }
-#next-btn:hover, #play-again-btn:hover { background: var(--btn-hover); }
-.mode-choices { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-.mode-choices button, #change-mode-btn { padding: 12px 28px; font-size: 1rem; font-weight: 700; border-radius: 0; cursor: pointer; }
-#daily-btn { border: 1px solid var(--ink); background: var(--btn-bg); color: var(--btn-text); }
-#daily-btn:hover { background: var(--btn-hover); }
-#free-play-btn, #practice-btn, #change-mode-btn { border: 1px solid var(--ink); background: var(--surface); color: var(--ink); }
-#free-play-btn:hover, #practice-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
-/* Practice mode's end control (inc-018): the secondary button style at a
-   compact size, sitting in the HUD row so it is reachable at all times. */
-#end-practice-btn { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
-#end-practice-btn:hover { background: var(--surface-hover); }
-#change-mode-btn { margin-top: 12px; margin-left: 8px; }
-.daily-date { color: var(--ink-muted); }
-#day-streak, #final-day-streak { color: var(--ochre); font-weight: 700; }
-/* Accessibility (inc-012) — adapted from a Claude draft, see report. */
-.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.container { max-width: 720px; margin: 0 auto; padding: 16px; }
+
+/* ---------- Masthead: the office letterhead ---------- */
+.masthead { border-bottom: 3px double var(--chrome); padding-bottom: 10px; margin-bottom: 6px; }
+h1 { color: var(--chrome); font-size: 2.2rem; margin: 0; }
+.kicker { color: var(--brass-bright); font-variant: small-caps; letter-spacing: 0.18em; font-size: 1.05rem; margin: 2px 0 0; }
+.file-no { font-family: var(--mono); color: var(--chrome); font-size: 0.8rem; letter-spacing: 0.08em; margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+.subtitle { color: var(--chrome); font-style: italic; margin: 8px 0 4px; }
+.site-credit { color: var(--chrome); font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; margin-top: 14px; opacity: 0.85; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .choice:focus-visible { outline-width: 4px; }
-@media (forced-colors: active) { button:focus-visible { outline-color: Highlight; } }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
-.stats-row { position: relative; }
-.stats-card { background: var(--surface); border: 1px solid var(--ink); border-top: 3px solid var(--brick); border-radius: 0; padding: 16px; margin-top: 16px; text-align: left; }
-.stats-card h2 { margin: 0 0 12px; font-size: 1rem; text-align: center; letter-spacing: 0.06em; text-transform: uppercase; }
-.stats-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; text-align: center; }
-.stats-summary dt, .stats-label { margin: 0 0 6px; font-size: 0.8rem; color: var(--ink-muted); letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* ---------- Buttons ---------- */
+#daily-btn, #free-play-btn, #practice-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn {
+  min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer;
+}
+#daily-btn, #next-btn, #play-again-btn, #share-btn { background: var(--btn-bg); color: var(--btn-text); }
+#daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover { background: var(--btn-hover); }
+#free-play-btn, #practice-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
+#free-play-btn:hover, #practice-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
+#end-practice-btn {
+  padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--chrome); border-radius: 0; background: transparent; color: var(--chrome); cursor: pointer;
+}
+#end-practice-btn:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* ---------- Start screen ---------- */
+.mode-choices { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 12px 0; }
+.mode-choices button { flex: 1 1 140px; }
+#start-screen > p { color: var(--chrome); }
+.daily-date { font-family: var(--mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#day-streak { color: var(--brass-bright); font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Daily record card */
+.stats-card {
+  margin: 20px auto 4px; max-width: 520px; padding: 14px 16px 16px; text-align: left;
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+}
+.stats-card h2 { margin: 0 0 10px; font-size: 1rem; letter-spacing: 0.06em; text-transform: uppercase; text-align: center; }
+.stats-summary { display: flex; justify-content: space-around; margin: 0 0 12px; text-align: center; }
+.stats-summary div { display: flex; flex-direction: column; gap: 2px; }
+.stats-summary dt, .stats-label { font-family: var(--sans); font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-muted); }
 .stats-summary dd { margin: 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stats-row { display: grid; grid-template-columns: 2.5ch 1fr 3ch; gap: 8px; align-items: center; margin-top: 4px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.stats-bar { height: 10px; min-width: 4px; border-radius: 0; background: var(--ochre); justify-self: start; }
-#share-btn { margin-top: 12px; padding: 12px 28px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; background: var(--btn-bg); color: var(--btn-text); cursor: pointer; }
-/* Free Play difficulty selector (inc-017): native radios styled with the
-   two existing button styles — surface/outline unselected, ink filled selected. */
-.difficulty { border: 0; padding: 0; margin: 16px 0 0; }
-.difficulty legend { font-size: 0.8rem; color: var(--ink-muted); letter-spacing: 0.06em; text-transform: uppercase; padding: 0; margin-bottom: 6px; }
-.diff-row { display: flex; gap: 8px; }
+.stats-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.stats-bar { height: 10px; min-width: 4px; background: var(--ochre); }
+
+/* ---------- Game layout ---------- */
+.hud {
+  display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: center;
+  font-family: var(--sans); font-size: 0.85rem; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--chrome); margin-bottom: 10px; font-variant-numeric: tabular-nums;
+}
+#mode-label { font-weight: 700; }
+.choices { display: flex; gap: 14px; align-items: stretch; margin: 18px 0 6px; }
+.vs { align-self: center; font-style: italic; font-size: 1.3rem; color: var(--brass-bright); }
+fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 10px 12px 12px; color: var(--chrome); }
+.difficulty legend { font-family: var(--sans); font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; padding: 0 6px; }
+.diff-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .difficulty input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
-.difficulty label { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; background: var(--surface); color: var(--ink); border: 1px solid var(--ink); border-radius: 0; cursor: pointer; font-weight: 700; }
+.difficulty label { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); cursor: pointer; font-weight: 700; font-size: 0.95rem; }
+.difficulty label:hover { background: var(--surface-hover); }
 .difficulty input:checked + label { background: var(--btn-bg); color: var(--btn-text); }
 .difficulty input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
-/* Theme selector (inc-019): same radio/label styling as difficulty, laid
-   out as a 2-column grid with "All themes" spanning the first row. */
 .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.theme-grid > label { text-align: center; line-height: 1.2; padding: 6px 4px; }
+.theme-grid > label { text-align: center; }
 .theme-grid > label.theme-all-label { grid-column: 1 / -1; }
-@media (max-width: 359px) { .theme-grid { grid-template-columns: 1fr; } }
-#share-btn:hover { background: var(--btn-hover); }
-#share-text { margin-top: 8px; max-width: 100%; font: inherit; padding: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--ink); border-radius: 0; }
-@media (max-width: 480px) {
-  .choices { flex-direction: column; }
-  .choice { min-height: 80px; width: 100%; }
-  .card-inner { min-height: 80px; }
+
+/* ---------- The patent-plate choice cards ---------- */
+.choice { position: relative; flex: 1; min-height: 120px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.choice:disabled { cursor: default; }
+.choice.correct .card-face { border-color: var(--stamp-green); background: var(--green-tint); }
+.choice.incorrect .card-face { border-color: var(--stamp-red); background: var(--brick-tint); }
+.choice:hover:not(:disabled) .card-front { background: var(--surface-hover); }
+
+/* The examiner's rubber stamp: a child of the button, laid over the
+   plate's top-right; it does not flip with the card. Its end state is
+   this class state — the scale-in is a WAAPI "from" animation, so a
+   skip lands it identically. */
+.stamp {
+  position: absolute; top: 46px; right: 12px; z-index: 3;
+  transform: rotate(-8deg);
+  border: 3px double currentColor; padding: 2px 10px;
+  font-weight: 700; font-size: 1.05rem; letter-spacing: 0.14em;
+  pointer-events: none;
 }
+.stamp:empty { display: none; }
+.stamp[data-ink="green"] { color: var(--stamp-green); }
+.stamp[data-ink="red"] { color: var(--stamp-red); }
+/* The earlier item's brass tag, bottom-left of the plate. */
+.earliest-tag {
+  position: absolute; left: 12px; bottom: 12px; z-index: 3;
+  background: var(--brass); color: #1A2A36; border: 1px solid var(--ink);
+  font-family: var(--sans); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em;
+  padding: 3px 7px;
+}
+
+/* ---------- Reveal panel: the ruling slip ---------- */
+.reveal {
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+  padding: 18px; margin-top: 18px;
+}
+.reveal p { margin: 6px 0; }
+#reveal-result { font-size: 1.4rem; font-weight: 700; }
+#reveal-years { font-family: var(--mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.reveal-facts { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ink-soft); }
+.reveal .reveal-note { font-family: var(--sans); font-size: 1rem; }
+.reveal .reveal-source { font-size: 0.85rem; font-style: italic; color: var(--ink-muted); }
+#next-btn { margin-top: 12px; }
+
+/* ---------- End screen: certificate of record ---------- */
+#end-screen { background: var(--paper); border: 3px double var(--ink); padding: 22px 18px; margin-top: 10px; }
+#final-score { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#final-day-streak { color: var(--ochre); font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums; }
+#share-text { width: 100%; max-width: 420px; margin: 10px auto; padding: 8px; font-family: var(--mono); font-size: 0.9rem; background: var(--surface); color: var(--ink); border: 1px solid var(--ink); border-radius: 0; }
+
 /* v3.0 pair reveal (inc-036): flip cards, digit roll, timeline, pips.
    All motion is driven by the Web Animations API from script.js —
    these rules define only the finished states the animations land in,
    so cancelling an animation snaps cleanly to the same end state. */
 .choice { perspective: 700px; }
-.card-inner { position: relative; display: block; width: 100%; height: 100%; min-height: 120px; transform-style: preserve-3d; }
+.card-inner { position: relative; display: block; width: 100%; height: 100%; min-height: 264px; transform-style: preserve-3d; }
 .choice.flipped .card-inner { transform: rotateY(180deg); }
-.card-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px 12px; font-size: 1.25rem; font-weight: 700; background: var(--surface); border: 1px solid var(--ink); border-top: 3px solid var(--brick); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.card-back { transform: rotateY(180deg); }
-.card-year { font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; }
+.card-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; font-size: 1.25rem; font-weight: 700; background: var(--paper); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card-back { transform: rotateY(180deg); justify-content: center; }
+.card-year { font-size: 2.2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; }
 .card-name { font-size: 0.95rem; font-weight: 400; }
 .digit-window { display: inline-flex; flex-direction: column; justify-content: flex-end; height: 1em; overflow: hidden; }
 .digit-strip { display: flex; flex-direction: column; line-height: 1; }
 .digit-strip > span { height: 1em; }
+/* Plate anatomy on the front face (inc-037): eyebrow, plate, plaque. */
+.card-front { justify-content: flex-start; }
+.card-eyebrow { display: flex; justify-content: space-between; align-items: baseline; width: 100%; }
+.fig-label { font-style: italic; font-size: 0.95rem; }
+.accession { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.04em; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.plate-area { position: relative; flex: 1 1 auto; width: 100%; min-height: 104px; border: 1px solid var(--ink); background: var(--paper-2); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px; }
+.fig-ghost { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 6rem; font-weight: 700; color: var(--ink); opacity: 0.07; }
+.plate-initials { position: relative; font-size: 2.6rem; font-weight: 700; line-height: 1; }
+.plate-name { position: relative; font-family: var(--mono); font-size: 0.76rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.plate-note { position: relative; font-family: var(--sans); font-size: 0.66rem; letter-spacing: 0.18em; color: var(--ink-soft); }
+.plaque { width: 100%; background: var(--brass); color: #1A2A36; border-top: 2px solid var(--ink); padding: 6px 8px; font-variant: small-caps; letter-spacing: 0.08em; font-weight: 700; font-size: 1.15rem; line-height: 1.15; }
 /* Chronological order after a reveal: the earlier card sits first.
    Applied via flex order (DOM order, ids and indices never change);
    the FLIP slide in script.js covers the visual move. */
@@ -133,20 +228,40 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .choices.chrono-swap .vs { order: 2; }
 .choices.chrono-swap #choice-b { order: 1; }
 .pips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: -8px 0 16px; min-height: 12px; }
-.pip { width: 12px; height: 12px; border: 1px solid var(--ink); border-radius: 50%; background: transparent; }
-.pip.correct { background: var(--green); border-color: var(--green); }
-.pip.incorrect { border-color: var(--brick); background: transparent; }
+.pip { width: 12px; height: 12px; border: 1px solid var(--chrome); border-radius: 50%; background: transparent; }
+.pip.correct { background: var(--on-blue-green); border-color: var(--chrome); }
+.pip.incorrect { border: 2px solid var(--on-blue-red); background: transparent; }
 .timeline { margin-top: 18px; }
-.timeline-line { position: relative; height: 1px; background: var(--ink); transform-origin: left center; }
-.timeline-line::before, .timeline-line::after { content: ""; position: absolute; top: -4px; width: 1px; height: 9px; background: var(--ink); }
+.timeline-line { position: relative; height: 1px; background: var(--chrome); transform-origin: left center; }
+.timeline-line::before, .timeline-line::after { content: ""; position: absolute; top: -4px; width: 1px; height: 9px; background: var(--chrome); }
 .timeline-line::before { left: 0; }
 .timeline-line::after { right: 0; }
-.timeline-gap { display: block; margin-top: 6px; font-size: 0.9rem; color: var(--ink-muted); letter-spacing: 0.04em; }
-.timeline-gap.close { color: var(--ochre); font-weight: 700; }
+.timeline-gap { display: block; margin-top: 6px; font-family: var(--sans); font-size: 0.9rem; color: var(--chrome); letter-spacing: 0.04em; }
+.timeline-gap.close { color: var(--brass-bright); font-weight: 700; }
 .motion-row { margin-top: 16px; }
-#motion-toggle { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
-#motion-toggle:hover { background: var(--surface-hover); }
+#motion-toggle, #theme-toggle { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--chrome); border-radius: 0; background: transparent; color: var(--chrome); cursor: pointer; }
+#motion-toggle:hover, #theme-toggle:hover { background: rgba(255, 255, 255, 0.12); }
 .streak-line { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .streak-line p { margin: 0; }
 #streak-flame { color: var(--brick); display: inline-flex; }
 #streak-flame[hidden] { display: none; }
+
+/* One round, one viewport (desktop): the container is a 100dvh flex
+   column and the cards take whatever height the chrome leaves. Mobile
+   keeps the stacked, scrolling layout. */
+@media (min-width: 641px) and (min-height: 560px) {
+  .container { height: 100dvh; display: flex; flex-direction: column; }
+  #game { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .choices { flex: 1 1 auto; min-height: 0; }
+  .choice { min-height: 0; }
+  .card-inner { min-height: 0; height: 100%; }
+}
+
+/* Narrow screens: stacked plates, the page may scroll. */
+@media (max-width: 480px) {
+  .choices { flex-direction: column; }
+  .choice { min-height: 80px; width: 100%; }
+  .card-inner { min-height: 220px; }
+  .plate-initials { font-size: 2rem; }
+  .stamp { font-size: 0.9rem; top: 40px; }
+}

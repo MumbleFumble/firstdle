@@ -8,7 +8,7 @@
 // or the manifest/icons MUST bump the version integer here in the same
 // commit — changing this file's bytes is what makes browsers check for
 // an update, and the new cache name is what busts the old cache.
-const CACHE_NAME = "firstdle-v5";
+const CACHE_NAME = "firstdle-v6";
 
 // The complete app shell: exactly the four files the game needs.
 // The root document is precached as "./" rather than "index.html":

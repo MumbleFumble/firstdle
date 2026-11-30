@@ -3,16 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+  // Pre-paint theme bootstrap (inc-037): resolve the theme from the
+  // stored firstdle-theme choice, else the OS preference, and set it
+  // on <html> before the stylesheet paints — no flash of wrong theme.
+  (function () {
+    var theme = null;
+    try { theme = window.localStorage.getItem("firstdle-theme"); } catch (e) { theme = null; }
+    if (theme !== "light" && theme !== "dark") {
+      theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
 <title>Firstdle — Which was invented first?</title>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F1E8">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14130F">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#1E4A6B">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D1B29">
 </head>
 <body>
 <main class="container">
-  <h1 id="app-title" tabindex="-1">Firstdle</h1>
+  <header class="masthead">
+    <h1 id="app-title" tabindex="-1">Firstdle</h1>
+    <p class="kicker">Office of Prior Art</p>
+    <p id="file-no" class="file-no"></p>
+  </header>
   <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <p class="subtitle">Which was invented first?</p>
 
@@ -25,7 +42,7 @@
     </div>
     <p id="daily-date" class="daily-date"></p>
     <p id="day-streak" hidden></p>
-    <p class="motion-row"><button id="motion-toggle" type="button">Motion: On</button></p>
+    <p class="motion-row"><button id="motion-toggle" type="button">Motion: On</button> <button id="theme-toggle" type="button">Theme: Light</button></p>
     <section id="stats-panel" class="stats-card" aria-labelledby="stats-title">
       <h2 id="stats-title">Daily record</h2>
       <p id="stats-empty" class="stats-label" hidden>No Daily games yet. Play today's puzzle to start your record.</p>
@@ -117,6 +134,7 @@
     <button id="play-again-btn" type="button">Play Again</button>
     <button id="change-mode-btn" type="button">Change Mode</button>
   </section>
+  <footer class="site-credit">Firstdle — Office of Prior Art</footer>
 </main>
 <script src="script.js"></script>
 </body>
