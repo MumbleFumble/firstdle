@@ -803,6 +803,57 @@
       "share is bound before use; the Daily branch of the pick handler is the only recorder; no storage write touches the outcomes");
   }
 
+  // --- Daily rollover (inc-030): the local-midnight contract ---
+  // Zone-independent by construction: instants are built from local
+  // components, so these assertions pin the contract in whatever zone
+  // the suite runs. The named-zone / fixed-offset proof (UTC+13,
+  // UTC-10, America/New_York DST) lives in scripts/test_rollover.js,
+  // which pins TZ per child process — a page cannot change its zone.
+  {
+    const schedR = await (await fetch("puzzles.json")).json();
+    const fmtD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    // For local date (y, m, d): 23:59:59.999 local -> that date;
+    // 00:00:00.000 and 00:00:00.001 local on the next calendar day -> the next date.
+    const midnightMaps = (y, m, d) => {
+      const before = new Date(y, m - 1, d, 23, 59, 59, 999);
+      const at = new Date(y, m - 1, d + 1, 0, 0, 0, 0);
+      const after = new Date(y, m - 1, d + 1, 0, 0, 0, 1);
+      const nextStr = fmtD(new Date(y, m - 1, d + 1));
+      return getTodayDateString(before) === fmtD(before) &&
+             getTodayDateString(at) === nextStr &&
+             getTodayDateString(after) === nextStr;
+    };
+    const frozenEq = (date) => JSON.stringify(getDailyPairs(date, schedR)) === JSON.stringify(pairsFromFrozen(schedR[date]));
+    const pairJson = (date) => JSON.stringify(getDailyPairs(date, schedR));
+
+    check("Rollover: local midnight (before / at / after) maps to adjacent dates on ordinary, month-end, and year-end days",
+      midnightMaps(2026, 11, 26) && midnightMaps(2027, 1, 31) && midnightMaps(2026, 12, 31) &&
+      frozenEq("2026-11-26") && frozenEq("2026-11-27") && pairJson("2026-11-26") !== pairJson("2026-11-27"),
+      "23:59:59.999 -> the day itself; 00:00:00.000 and +1ms -> the next day; the two days serve their own frozen puzzles, no gap or duplicate");
+
+    check("Rollover: the US DST transition dates (spring-forward 2027-03-14, fall-back 2027-11-07) roll over like ordinary days",
+      midnightMaps(2027, 3, 13) && midnightMaps(2027, 3, 14) && midnightMaps(2027, 11, 6) && midnightMaps(2027, 11, 7) &&
+      frozenEq("2027-03-13") && frozenEq("2027-03-14") && frozenEq("2027-03-15") &&
+      frozenEq("2027-11-06") && frozenEq("2027-11-07") && frozenEq("2027-11-08") &&
+      pairJson("2027-03-13") !== pairJson("2027-03-14") && pairJson("2027-03-14") !== pairJson("2027-03-15") &&
+      pairJson("2027-11-06") !== pairJson("2027-11-07") && pairJson("2027-11-07") !== pairJson("2027-11-08"),
+      "each transition weekend's dates map adjacently at local midnight and serve distinct frozen puzzles (zone-pinned proof: scripts/test_rollover.js)");
+
+    check("Rollover: previousDateString steps one calendar day across DST dates and the year boundary",
+      previousDateString("2027-03-14") === "2027-03-13" && previousDateString("2027-03-15") === "2027-03-14" &&
+      previousDateString("2027-11-07") === "2027-11-06" && previousDateString("2027-11-08") === "2027-11-07" &&
+      previousDateString("2027-01-01") === "2026-12-31" && previousDateString("2027-02-01") === "2027-01-31",
+      "the streak walk neither skips nor repeats a day at any of these boundaries");
+
+    const edgeNext1 = getDailyPairs("2027-11-27", schedR);
+    const edgeNext2 = getDailyPairs("2027-11-27", schedR);
+    check("Rollover: the frozen-range edge (2027-11-26 -> 2027-11-27) has no gap or duplicate",
+      midnightMaps(2027, 11, 26) && frozenEq("2027-11-26") &&
+      edgeNext1.length === 10 && JSON.stringify(edgeNext1) === JSON.stringify(edgeNext2) &&
+      pairJson("2027-11-27") !== pairJson("2027-11-26"),
+      "the last frozen date serves its frozen puzzle; the next day serves a defined, deterministic generated puzzle, distinct from it");
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;
