@@ -536,7 +536,7 @@
     check("Service worker precaches exactly the four shell files",
       JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v3)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v4)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -634,7 +634,7 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v2 must end up with exactly the firstdle-v3
+  // populated firstdle-v3 must end up with exactly the firstdle-v4
   // shell and no v2 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
@@ -690,22 +690,22 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v2": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v3": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v3Keys = envH.stores.has("firstdle-v3") ? [...envH.stores.get("firstdle-v3").keys()].sort() : [];
+    const v4Keys = envH.stores.has("firstdle-v4") ? [...envH.stores.get("firstdle-v4").keys()].sort() : [];
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = SHELL_KEYS.map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v2 is replaced by exactly the four-file firstdle-v3 shell, and an offline shell fetch is served from v3",
-      !namesAfter.includes("firstdle-v2") && namesAfter.includes("firstdle-v3") && namesAfter.includes("other-app") &&
-      JSON.stringify(v3Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v3 is replaced by exactly the four-file firstdle-v4 shell, and an offline shell fetch is served from v4",
+      !namesAfter.includes("firstdle-v3") && namesAfter.includes("firstdle-v4") && namesAfter.includes("other-app") &&
+      JSON.stringify(v4Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v3 entries: ${v3Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v3 network copy, not the seeded v2 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v4 entries: ${v4Keys.map(u => u.replace(SW_BASE, "")).join(", ")}; offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v4 network copy, not the seeded v3 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -718,7 +718,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -809,6 +809,39 @@
       /if \(mode === "daily"\) dailyOutcomes = recordOutcome\(dailyOutcomes, isCorrect\)/.test(scriptSrc3) &&
       !/setItem\([^)]*[Oo]utcome/.test(scriptSrc3),
       "share is bound before use; the Daily branch of the pick handler is the only recorder; no storage write touches the outcomes");
+  }
+
+  // --- v3.0 archive-card design tokens (inc-035): the adopted visual
+  // identity is pinned so a future edit cannot silently drift it. ---
+  {
+    const cssT = await (await fetch("style.css")).text();
+    check("Archive card: paper and ink tokens (light theme)",
+      cssT.includes("--paper: #F5F1E8") && cssT.includes("--ink: #1C1A17"),
+      "warm paper background, ink text");
+    check("Archive card: dark theme is first-class (prefers-color-scheme, ink ground)",
+      cssT.includes("prefers-color-scheme: dark") && cssT.includes("--paper: #14130F"),
+      "dark ground #14130F with paper-coloured text tokens");
+    check("Archive card: exactly the three feedback colours (light)",
+      cssT.includes("--green: #33654A") && cssT.includes("--ochre: #8F5E10") && cssT.includes("--brick: #9E3A2B"),
+      "oxidised green / ochre / brick");
+    check("Archive card: the three feedback colours (dark variants)",
+      cssT.includes("--green: #84B596") && cssT.includes("--ochre: #D9A648") && cssT.includes("--brick: #D08068"),
+      "lightened for the dark ground, same three roles");
+    check("Archive card: system serif stack, no font downloads",
+      cssT.includes('"Iowan Old Style"') && cssT.includes("Palatino") && cssT.includes("Georgia"),
+      "Iowan Old Style, Palatino, Georgia, serif");
+    check("Archive card: choice cards are flat index cards (1px ink border, brick top rule)",
+      /\.choice\s*\{[^}]*border: 1px solid var\(--ink\);[^}]*border-top: 3px solid var\(--brick\);/.test(cssT),
+      "1px ink border with a 3px brick rule across the top");
+    check("Archive card: verdict states map to the feedback colours",
+      /\.choice\.correct\s*\{[^}]*var\(--green\)/.test(cssT) && /\.choice\.incorrect\s*\{[^}]*var\(--brick\)/.test(cssT),
+      "correct -> oxidised green, incorrect -> brick (text verdicts unchanged)");
+    check("Archive card: no shadows, no gradients anywhere in the stylesheet",
+      !/box-shadow/.test(cssT) && !/gradient\(/.test(cssT),
+      "flat by construction");
+    check("Archive card: years and figures use tabular numerals",
+      cssT.includes("font-variant-numeric: tabular-nums"),
+      "tabular-nums on the reveal years, HUD and stats");
   }
 
   // --- Summary ---
