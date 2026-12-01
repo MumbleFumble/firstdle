@@ -493,6 +493,8 @@ function getTodayDateString(date) {
 
 let round, score, streak, bestStreak, currentPair, usedPairKeys, answered;
 let mode = "free"; // "daily" or "free"
+let dailyVariant = "first"; // the start screen's First/Last selection (inc-043)
+let runVariant = "first";   // the variant of the run in progress (Daily's selection; "first" for Free Play/Practice)
 let dailyDate = null;
 let runPairs = null; // pre-generated pairs for Daily mode; null in Free Play
 
@@ -726,6 +728,35 @@ function loadFrozenSchedule() {
   return frozenSchedulePromise;
 }
 
+// --- Last-mode schedule (puzzles-last.json, inc-042/inc-043) ---
+let lastSchedule = null;
+let lastSchedulePromise = null;
+
+function loadLastSchedule() {
+  if (lastSchedule) return Promise.resolve(lastSchedule);
+  if (!lastSchedulePromise) {
+    if (typeof fetch === "undefined") return Promise.resolve(null);
+    lastSchedulePromise = fetch("puzzles-last.json")
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { lastSchedule = data; return data; })
+      .catch(() => null);
+  }
+  return lastSchedulePromise;
+}
+
+// Last's pairs for a date: the segment's frozen pairs inside
+// 2026-12-03..2027-11-27; null BEFORE the segment (the caller shows
+// the "Last starts Dec 3" notice — First's pairs are never served
+// as Last and no pairs are invented for those dates); past the
+// segment the seeded fallback generates pairs, salted so Last's
+// fallback day never mirrors First's (First's own frozen-range
+// handling, per the inc-043 brief).
+function getLastDailyPairs(dateString, schedule) {
+  if (schedule && schedule[dateString]) return pairsFromFrozen(schedule[dateString]);
+  if (dateString < LAST_SEGMENT_START) return null;
+  return generateDailyPairs(`last:${dateString}`);
+}
+
 // Rebuild playable pairs from frozen entries ([{name, year}, {name, year}]).
 // The frozen name/year values are used as stored, not looked up in the
 // current dataset, so a frozen puzzle is served exactly as published.
@@ -778,41 +809,51 @@ function computeDayStreak(savedDateStrings, todayString) {
 }
 
 const DAILY_KEY_PREFIX = "firstdle.daily.";
+// Last mode (inc-043) keeps its own completion record under its own
+// prefix; First's keys and values are never read or written by Last.
+const LAST_KEY_PREFIX = "firstdle.last.";
+const LAST_SEGMENT_START = "2026-12-03";
+const LAST_SEGMENT_END = "2027-11-27";
 
-function dailyStorageKey(dateString) {
-  return DAILY_KEY_PREFIX + dateString;
+function dailyKeyPrefix(variant) {
+  return variant === "last" ? LAST_KEY_PREFIX : DAILY_KEY_PREFIX;
+}
+
+function dailyStorageKey(dateString, variant) {
+  return dailyKeyPrefix(variant) + dateString;
 }
 
 // Save a completed Daily result. First result kept: if a score is already
 // saved for this date, nothing is overwritten. Returns true if it saved.
-function saveDailyResult(storage, dateString, scoreValue) {
-  const key = dailyStorageKey(dateString);
+function saveDailyResult(storage, dateString, scoreValue, variant) {
+  const key = dailyStorageKey(dateString, variant);
   if (storage.getItem(key) !== null) return false;
   storage.setItem(key, String(scoreValue));
   return true;
 }
 
 // All saved daily dates ("YYYY-MM-DD") found in storage.
-function getSavedDailyDates(storage) {
+function getSavedDailyDates(storage, variant) {
+  const prefix = dailyKeyPrefix(variant);
   const dates = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key && key.startsWith(DAILY_KEY_PREFIX)) {
-      dates.push(key.slice(DAILY_KEY_PREFIX.length));
+    if (key && key.startsWith(prefix)) {
+      dates.push(key.slice(prefix.length));
     }
   }
   return dates;
 }
 
-function loadDayStreak(storage, todayString) {
-  return computeDayStreak(getSavedDailyDates(storage), todayString);
+function loadDayStreak(storage, todayString, variant) {
+  return computeDayStreak(getSavedDailyDates(storage, variant), todayString);
 }
 
 // The single entry point the game calls on a completed run:
 // Daily results are saved; Free Play results are never saved.
-function recordGameResult(storage, gameMode, dateString, scoreValue) {
+function recordGameResult(storage, gameMode, dateString, scoreValue, variant) {
   if (gameMode !== "daily") return false;
-  return saveDailyResult(storage, dateString, scoreValue);
+  return saveDailyResult(storage, dateString, scoreValue, variant);
 }
 
 // Complete a Daily run for an explicit date and return the resulting day
@@ -822,9 +863,9 @@ function recordGameResult(storage, gameMode, dateString, scoreValue) {
 // clock. Behaviour for the real clock is unchanged: recordGameResult
 // saves under the given date and loadDayStreak counts consecutive days
 // ending that date (or the day before it).
-function completeDailyRun(storage, dateString, scoreValue) {
-  recordGameResult(storage, "daily", dateString, scoreValue);
-  return loadDayStreak(storage, dateString);
+function completeDailyRun(storage, dateString, scoreValue, variant) {
+  recordGameResult(storage, "daily", dateString, scoreValue, variant);
+  return loadDayStreak(storage, dateString, variant);
 }
 
 // --- Daily stats (computed from saved results; nothing new is stored) ---
@@ -935,8 +976,18 @@ function buildOutcomeRow(outcomes, scoreValue, totalRounds) {
   return outcomes.map((o) => (o ? "🟩" : "🟥")).join("");
 }
 
-function buildShareText(dateString, scoreValue, totalRounds, dayStreak, outcomes) {
-  let text = `Firstdle ${dateString} — ${scoreValue}/${totalRounds}`;
+// Last puzzles are numbered from the segment start: 2026-12-03 is
+// #1 (PLAN-LAST call 5).
+function lastPuzzleNumber(dateString) {
+  const start = Date.UTC(2026, 11, 3);
+  const day = Date.UTC(...dateString.split("-").map(Number).map((v, i) => (i === 1 ? v - 1 : v)));
+  return Math.round((day - start) / 86400000) + 1;
+}
+
+function buildShareText(dateString, scoreValue, totalRounds, dayStreak, outcomes, variant) {
+  let text = variant === "last"
+    ? `Firstdle Last #${lastPuzzleNumber(dateString)} — ${scoreValue}/${totalRounds}`
+    : `Firstdle ${dateString} — ${scoreValue}/${totalRounds}`;
   if (dayStreak > 0) text += ` · Day streak: ${dayStreak}`;
   const row = buildOutcomeRow(outcomes, scoreValue, totalRounds);
   if (row) text += `\n${row}`;
@@ -978,7 +1029,7 @@ async function copyText(text, clipboard) {
 let endDayStreak = 0;
 
 function updateHud() {
-  document.getElementById("mode-label").textContent = mode === "daily" ? `Daily: ${dailyDate}` : mode === "practice" ? "Practice" : "Free Play";
+  document.getElementById("mode-label").textContent = mode === "daily" ? (runVariant === "last" ? `Last: ${dailyDate}` : `Daily: ${dailyDate}`) : mode === "practice" ? "Practice" : "Free Play";
   if (mode === "practice") {
     // No fixed total, no "Score": the round number alone, and the
     // session tally as a running count (inc-018).
@@ -1033,8 +1084,10 @@ function showRound() {
   // Flip-card faces are rebuilt each round (inc-036): the front shows
   // the name, the back (aria-hidden, with the button's aria-label
   // carrying the name) shows the year over the name.
-  btnA.innerHTML = buildCardHTML(a, 1);
-  btnB.innerHTML = buildCardHTML(b, 2);
+  btnA.innerHTML = buildCardHTML(a, 1, runVariant);
+  btnB.innerHTML = buildCardHTML(b, 2, runVariant);
+  const choicesGroup = document.querySelector(".choices");
+  if (choicesGroup) choicesGroup.setAttribute("aria-label", runVariant === "last" ? "Which came last?" : "Which came first?");
   btnA.setAttribute("aria-label", a.name);
   btnB.setAttribute("aria-label", b.name);
   btnA.disabled = false;
@@ -1266,7 +1319,11 @@ function handlePick(pickedIndex) {
   if (answered) return;
   answered = true;
   const [a, b] = currentPair;
-  const correctItem = a.year < b.year ? a : b;
+  const earlierItem = a.year < b.year ? a : b;
+  // The answer item: the earlier year in First, the later in Last.
+  // Chronology (reveal order, the swap) always follows earlierItem;
+  // only correctness and the verdict tag follow the answer.
+  const correctItem = runVariant === "last" ? (earlierItem === a ? b : a) : earlierItem;
   const pickedItem = currentPair[pickedIndex];
   const isCorrect = pickedItem === correctItem;
 
@@ -1306,7 +1363,7 @@ function handlePick(pickedIndex) {
   });
   correctBtn.querySelectorAll(".earliest-tag").forEach(tag => { tag.hidden = false; });
 
-  const facts = buildRevealFacts(currentPair);
+  const facts = buildRevealFacts(currentPair, runVariant);
   document.getElementById("reveal-result").textContent = isCorrect ? "Correct!" : "Not quite!";
   document.getElementById("reveal-years").textContent = facts.yearsText;
   document.getElementById("reveal-gap").textContent = facts.gapText;
@@ -1335,7 +1392,7 @@ function handlePick(pickedIndex) {
   // announcements carry the tally instead of a score/total tail.
   announce(mode === "practice"
     ? buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, `Correct ${practiceTally.correct} of ${practiceTally.played}. Round ${round}.`)
-    : buildOutcomeAnnouncement(currentPair, pickedIndex, score, round));
+    : buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, undefined, runVariant));
 
   // --- Reveal presentation (inc-036) ---
   const choicesEl = document.querySelector(".choices");
@@ -1349,7 +1406,7 @@ function handlePick(pickedIndex) {
   const first = moving.map(el => el.getBoundingClientRect().left);
   const desktop = isDesktopLayout();
   let doSwap = () => {};
-  if (correctItem === b) {
+  if (earlierItem === b) {
     if (desktop) doSwap = () => choicesEl.classList.add("chrono-swap");
     else choicesEl.classList.add("chrono-swap");
   }
@@ -1378,7 +1435,7 @@ function handlePick(pickedIndex) {
     pickedInner: pickedBtn.querySelector(".card-inner"),
     otherInner: otherBtn.querySelector(".card-inner"),
     wrong: !isCorrect, moving, dxs, applyVerdict, newPip,
-    swapFade: desktop && correctItem === b, doSwap,
+    swapFade: desktop && earlierItem === b, doSwap,
     textLines: ["reveal-result", "reveal-years", "reveal-gap"].map(id => document.getElementById(id)),
     timelineLine: document.querySelector(".timeline-line"),
     gapLabel: gapEl,
@@ -1408,13 +1465,14 @@ function endPractice() {
   document.getElementById("share-text").hidden = true;
   document.getElementById("end-title").focus();
   announce(`Practice over. ${practiceTally.played} rounds played, ${practiceTally.correct} correct picks. Nothing was saved.`);
+  refreshModeSwitch(dailyVariant, true);
 }
 
 // Consecutive saved days ending exactly on dateStr (inc-036 helper
 // for the streak celebration; computeDayStreak's today/yesterday
 // anchoring is the display rule, this is the exact-end variant).
-function streakEndingOn(storage, dateStr) {
-  const saved = new Set(getSavedDailyDates(storage));
+function streakEndingOn(storage, dateStr, variant) {
+  const saved = new Set(getSavedDailyDates(storage, variant));
   let n = 0;
   let d = dateStr;
   while (saved.has(d)) { n++; d = previousDateString(d); }
@@ -1457,9 +1515,9 @@ function nextRound() {
       // Streak celebration inputs (inc-036), captured before the save:
       // whether today was already recorded (a replay cannot increase
       // the streak) and the streak ending yesterday.
-      const hadToday = getSavedDailyDates(window.localStorage).includes(dailyDate);
-      const streakBefore = streakEndingOn(window.localStorage, previousDateString(dailyDate));
-      endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
+      const hadToday = getSavedDailyDates(window.localStorage, runVariant).includes(dailyDate);
+      const streakBefore = streakEndingOn(window.localStorage, previousDateString(dailyDate), runVariant);
+      endDayStreak = completeDailyRun(window.localStorage, dailyDate, score, runVariant);
       renderStats(); // keep the start screen's panel current after a Daily run
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
@@ -1472,11 +1530,12 @@ function nextRound() {
     }
     document.getElementById("share-status").textContent = "";
     document.getElementById("share-text").hidden = true;
-    document.getElementById("final-mode").textContent = mode === "daily" ? `Daily Puzzle — ${dailyDate}` : "";
+    document.getElementById("final-mode").textContent = mode === "daily" ? (runVariant === "last" ? `Last — ${dailyDate}` : `Daily Puzzle — ${dailyDate}`) : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
     document.getElementById("end-title").focus();
-    announce(buildCompletionAnnouncement(mode === "daily", score, endDayStreak));
+    announce(buildCompletionAnnouncement(mode === "daily", score, endDayStreak, runVariant));
+    refreshModeSwitch(dailyVariant, true);
     return;
   }
   round++;
@@ -1485,6 +1544,9 @@ function nextRound() {
 
 function startGame(selectedMode) {
   mode = selectedMode === "daily" ? "daily" : selectedMode === "practice" ? "practice" : "free";
+  runVariant = mode === "daily" ? dailyVariant : "first";
+  document.getElementById("game").classList.toggle("mode-last", runVariant === "last");
+  refreshModeSwitch(runVariant, false);
   round = 1;
   score = 0;
   streak = 0;
@@ -1504,12 +1566,26 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
+  document.getElementById("last-notice").hidden = true;
   // Difficulty and theme selectors are offered in Free Play and
   // Practice, never in Daily (inc-017/inc-018/inc-019). The End
   // practice control is Practice only.
   document.getElementById("difficulty").hidden = mode === "daily";
   document.getElementById("theme").hidden = mode === "daily";
   document.getElementById("end-practice-btn").hidden = mode !== "practice";
+  if (mode === "daily" && runVariant === "last") {
+    // Last's pairs come only from puzzles-last.json; before the
+    // segment the honest notice shows instead of a game.
+    loadLastSchedule().then(schedule => {
+      if (mode !== "daily" || runVariant !== "last") return;
+      const pairs = getLastDailyPairs(dailyDate, schedule);
+      if (!pairs) { showLastNotice(); return; }
+      runPairs = pairs;
+      runPairs.forEach(([a, b]) => usedPairKeys.add(pairKey(a, b)));
+      showRound();
+    });
+    return;
+  }
   if (mode === "daily") {
     // Serve today's puzzle from the frozen schedule when in range;
     // getDailyPairs falls back to seeded generation otherwise.
@@ -1524,6 +1600,17 @@ function startGame(selectedMode) {
   showRound();
 }
 
+// The pre-segment Last notice (inc-043): shown instead of a game
+// when Last is opened before 2026-12-03.
+function showLastNotice() {
+  document.getElementById("start-screen").hidden = true;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
+  document.getElementById("last-notice").hidden = false;
+  refreshModeSwitch(dailyVariant, true);
+  document.getElementById("last-notice-title").focus();
+}
+
 // Guards against a double-tap re-entering the share flow while a
 // share sheet is already open (a second share() would reject with
 // InvalidStateError and fall through to copying — inc-027).
@@ -1533,7 +1620,7 @@ async function handleShare() {
   if (shareInProgress) return;
   shareInProgress = true;
   try {
-    const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes);
+    const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes, runVariant);
     const shareTextEl = document.getElementById("share-text");
     shareTextEl.value = text;
     // navigator.share must be called bound: unbound it throws
@@ -1567,8 +1654,12 @@ async function handleShare() {
 }
 
 function showStartScreen(moveFocus) {
-  document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
-  const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
+  const todayStr = getTodayDateString();
+  document.getElementById("daily-date").textContent = dailyVariant === "last"
+    ? (todayStr < LAST_SEGMENT_START ? "Last starts Dec 3" : `Today's Last puzzle: ${todayStr}`)
+    : `Today's puzzle: ${todayStr}`;
+  document.getElementById("last-notice").hidden = true;
+  const dayStreak = loadDayStreak(window.localStorage, todayStr, dailyVariant);
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
   streakEl.hidden = dayStreak <= 0;
@@ -1576,20 +1667,54 @@ function showStartScreen(moveFocus) {
   document.getElementById("start-screen").hidden = false;
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
+  refreshModeSwitch(dailyVariant, true);
   // Returning via Change Mode: put focus on the title so keyboard/screen-
   // reader users land at the top of the screen they chose. Not done on
   // initial page load (no autofocus).
   if (moveFocus) document.getElementById("app-title").focus();
 }
 
+// --- The First/Last switch (inc-043): the question line is the
+// control. dailyVariant is the start screen's selection; the URL
+// hash mirrors it (#last opens Last; #first or no hash, First).
+// While a run is active the words display the run's variant and are
+// disabled — a switch is a start/end-screen act. The done-dot on a
+// word marks that mode's daily already completed today.
+function refreshModeSwitch(displayVariant, enabled) {
+  const firstBtn = document.getElementById("mode-first");
+  const lastBtn = document.getElementById("mode-last");
+  if (!firstBtn || !lastBtn) return;
+  const todayStr = getTodayDateString();
+  const doneFirst = getSavedDailyDates(window.localStorage, "first").includes(todayStr);
+  const doneLast = getSavedDailyDates(window.localStorage, "last").includes(todayStr);
+  for (const [btn, variant, done] of [[firstBtn, "first", doneFirst], [lastBtn, "last", doneLast]]) {
+    const active = displayVariant === variant;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+    btn.disabled = !enabled;
+    const dot = btn.querySelector(".mode-dot");
+    if (dot) dot.hidden = !done;
+  }
+}
+
+function setDailyVariant(variant, updateHash) {
+  dailyVariant = variant === "last" ? "last" : "first";
+  if (updateHash && typeof history !== "undefined" && history.replaceState) {
+    try { history.replaceState(null, "", dailyVariant === "last" ? "#last" : "#first"); } catch (e) { /* file:// etc. */ }
+  }
+  if (!document.getElementById("start-screen").hidden) showStartScreen(false);
+  else refreshModeSwitch(dailyVariant, true);
+}
+
 // --- Accessibility: live-region announcements (inc-012) ---
 // [Adapted from a Claude draft — see report for what changed.]
 // Message builders are pure so tests can assert the exact wording. The
 // dataset has no BC years, so years are announced as plain numbers.
-function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber, tailOverride) {
+function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber, tailOverride, variant) {
   const [a, b] = pair;
   const earlier = a.year < b.year ? a : b;
   const later = earlier === a ? b : a;
+  const answer = variant === "last" ? later : earlier;
   const picked = pair[pickedIndex];
   const gap = Math.abs(a.year - b.year);
   const unit = gap === 1 ? "year" : "years";
@@ -1597,15 +1722,16 @@ function buildOutcomeAnnouncement(pair, pickedIndex, scoreNow, roundNumber, tail
   // v3.0 announcement form (PLAN-V3): verdict, then the facts in
   // chronological order with the gap; a wrong pick within 10 years is
   // announced as the graded "Close" case, matching the timeline label.
-  if (picked === earlier)
+  if (picked === answer)
     return `Correct. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}, ${gap} ${unit} apart. ${tail}`;
   if (gap <= 10)
     return `Incorrect. Close: ${gap} ${unit} apart. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}. ${tail}`;
   return `Incorrect. ${earlier.name} ${earlier.year}, ${later.name} ${later.year}, ${gap} ${unit} apart. ${tail}`;
 }
 
-function buildCompletionAnnouncement(isDaily, scoreNow, dayStreak) {
+function buildCompletionAnnouncement(isDaily, scoreNow, dayStreak, variant) {
   if (!isDaily) return `Run complete. Final score ${scoreNow} out of ${TOTAL_ROUNDS}.`;
+  if (variant === "last") return `Last puzzle complete. Final score ${scoreNow} out of ${TOTAL_ROUNDS}. Day streak: ${dayStreak} ${dayStreak === 1 ? "day" : "days"}.`;
   return `Daily puzzle complete. Final score ${scoreNow} out of ${TOTAL_ROUNDS}. Day streak: ${dayStreak} ${dayStreak === 1 ? "day" : "days"}.`;
 }
 
@@ -1622,8 +1748,10 @@ function announce(message) {
 }
 
 // Pure logic helper exported for Node-based verification (no effect in browser)
-function evaluatePick(pair, pickedIndex) {
-  const correctItem = pair[0].year < pair[1].year ? pair[0] : pair[1];
+function evaluatePick(pair, pickedIndex, variant) {
+  const correctItem = variant === "last"
+    ? (pair[0].year > pair[1].year ? pair[0] : pair[1])
+    : (pair[0].year < pair[1].year ? pair[0] : pair[1]);
   return pair[pickedIndex] === correctItem;
 }
 
@@ -1639,9 +1767,9 @@ function findDatasetItem(item) {
 // hard-coded per item. The winner uses the same rule as the game logic
 // (earlier year wins; dataset years are all distinct).
 // [Adapted from a Claude draft, inc-009 — see report for what changed.]
-function buildRevealFacts(pair) {
+function buildRevealFacts(pair, variant) {
   const [a, b] = pair;
-  const correctItem = a.year < b.year ? a : b;
+  const correctItem = variant === "last" ? (a.year > b.year ? a : b) : (a.year < b.year ? a : b);
   const full = findDatasetItem(correctItem);
   const yearNote = correctItem.yearNote || (full && full.yearNote) || "";
   const source = correctItem.source || (full && full.source) || "";
@@ -1649,7 +1777,7 @@ function buildRevealFacts(pair) {
   return {
     correctItem,
     yearsText: `${a.name}: ${a.year} — ${b.name}: ${b.year}`,
-    gapText: `${correctItem.name} came first, by ${gap} year${gap === 1 ? "" : "s"}.`,
+    gapText: `${correctItem.name} came ${variant === "last" ? "last" : "first"}, by ${gap} year${gap === 1 ? "" : "s"}.`,
     noteText: yearNote ? `${correctItem.name}: ${yearNote}` : "",
     sourceText: source ? `Source: ${source}` : ""
   };
@@ -1861,7 +1989,7 @@ function buildDigitStrip(digit) {
 // year over it (mobile) and in the plaque (desktop). The back face
 // and the decorative plate pieces are aria-hidden; the button's
 // aria-label carries the name.
-function buildCardHTML(item, fig) {
+function buildCardHTML(item, fig, variant) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
   const name = escapeHTML(item.name);
   const plate = plateInnerHTML(item, fig, false);
@@ -1874,14 +2002,14 @@ function buildCardHTML(item, fig) {
   // the plaque (desktop) — and CSS shows one per breakpoint. Both
   // year presentations carry an empty verdict-mark slot that
   // handlePick fills (✓/✗) on the picked card only.
-  const tag = `<span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
+  const tag = `<span class="earliest-tag" aria-hidden="true" hidden>★ ${variant === "last" ? "LATEST" : "EARLIEST"}</span>`;
   const front = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="plaque">${name}</span><span class="accession-line">${accessionFor(item)}${tag}</span></span>`;
   const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span><span class="card-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="plaque"><span class="plaque-name">${name}</span><span class="card-year plaque-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="accession-line">${tag}</span></span>`;
   return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, LAST_KEY_PREFIX, LAST_SEGMENT_START, LAST_SEGMENT_END, loadLastSchedule, getLastDailyPairs, lastPuzzleNumber };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1926,6 +2054,17 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
       showRound(currentPair.a, currentPair.b);
     }
   }).catch(() => {});
+  // First/Last switch (inc-043): initial variant from the URL hash.
+  if (typeof window !== "undefined" && window.location && window.location.hash === "#last") dailyVariant = "last";
+  document.getElementById("mode-first").addEventListener("click", () => setDailyVariant("first", true));
+  document.getElementById("mode-last").addEventListener("click", () => setDailyVariant("last", true));
+  document.getElementById("last-notice-back").addEventListener("click", () => showStartScreen(true));
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("hashchange", () => {
+      const wanted = window.location.hash === "#last" ? "last" : "first";
+      if (wanted !== dailyVariant && document.getElementById("game").hidden) setDailyVariant(wanted, false);
+    });
+  }
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));

@@ -533,8 +533,8 @@
     const swText = await swResp.text();
     const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
     const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
-    check("Service worker precaches exactly the six shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041)",
-      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"]),
+    check("Service worker precaches exactly the seven shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041; puzzles-last.json inc-043)",
+      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "images.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
     const imgMatch = swText.match(/const IMG_PRECACHE = \[([^\]]*)\]/);
     const imgEntries = imgMatch ? [...imgMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
@@ -542,7 +542,7 @@
       imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
       `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v12)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v13)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,12 +644,12 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v11 must end up with exactly the firstdle-v12
-  // shell (plus the precached exhibit photos) and no v11 cache. ---
+  // populated firstdle-v12 must end up with exactly the firstdle-v13
+  // shell (plus the precached exhibit photos) and no v12 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
-    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"];
+    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "images.json"];
 
     const SW_BASE = "https://firstdle.test/";
     function makeSwEnv(seed) {
@@ -700,23 +700,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v11": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v12": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v12") ? [...envH.stores.get("firstdle-v12").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v13") ? [...envH.stores.get("firstdle-v13").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v11 is replaced by exactly the firstdle-v12 shell + precached photos, and an offline shell fetch is served from v12",
-      !namesAfter.includes("firstdle-v11") && namesAfter.includes("firstdle-v12") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v12 is replaced by exactly the firstdle-v13 shell + precached photos, and an offline shell fetch is served from v13",
+      !namesAfter.includes("firstdle-v12") && namesAfter.includes("firstdle-v13") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v12 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v12 network copy, not the seeded v11 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v13 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v13 network copy, not the seeded v12 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -751,7 +751,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1302,7 +1302,7 @@
     check("Last segment: pair gaps — median <= 10 and max <= 60 across the segment; first-30 median <= 10, max <= 60",
       gapsL[Math.floor(gapsL.length / 2)] <= 10 && gapsL[gapsL.length - 1] <= 60 &&
       gapsL30[Math.floor(gapsL30.length / 2)] <= 10 && gapsL30[gapsL30.length - 1] <= 60,
-      `segment median ${gapsL[Math.floor(gapsL.length / 2)]}, max ${gapsL[gapsL.length - 1]}; first 30 median ${gapsL30[Math.floor(gapsL30.length / 2)]}, max ${gapsL30[gapsL30.length - 1]} (achieved: 6/46 and 6/32)`);
+      `segment median ${gapsL[Math.floor(gapsL.length / 2)]}, max ${gapsL[gapsL.length - 1]}; first 30 median ${gapsL30[Math.floor(gapsL30.length / 2)]}, max ${gapsL30[gapsL30.length - 1]} (achieved: 6/46 and 7/46 - inc-042 report figures corrected on the record by the manager)`);
     check("Last segment: no item reappears within 7 days inside the segment",
       minReturnL >= 8, `minimum return gap ${minReturnL} days`);
     check("Last segment: disjoint from First's items on every date (both First schedules, production path)",
@@ -1316,6 +1316,75 @@
     const lastHash = [...new Uint8Array(lastHashBuf)].map(b => b.toString(16).padStart(2, "0")).join("");
     check("Last segment: puzzles-last.json matches its segment pin (sha256)",
       lastHash === "d9cfdd56b3bab51ab46795503fec086cc4d378ca83a1bc0cac7cf7681d4744e6", lastHash);
+  }
+
+  // --- Last mode (inc-043): the question line is the switch;
+  // correctness, facts, announcements, share and storage are all
+  // variant-aware; First's behaviour and stored state are the
+  // defaults and stay untouched. ---
+  {
+    const pairL = [{ name: "Steam Engine", year: 1712 }, { name: "Light Bulb", year: 1879 }];
+    check("Last mechanics: evaluatePick — the later year wins in Last, the earlier in First (default)",
+      evaluatePick(pairL, 1, "last") === true && evaluatePick(pairL, 0, "last") === false &&
+      evaluatePick(pairL, 0) === true && evaluatePick(pairL, 1) === false &&
+      evaluatePick(pairL, 0, "first") === true,
+      "last: index 1 correct; first/default: index 0 correct");
+    const factsL = buildRevealFacts(pairL, "last");
+    const factsF = buildRevealFacts(pairL);
+    check("Last mechanics: reveal facts feature the later item in Last (note/source follow it), the earlier in First",
+      factsL.correctItem.name === "Light Bulb" && factsL.gapText === "Light Bulb came last, by 167 years." &&
+      factsL.noteText.startsWith("Light Bulb:") &&
+      factsF.correctItem.name === "Steam Engine" && factsF.gapText === "Steam Engine came first, by 167 years.",
+      `last gapText: ${factsL.gapText} | first gapText: ${factsF.gapText}`);
+    check("Last mechanics: outcome announcement correctness flips with the variant; facts stay chronological",
+      buildOutcomeAnnouncement(pairL, 1, 1, 1, undefined, "last") === "Correct. Steam Engine 1712, Light Bulb 1879, 167 years apart. Score 1. Round 1 of 6." &&
+      buildOutcomeAnnouncement(pairL, 0, 0, 1, undefined, "last").startsWith("Incorrect.") &&
+      buildOutcomeAnnouncement(pairL, 0, 1, 1) === "Correct. Steam Engine 1712, Light Bulb 1879, 167 years apart. Score 1. Round 1 of 6.",
+      "last-correct names the later pick correct; first/default unchanged");
+    check("Last mechanics: completion announcement is labelled Last",
+      buildCompletionAnnouncement(true, 4, 2, "last") === "Last puzzle complete. Final score 4 out of 6. Day streak: 2 days." &&
+      buildCompletionAnnouncement(true, 4, 2) === "Daily puzzle complete. Final score 4 out of 6. Day streak: 2 days." &&
+      buildCompletionAnnouncement(false, 4, 0, "last") === "Run complete. Final score 4 out of 6.",
+      buildCompletionAnnouncement(true, 4, 2, "last"));
+    check("Last share: labelled by mode and numbered from #1 on 2026-12-03",
+      lastPuzzleNumber("2026-12-03") === 1 && lastPuzzleNumber("2026-12-04") === 2 && lastPuzzleNumber("2027-11-27") === 360 &&
+      buildShareText("2026-12-03", 5, 6, 1, [true, true, true, true, true, false], "last") === "Firstdle Last #1 — 5/6 · Day streak: 1\n🟩🟩🟩🟩🟩🟥" &&
+      buildShareText("2026-12-03", 5, 6, 1) === "Firstdle 2026-12-03 — 5/6 · Day streak: 1",
+      buildShareText("2026-12-03", 5, 6, 1, [true, true, true, true, true, false], "last").split("\n")[0]);
+    const lastSeg2 = await (await fetch("puzzles-last.json")).json();
+    const preSeg = getLastDailyPairs("2026-12-01", lastSeg2);
+    const inSeg = getLastDailyPairs("2026-12-04", lastSeg2);
+    const postSegA = getLastDailyPairs("2027-12-01", lastSeg2);
+    const postSegB = getLastDailyPairs("2027-12-01", lastSeg2);
+    const firstFallback = getDailyPairs("2027-12-01", null);
+    check("Last routing: pre-segment returns null (the notice), in-segment serves the frozen pairs, post-segment falls back salted (never First's fallback day)",
+      preSeg === null &&
+      JSON.stringify(inSeg) === JSON.stringify(lastSeg2["2026-12-04"].map(([a, b]) => [{ name: a.name, year: a.year }, { name: b.name, year: b.year }])) &&
+      postSegA.length === 6 && JSON.stringify(postSegA) === JSON.stringify(postSegB) &&
+      JSON.stringify(postSegA) !== JSON.stringify(firstFallback),
+      `pre-segment: ${preSeg}; 2026-12-04 pairs: ${inSeg.length}; post-segment deterministic and distinct from First's`);
+    const storeL = makeStorageStub();
+    storeL.setItem("firstdle.daily.2026-12-03", "4");
+    const streakLast = completeDailyRun(storeL, "2026-12-04", 6, "last");
+    const keysAfter = [];
+    for (let i = 0; i < storeL.length; i++) keysAfter.push(storeL.key(i));
+    check("Last state: completing Last writes only firstdle.last.* keys; First's stored record is read back unchanged; streaks are per-mode",
+      storeL.getItem("firstdle.daily.2026-12-03") === "4" && storeL.getItem("firstdle.daily.2026-12-04") === null &&
+      storeL.getItem("firstdle.last.2026-12-04") === "6" && streakLast === 1 &&
+      loadDayStreak(storeL, "2026-12-04", "last") === 1 && loadDayStreak(storeL, "2026-12-04") === 1 && loadDayStreak(storeL, "2026-12-05", "last") === 1 && loadDayStreak(storeL, "2026-12-05") === 0 &&
+      loadDayStreak(storeL, "2026-12-03") === 1 && keysAfter.length === 2,
+      `keys: ${keysAfter.sort().join(", ")}; last streak ${streakLast}, first streak today ${loadDayStreak(storeL, "2026-12-04")}`);
+    const indexHtmlL = await (await fetch("index.html")).text();
+    const scriptSrcL = await (await fetch("script.js")).text();
+    check("Last mechanics: the verdict tag reads LATEST in Last and EARLIEST in First",
+      buildCardHTML({ name: "Light Bulb", year: 1879 }, 1, "last").includes("\u2605 LATEST") &&
+      buildCardHTML({ name: "Light Bulb", year: 1879 }, 1).includes("\u2605 EARLIEST"),
+      "tag text follows the variant in buildCardHTML");
+    check("Last switch: the question line carries two real tab buttons (First/Last), #last opens Last, and Last carries its own tint hooks",
+      indexHtmlL.includes('id="mode-first"') && indexHtmlL.includes('id="mode-last"') &&
+      indexHtmlL.includes('role="tablist"') && indexHtmlL.includes('id="last-notice"') &&
+      scriptSrcL.includes('window.location.hash === "#last"') && scriptSrcL.includes('classList.toggle("mode-last"'),
+      "mode-first/mode-last tab buttons + notice in index.html; hash init + tint toggle in script.js");
   }
 
   // --- Summary ---
