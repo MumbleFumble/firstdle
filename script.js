@@ -1737,6 +1737,46 @@ function imageFor(item) {
   const entry = IMAGE_INDEX[item.name];
   return entry && typeof entry.file === "string" ? entry : null;
 }
+// --- Page-side service-worker update hooks (inc-040) ---
+// The worker skipWaits and claims clients, but without page-side
+// help the visit that discovers an update is itself served the old
+// shell. These helpers close that gap: every visit forces an
+// update check, and when a NEW worker takes control of an
+// already-controlled page the page reloads exactly once, landing
+// the player on the new version in the same visit. The first-ever
+// install (no previous controller) must NOT reload, and a reload
+// must never trigger another (the loop guard).
+function makeControllerReloadGuard(hadController) {
+  return { hadController: !!hadController, reloading: false };
+}
+function onControllerChange(guard, reload) {
+  if (!guard.hadController) {
+    // First install claiming the page: arm the guard, never reload.
+    guard.hadController = true;
+    return false;
+  }
+  if (guard.reloading) return false;
+  guard.reloading = true;
+  reload();
+  return true;
+}
+function refreshRegistration(registration) {
+  if (registration && typeof registration.update === "function") {
+    try {
+      const p = registration.update();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) { /* update checks are best-effort */ }
+  }
+}
+function watchRegistrationUpdates(registration, doc) {
+  refreshRegistration(registration);
+  if (doc && typeof doc.addEventListener === "function") {
+    doc.addEventListener("visibilitychange", () => {
+      if (doc.visibilityState === "visible") refreshRegistration(registration);
+    });
+  }
+}
+
 async function loadImageIndex(fetchFn) {
   try {
     const res = await fetchFn("images.json");
@@ -1821,7 +1861,7 @@ function buildCardHTML(item, fig) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1842,7 +1882,15 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
           .then((rs) => rs.forEach((r) => r.unregister()))
           .catch(() => {});
       } else {
-        const registerSW = () => navigator.serviceWorker.register("sw.js").catch(() => {});
+        // Update hooks (inc-040): reload once when a new worker
+        // takes control of an already-controlled page, and force
+        // an update check on every visit + visibility return.
+        const swGuard = makeControllerReloadGuard(!!navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener("controllerchange", () =>
+          onControllerChange(swGuard, () => window.location.reload()));
+        const registerSW = () => navigator.serviceWorker.register("sw.js")
+          .then((registration) => watchRegistrationUpdates(registration, document))
+          .catch(() => {});
         if (document.readyState === "complete") registerSW();
         else window.addEventListener("load", registerSW, { once: true });
       }

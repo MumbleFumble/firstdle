@@ -542,7 +542,7 @@
       imgEntries.length === 56 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 28,
       `IMG_PRECACHE = ${imgEntries.length} files (28 photos + their 28 cyanotype variants, 2026-11-30 .. 2026-12-07 window)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v10)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v11)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -641,8 +641,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v9 must end up with exactly the firstdle-v10
-  // shell (plus the precached exhibit photos) and no v9 cache. ---
+  // populated firstdle-v10 must end up with exactly the firstdle-v11
+  // shell (plus the precached exhibit photos) and no v10 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -697,23 +697,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v9": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v10": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v10Keys = envH.stores.has("firstdle-v10") ? [...envH.stores.get("firstdle-v10").keys()].sort() : [];
+    const v11Keys = envH.stores.has("firstdle-v11") ? [...envH.stores.get("firstdle-v11").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v9 is replaced by exactly the firstdle-v10 shell + precached photos, and an offline shell fetch is served from v10",
-      !namesAfter.includes("firstdle-v9") && namesAfter.includes("firstdle-v10") && namesAfter.includes("other-app") &&
-      JSON.stringify(v10Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v10 is replaced by exactly the firstdle-v11 shell + precached photos, and an offline shell fetch is served from v11",
+      !namesAfter.includes("firstdle-v10") && namesAfter.includes("firstdle-v11") && namesAfter.includes("other-app") &&
+      JSON.stringify(v11Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v10 entries: ${v10Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v10 network copy, not the seeded v9 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v11 entries: ${v11Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v11 network copy, not the seeded v10 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -748,7 +748,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1112,6 +1112,54 @@
     check("Specimen: every photographed item has a real cyanotype WebP beside it",
       cyTotal === 28 && cyOk === cyTotal,
       `${cyOk}/${cyTotal} cyanotype variants are valid WebP files`);
+  }
+
+  // --- Page-side service-worker update hooks (inc-040): forced
+  // update checks, the one-time controllerchange reload, the loop
+  // guard, and the /sw.js no-cache header rule. ---
+  {
+    let updates = 0;
+    const regStub = { update() { updates++; return Promise.resolve(); } };
+    let visHandler = null;
+    const docStub = { visibilityState: "hidden", addEventListener(t, fn) { if (t === "visibilitychange") visHandler = fn; } };
+    watchRegistrationUpdates(regStub, docStub);
+    const afterLoad = updates;
+    docStub.visibilityState = "visible"; if (visHandler) visHandler();
+    const afterVisible = updates;
+    docStub.visibilityState = "hidden"; if (visHandler) visHandler();
+    check("SW updates: update() runs on load and on visibility return, never while hidden",
+      afterLoad === 1 && afterVisible === 2 && updates === 2 && typeof visHandler === "function",
+      `update() calls: load ${afterLoad}, visible ${afterVisible}, hidden ${updates}`);
+    let reloads = 0;
+    const reload = () => { reloads++; };
+    const g1 = makeControllerReloadGuard(false);
+    const r1 = onControllerChange(g1, reload);
+    const reloadsAfterFirst = reloads;
+    const r2 = onControllerChange(g1, reload);
+    const r3 = onControllerChange(g1, reload);
+    check("SW updates: first install never reloads; a later takeover reloads exactly once (loop-guarded)",
+      r1 === false && reloadsAfterFirst === 0 && g1.hadController === true &&
+      r2 === true && r3 === false && reloads === 1,
+      `events returned ${r1}/${r2}/${r3}; reloads ${reloads}`);
+    let reloads2 = 0;
+    const g2 = makeControllerReloadGuard(true);
+    const rA = onControllerChange(g2, () => { reloads2++; });
+    check("SW updates: a page loaded already-controlled reloads on the first takeover",
+      rA === true && reloads2 === 1,
+      "the returning player's case: the update lands in the same visit");
+    refreshRegistration(null); refreshRegistration({}); refreshRegistration({ update() { throw new Error("x"); } });
+    check("SW updates: refreshRegistration tolerates a missing or throwing update()",
+      true, "best-effort by construction — reaching this line proves no exception escaped");
+    const scriptTextU = await (await fetch("script.js")).text();
+    const headersText = await (await fetch("_headers")).text();
+    check("SW updates: the bootstrap wires the hooks (guard from the live controller, controllerchange listener, register().then watch)",
+      scriptTextU.includes('addEventListener("controllerchange"') &&
+      scriptTextU.includes("watchRegistrationUpdates(registration, document)") &&
+      scriptTextU.includes("makeControllerReloadGuard(!!navigator.serviceWorker.controller)"),
+      "page-side only; the localhost unregister branch is untouched");
+    check("SW updates: _headers gives /sw.js Cache-Control: no-cache — and no other path gains a Cache-Control",
+      /\/sw\.js\n {2}Cache-Control: no-cache/.test(headersText) && (headersText.match(/Cache-Control/g) || []).length === 1,
+      "the deliberate narrow exception: update checks never read a stale worker script");
   }
 
   // --- Summary ---
