@@ -541,7 +541,7 @@
     check("Service worker precaches the exhibit photos for today + 7 days from an explicit list (inc-038)",
       imgEntries.length === 28 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length,
       `IMG_PRECACHE = ${imgEntries.length} photos (2026-11-30 .. 2026-12-07 window)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v7)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v8)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -640,8 +640,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v6 must end up with exactly the firstdle-v7
-  // shell (plus the precached exhibit photos) and no v6 cache. ---
+  // populated firstdle-v7 must end up with exactly the firstdle-v8
+  // shell (plus the precached exhibit photos) and no v7 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -696,23 +696,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v6": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v7": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v7Keys = envH.stores.has("firstdle-v7") ? [...envH.stores.get("firstdle-v7").keys()].sort() : [];
+    const v8Keys = envH.stores.has("firstdle-v8") ? [...envH.stores.get("firstdle-v8").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v6 is replaced by exactly the firstdle-v7 shell + precached photos, and an offline shell fetch is served from v7",
-      !namesAfter.includes("firstdle-v6") && namesAfter.includes("firstdle-v7") && namesAfter.includes("other-app") &&
-      JSON.stringify(v7Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v7 is replaced by exactly the firstdle-v8 shell + precached photos, and an offline shell fetch is served from v8",
+      !namesAfter.includes("firstdle-v7") && namesAfter.includes("firstdle-v8") && namesAfter.includes("other-app") &&
+      JSON.stringify(v8Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v7 entries: ${v7Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v7 network copy, not the seeded v6 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v8 entries: ${v8Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v8 network copy, not the seeded v7 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -747,7 +747,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1036,11 +1036,35 @@
       buildPhotoCredits({ a: telItem2, b: INVENTIONS.find(i => i.name === "Email") }).length === 0,
       "one credit line per photographed item on screen; none when neither has a photo");
     const cssImg = await (await fetch("style.css")).text();
-    check("Photos: the engraved treatment is pinned (grayscale/contrast filter, luminosity blend, cover fit)",
-      cssImg.includes(".plate-img") && cssImg.includes("filter: grayscale(1) contrast(1.12) brightness(1.04)") &&
-      cssImg.includes("mix-blend-mode: luminosity") && cssImg.includes("object-fit: cover") &&
-      cssImg.includes(".plate-area.has-photo") && cssImg.includes("background: var(--blueprint)"),
-      "duotone over the blueprint, ghost FIG. numeral behind the photo");
+    check("Photos: the photo-forward treatment is pinned (inc-039: light grade only, no blend, cover fit)",
+      cssImg.includes(".plate-img") && cssImg.includes("filter: saturate(0.85) contrast(1.05)") &&
+      !cssImg.includes("mix-blend-mode") && !cssImg.includes("grayscale(1)") && cssImg.includes("object-fit: cover"),
+      "near-full clarity: slight desaturation + contrast only; inc-038's luminosity blend is gone");
+    setImageIndex({});
+  }
+
+  // --- v4.0 photo-forward cards (inc-039): the photo is the hero;
+  // the typographic plate keeps the same large geometry. ---
+  {
+    const bulbItem3 = INVENTIONS.find(i => i.name === "Light Bulb");
+    const telItem3 = INVENTIONS.find(i => i.name === "Telephone");
+    setImageIndex({ "Light Bulb": { file: "img/light-bulb.webp", credit: "C", licence: "CC BY 4.0", source: "https://commons.wikimedia.org/wiki/File:X" } });
+    const heroCard = buildCardHTML(bulbItem3, 1);
+    const plateCard3 = buildCardHTML(telItem3, 2);
+    check("Photo-forward: the photo card is the photo alone in the plate (no ghost numeral competing with it)",
+      heroCard.includes('<img class="plate-img"') && !heroCard.includes("fig-ghost") &&
+      heroCard.includes('class="plaque">Light Bulb<') && heroCard.includes("FIG. 1"),
+      "photo fills the plate; the FIG. eyebrow, accession and brass plaque remain the plate furniture");
+    check("Photo-forward: the typographic plate keeps the same furniture at the same geometry",
+      plateCard3.includes('class="fig-ghost" aria-hidden="true">2<') && plateCard3.includes("NO PLATE ON FILE") &&
+      plateCard3.includes('class="plaque">Telephone<') && plateCard3.includes("FIG. 2") &&
+      heroCard.includes('class="plate-area has-photo"') && plateCard3.includes('class="plate-area"'),
+      "photo and plate cards are interchangeable in the layout");
+    const css39 = await (await fetch("style.css")).text();
+    check("Photo-forward: stacked cards keep the picture-card 4:3 plate; desktop keeps the 100dvh fit",
+      css39.includes("aspect-ratio: 4 / 3") && css39.includes("height: 100dvh") &&
+      /\.plate-img\s*\{[^}]*position: absolute; inset: 0;/.test(css39),
+      "mobile plate is 4:3; the img fills its plate absolutely at every size");
     setImageIndex({});
   }
 

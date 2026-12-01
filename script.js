@@ -1702,14 +1702,15 @@ async function loadImageIndex(fetchFn) {
   } catch (_) { return {}; }
 }
 // The plate area's inner markup: the photograph when the sidecar has
-// one for the item (the ghost FIG. numeral stays behind it), else the
-// typographic plate. forcePlate renders the typographic plate even
+// one for the item — photo-forward since inc-039, the photo alone
+// fills the plate — else the typographic plate (which keeps the
+// ghost FIG. numeral). forcePlate renders the typographic plate even
 // when a photo exists — the fallback an <img> error lands on.
 function plateInnerHTML(item, fig, forcePlate) {
   const ghost = `<span class="fig-ghost" aria-hidden="true">${fig}</span>`;
   const entry = forcePlate ? null : imageFor(item);
   if (entry) {
-    return { hasPhoto: true, html: `${ghost}<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" loading="lazy" decoding="async">` };
+    return { hasPhoto: true, html: `<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" loading="lazy" decoding="async">` };
   }
   return { hasPhoto: false, html: `${ghost}<span class="plate-initials" aria-hidden="true">${escapeHTML(buildInitials(item.name))}</span><span class="plate-name">${escapeHTML(item.name)}</span><span class="plate-note">NO PLATE ON FILE</span>` };
 }
