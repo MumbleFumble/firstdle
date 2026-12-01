@@ -1091,6 +1091,18 @@ function refreshMotion() {
 // Land the reveal in its finished state: cancel every animation (the
 // finished state was committed synchronously, so cancelling exposes
 // it), apply the verdict classes if the cue has not fired yet, and
+// The desktop layout breakpoint (mirrors the style.css media
+// query): at desktop sizes the chronological ordering is a
+// fade-swap instead of the FLIP slide (inc-039 fix2).
+const DESKTOP_LAYOUT_QUERY = "(min-width: 641px) and (min-height: 560px)";
+function isDesktopLayout() {
+  try {
+    return typeof matchMedia === "function" && matchMedia(DESKTOP_LAYOUT_QUERY).matches;
+  } catch (_) {
+    return false;
+  }
+}
+
 // focus Next. Idempotent; runs on natural completion and on skip.
 function finalizeReveal(deferFocus) {
   const r = activeReveal;
@@ -1099,6 +1111,7 @@ function finalizeReveal(deferFocus) {
   if (r.disarm) r.disarm();
   r.anims.forEach(a => { try { a.cancel(); } catch (_) {} });
   r.applyVerdict();
+  if (r.doSwap) r.doSwap();
   if (deferFocus) {
     // A Space keyup after a keyboard skip would activate the newly
     // focused button; focus on keyup instead (Claude's catch).
@@ -1156,14 +1169,30 @@ function animateReveal(ctx) {
     return a;
   };
   const back = { fill: "backwards" };
-  // FLIP slides first: composite order follows creation order, so the
-  // nudge (composite: "add") can sit on top of the picked card's slide.
-  ctx.moving.forEach((el, k) => {
-    const dx = ctx.dxs[k];
-    if (Math.abs(dx) < 0.5) return;
-    add(el, [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
-      { ...back, duration: T.slide, delay: slideAt, easing: "cubic-bezier(.2,.7,.2,1)" });
-  });
+  // Ordering into chronological position. Mobile (and everywhere
+  // until inc-039 fix2): FLIP slides — composite order follows
+  // creation order, so the nudge (composite: "add") can sit on top
+  // of the picked card's slide. Desktop (fix2): a fade-swap — the
+  // cards fade out, swap places while invisible (the swap cue fires
+  // doSwap mid-window), and fade back with an 8px drift, so they
+  // never pass through each other.
+  if (ctx.swapFade) {
+    const swapCue = add(ctx.pickedBtn, [], { duration: slideAt + T.slide / 2 });
+    if (swapCue && swapCue.finished) swapCue.finished.then(ctx.doSwap, () => {});
+    ctx.moving.forEach(el => add(el, [
+      { opacity: 1, transform: "translateY(0px)" },
+      { opacity: 0, transform: "translateY(0px)", offset: 0.42 },
+      { opacity: 0, transform: "translateY(8px)", offset: 0.55 },
+      { opacity: 1, transform: "translateY(0px)" },
+    ], { ...back, duration: T.slide, delay: slideAt, easing: "ease-in-out" }));
+  } else {
+    ctx.moving.forEach((el, k) => {
+      const dx = ctx.dxs[k];
+      if (Math.abs(dx) < 0.5) return;
+      add(el, [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
+        { ...back, duration: T.slide, delay: slideAt, easing: "cubic-bezier(.2,.7,.2,1)" });
+    });
+  }
   // Press-in and flip as one effect (identical transform function
   // lists across keyframes, so interpolation never falls back to a
   // matrix and spins the card the wrong way).
@@ -1210,13 +1239,6 @@ function animateReveal(ctx) {
   // The newest progress pip stamps in.
   add(ctx.newPip, [{ transform: "scale(1.25)" }, { transform: "scale(1)" }],
     { duration: 180, easing: "ease-out" });
-  // The rubber stamp lands with the verdict (inc-037): ~120ms
-  // scale-in at the flip midpoint, rotation held at the end state's
-  // -8deg throughout so the keyframes interpolate cleanly.
-  add(ctx.stampEl, [
-    { transform: "rotate(-8deg) scale(1.7)", opacity: 0 },
-    { transform: "rotate(-8deg) scale(1)", opacity: 1 },
-  ], { ...back, duration: 120, delay: chosenMid, easing: "cubic-bezier(.2,.9,.3,1.25)" });
   return anims;
 }
 
@@ -1246,25 +1268,23 @@ function handlePick(pickedIndex) {
   btnB.disabled = true;
   const correctBtn = correctItem === a ? btnA : btnB;
   const pickedBtn = pickedIndex === 0 ? btnA : btnB;
-  // The verdict classes are applied by this closure: immediately in
-  // the reduced path, at the flip midpoint (via the cue animation) in
-  // the full path, or by finalizeReveal on a skip — idempotently.
+  // The verdict signals (inc-039 fix2 — the GRANTED/REJECTED stamp is
+  // deleted outright): the picked card's border class, the ✓/✗ mark
+  // before its year, and the earlier card's ★ EARLIEST tag (in-flow
+  // in its accession margin). All are part of the committed end
+  // state and land synchronously at the pick; applyVerdict stays as
+  // the idempotent closure the cue/skip/finalize paths re-assert.
+  // Only the picked card is ever marked — the unpicked card's border
+  // stays ink.
   const applyVerdict = () => {
-    correctBtn.classList.add("correct");
-    if (!isCorrect) pickedBtn.classList.add("incorrect");
+    pickedBtn.classList.add(isCorrect ? "correct" : "incorrect");
   };
-  // The rubber stamp and the EARLIEST tag are part of the committed
-  // end state (inc-037): set synchronously here; the full-motion path
-  // only animates the stamp's scale-in "from the past", so a skip
-  // lands it identically. The stamp is decorative reinforcement —
-  // the reveal text and the announcement carry the verdict.
-  const stampEl = pickedBtn.querySelector(".stamp");
-  if (stampEl) {
-    stampEl.textContent = isCorrect ? "GRANTED" : "REJECTED";
-    stampEl.setAttribute("data-ink", isCorrect ? "green" : "red");
-  }
-  const tagEl = correctBtn.querySelector(".earliest-tag");
-  if (tagEl) tagEl.hidden = false;
+  applyVerdict();
+  pickedBtn.querySelectorAll(".verdict-mark").forEach(mark => {
+    mark.textContent = isCorrect ? "✓" : "✗";
+    mark.classList.add(isCorrect ? "mark-ok" : "mark-no");
+  });
+  correctBtn.querySelectorAll(".earliest-tag").forEach(tag => { tag.hidden = false; });
 
   const facts = buildRevealFacts(currentPair);
   document.getElementById("reveal-result").textContent = isCorrect ? "Correct!" : "Not quite!";
@@ -1301,9 +1321,18 @@ function handlePick(pickedIndex) {
   const choicesEl = document.querySelector(".choices");
   const vsEl = choicesEl.querySelector(".vs");
   const moving = [btnA, vsEl, btnB];
-  // FLIP First: measure before the chronological order is committed.
+  // Ordering into chronological position. Mobile: FLIP — measure
+  // before the order is committed, slide from the inverted offsets.
+  // Desktop (inc-039 fix2): the swap is deferred to the fade-swap's
+  // invisible midpoint (doSwap), or snapped by the reduced path /
+  // finalizeReveal.
   const first = moving.map(el => el.getBoundingClientRect().left);
-  if (correctItem === b) choicesEl.classList.add("chrono-swap");
+  const desktop = isDesktopLayout();
+  let doSwap = () => {};
+  if (correctItem === b) {
+    if (desktop) doSwap = () => choicesEl.classList.add("chrono-swap");
+    else choicesEl.classList.add("chrono-swap");
+  }
   const dxs = moving.map((el, k) => first[k] - el.getBoundingClientRect().left);
   const waapi = typeof btnA.animate === "function";
   if (motionSetting !== "full" || !waapi) {
@@ -1311,6 +1340,7 @@ function handlePick(pickedIndex) {
     // verdict applied now, order snapped, no flips/slides/rolls; at
     // most a short opacity crossfade on the reveal panel.
     applyVerdict();
+    doSwap();
     if (waapi) {
       const fade = document.getElementById("reveal").animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_T.fade, easing: "linear" });
       if (fade && fade.finished) fade.finished.catch(() => {});
@@ -1328,13 +1358,13 @@ function handlePick(pickedIndex) {
     pickedInner: pickedBtn.querySelector(".card-inner"),
     otherInner: otherBtn.querySelector(".card-inner"),
     wrong: !isCorrect, moving, dxs, applyVerdict, newPip,
+    swapFade: desktop && correctItem === b, doSwap,
     textLines: ["reveal-result", "reveal-years", "reveal-gap"].map(id => document.getElementById(id)),
     timelineLine: document.querySelector(".timeline-line"),
     gapLabel: gapEl,
     factsEl: document.getElementById("reveal-facts"),
-    stampEl,
   });
-  const token = { anims, applyVerdict, disarm: armRevealSkip() };
+  const token = { anims, applyVerdict, doSwap, disarm: armRevealSkip() };
   activeReveal = token;
   Promise.all(anims.map(a => a.finished)).then(() => { if (activeReveal === token) finalizeReveal(false); }, () => {});
 }
@@ -1517,7 +1547,6 @@ async function handleShare() {
 }
 
 function showStartScreen(moveFocus) {
-  document.getElementById("file-no").textContent = `FILE No. ${getTodayDateString()}`;
   document.getElementById("daily-date").textContent = `Today's puzzle: ${getTodayDateString()}`;
   const dayStreak = loadDayStreak(window.localStorage, getTodayDateString());
   const streakEl = document.getElementById("day-streak");
@@ -1646,7 +1675,6 @@ function revealSchedule() {
     { beat: "flip-chosen", start: 0, end: T.press + T.flip },
     { beat: "flip-other", start: otherAt, end: otherAt + T.flip },
     { beat: "verdict-lands", start: chosenMid, end: chosenMid },
-    { beat: "stamp", start: chosenMid, end: chosenMid + 120 },
     { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + T.roll + 3 * T.rollLag },
     { beat: "digit-roll-other", start: otherMid, end: otherMid + T.roll + 3 * T.rollLag },
     { beat: "reveal-text-fade", start: chosenMid, end: chosenMid + T.line },
@@ -1717,9 +1745,6 @@ async function loadImageIndex(fetchFn) {
     return data && typeof data === "object" && !Array.isArray(data) ? data : {};
   } catch (_) { return {}; }
 }
-// L-shaped registration ticks just outside the photo window's
-// corners (inc-039 fix1, specimen mounting).
-const TICKS_HTML = `<span class="ticks" aria-hidden="true"><i class="tick tick-tl"></i><i class="tick tick-tr"></i><i class="tick tick-bl"></i><i class="tick tick-br"></i></span>`;
 // The front window's media: the photograph when the sidecar has one
 // for the item — the photo alone fills the window, nothing over it —
 // else the specification window: deep blueprint navy, the name large
@@ -1769,25 +1794,30 @@ function buildDigitStrip(digit) {
   for (let k = 0; k <= steps; k++) spans += `<span>${(((d - steps + k) % 10) + 10) % 10}</span>`;
   return `<span class="digit-window"><span class="digit-strip" data-steps="${steps}">${spans}</span></span>`;
 }
-// The flip-card markup for one choice button (inc-037 plate anatomy):
-// front = FIG. eyebrow + accession, the typographic plate (the photo
-// occupies this same area from inc-038), and the brass plaque with
-// the name; back = the year large over the name small. The stamp and
-// the EARLIEST tag are children of the button itself, so they do not
-// flip with the card. The back face and the decorative plate pieces
-// are aria-hidden; the button's aria-label carries the name.
+// The flip-card markup for one choice button (inc-037 plate anatomy,
+// decluttered inc-039 fix2): front = the photo/specification window,
+// the brass plaque with the name, and the accession margin carrying
+// the in-flow EARLIEST tag; back = the cyanotype window with the
+// year over it (mobile) and in the plaque (desktop). The back face
+// and the decorative plate pieces are aria-hidden; the button's
+// aria-label carries the name.
 function buildCardHTML(item, fig) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
   const name = escapeHTML(item.name);
   const plate = plateInnerHTML(item, fig, false);
-  // Specimen mounting (inc-039 fix1): both faces carry the same
-  // plate assembly — mat margin (FIG. at its top-left on the front),
-  // the fixed 4:3 window with its keyline and ticks, the fixed-height
-  // plaque, and the accession margin — so the plaque sits at the
-  // same height on both faces, the anchor through the flip.
-  const front = `<span class="plate-area"><span class="mat-top"><span class="fig-no">FIG. ${fig}</span></span><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span>${TICKS_HTML}</span><span class="plaque">${name}</span><span class="accession-line">${accessionFor(item)}</span></span>`;
-  const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span><span class="card-year">${digits}</span>${TICKS_HTML}</span><span class="plaque">${name}</span><span class="accession-line"></span></span>`;
-  return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
+  // Specimen mounting (inc-039 fix1; decluttered inc-039 fix2): both
+  // faces carry the same plate assembly — paper mat, the fixed 4:3
+  // window with its keyline, the plaque, and the accession margin.
+  // The ★ EARLIEST tag lives in-flow in the accession margin (never
+  // over the photo or plaque); the year is presented twice on the
+  // back — over the window (the shipped mobile presentation) and in
+  // the plaque (desktop) — and CSS shows one per breakpoint. Both
+  // year presentations carry an empty verdict-mark slot that
+  // handlePick fills (✓/✗) on the picked card only.
+  const tag = `<span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
+  const front = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="plaque">${name}</span><span class="accession-line">${accessionFor(item)}${tag}</span></span>`;
+  const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span><span class="card-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="plaque"><span class="plaque-name">${name}</span><span class="card-year plaque-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="accession-line">${tag}</span></span>`;
+  return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {

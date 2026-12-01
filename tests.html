@@ -542,7 +542,7 @@
       imgEntries.length === 56 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 28,
       `IMG_PRECACHE = ${imgEntries.length} files (28 photos + their 28 cyanotype variants, 2026-11-30 .. 2026-12-07 window)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v9)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v10)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -641,8 +641,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v8 must end up with exactly the firstdle-v9
-  // shell (plus the precached exhibit photos) and no v8 cache. ---
+  // populated firstdle-v9 must end up with exactly the firstdle-v10
+  // shell (plus the precached exhibit photos) and no v9 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -697,23 +697,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v8": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v9": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v9Keys = envH.stores.has("firstdle-v9") ? [...envH.stores.get("firstdle-v9").keys()].sort() : [];
+    const v10Keys = envH.stores.has("firstdle-v10") ? [...envH.stores.get("firstdle-v10").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v8 is replaced by exactly the firstdle-v9 shell + precached photos, and an offline shell fetch is served from v9",
-      !namesAfter.includes("firstdle-v8") && namesAfter.includes("firstdle-v9") && namesAfter.includes("other-app") &&
-      JSON.stringify(v9Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v9 is replaced by exactly the firstdle-v10 shell + precached photos, and an offline shell fetch is served from v10",
+      !namesAfter.includes("firstdle-v9") && namesAfter.includes("firstdle-v10") && namesAfter.includes("other-app") &&
+      JSON.stringify(v10Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v9 entries: ${v9Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v9 network copy, not the seeded v8 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v10 entries: ${v10Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v10 network copy, not the seeded v9 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -748,7 +748,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -864,10 +864,10 @@
       cssT.includes("--brass: #B08A2E") && cssT.includes("--brass: #C9A227") &&
       /\.plaque\s*\{[^}]*background: var\(--brass\)/.test(cssT),
       "brass #B08A2E / #C9A227; the name plaque is brass with ink text");
-    check("Prior Art: stamp inks (light values per the design record, contrast-lifted dark variants)",
+    check("Prior Art: verdict colour tokens (light values per the design record, contrast-lifted dark variants)",
       cssT.includes("--stamp-green: #1E7A46") && cssT.includes("--stamp-red: #B3261E") &&
       cssT.includes("--stamp-green: #4CC07A") && cssT.includes("--stamp-red: #E86A5E"),
-      "GRANTED green / REJECTED red; dark variants computed at 7.0:1 / 5.1:1 on the dark paper");
+      "the green/red tokens the --green/--brick aliases ride on; dark variants computed at 7.0:1 / 5.1:1 on the dark paper");
     check("Prior Art: system serif and mono stacks, no font downloads",
       cssT.includes('"Iowan Old Style"') && cssT.includes("Palatino") && cssT.includes("Georgia") &&
       cssT.includes("--mono: ui-monospace"),
@@ -876,20 +876,25 @@
       /\.card-face\s*\{[^}]*border: 2px solid var\(--ink\);[^}]*box-shadow: 3px 3px 0 var\(--ink\);/.test(cssT) &&
       (cssT.match(/box-shadow: [^;]+;/g) || []).every(d => /box-shadow: \d+px \d+px 0 /.test(d)),
       "2px solid ink border, 3px offset hard shadow; no blurred shadow exists in the file");
-    check("Prior Art: verdict states map to the stamp inks",
-      /\.choice\.correct \.card-face\s*\{[^}]*var\(--stamp-green\)/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*var\(--stamp-red\)/.test(cssT),
-      "correct -> stamp green, incorrect -> stamp red (the stamp text and labels carry the verdict)");
-    check("Prior Art: the rubber stamp — rotated -8deg, double border, ink by data attribute",
-      /\.stamp\s*\{[^}]*transform: rotate\(-8deg\);[^}]*border: 3px double currentColor;/.test(cssT) &&
-      cssT.includes('.stamp[data-ink="green"]') && cssT.includes('.stamp[data-ink="red"]'),
-      "the only rotated element; GRANTED/REJECTED text set by the pick handler");
+    check("Prior Art: verdict states are the picked card's border + the mark before its year (inc-039 fix2)",
+      /\.choice\.correct \.card-face\s*\{[^}]*border-color: #1E7A34;/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*border-color: #B3261E;/.test(cssT) &&
+      /\.verdict-mark\.mark-ok\s*\{[^}]*color: #1E7A34;/.test(cssT) && /\.verdict-mark\.mark-no\s*\{[^}]*color: #B3261E;/.test(cssT),
+      "correct -> border #1E7A34 + ✓, incorrect -> border #B3261E + ✗; the result sentence carries the verdict in words");
+    check("Prior Art: the rubber stamp is deleted outright (inc-039 fix2) — no CSS, no element, no ink attribute",
+      !/\.stamp\s*\{/.test(cssT) && !cssT.includes("data-ink") &&
+      !buildCardHTML(INVENTIONS[0], 1).includes("stamp") && !buildCardHTML(INVENTIONS[0], 1).includes("GRANTED"),
+      "deleted, not hidden: the verdict lives in the border, the ✓/✗ mark and the result sentence");
     check("Prior Art: dark theme is first-class via the data-theme attribute (pre-paint bootstrap + toggle)",
       cssT.includes(':root[data-theme="dark"]') &&
       (await (await fetch("index.html")).text()).includes('setAttribute("data-theme", theme)'),
       "the bootstrap resolves firstdle-theme / OS preference before first paint; CSS keys off the attribute");
-    check("Prior Art: one round fits one viewport on desktop (100dvh fit rules present)",
-      cssT.includes("height: 100dvh") && cssT.includes("@media (min-width: 641px) and (min-height: 560px)"),
-      "container is a 100dvh flex column; cards take the height the chrome leaves");
+    const deskStart = cssT.indexOf("@media (min-width: 641px) and (min-height: 560px)");
+    const deskBlock = deskStart === -1 ? "" : cssT.slice(deskStart, cssT.indexOf("@media", deskStart + 10));
+    check("Prior Art: desktop is plain flow in a 3-column grid, card width capped by viewport height (inc-039 fix2)",
+      deskBlock.includes("grid-template-columns: 1fr auto 1fr") && deskBlock.includes("max-width: 1200px") &&
+      deskBlock.includes("min(560px, calc((100vh - 240px) * 4 / 3))") && deskBlock.includes("min-height: 56px") &&
+      deskBlock.includes(".plaque-year") && !deskBlock.includes("position: absolute") && !deskBlock.includes("100dvh"),
+      "VS in its own column; no absolute positioning and no set heights in the desktop block; the year sits in the back plaque");
     check("Prior Art: years and figures use tabular numerals",
       cssT.includes("font-variant-numeric: tabular-nums"),
       "tabular-nums on the reveal years, HUD and stats");
@@ -931,10 +936,10 @@
     const card = buildCardHTML({ name: "Test & Co", year: 1876 }, 1);
     check("Reveal: card faces — back is the digit-roll year over the back window, plaque carries the name, back aria-hidden, name escaped",
       card.includes('card-face card-back" aria-hidden="true"') &&
-      (card.match(/digit-window/g) || []).length === 4 && card.includes('data-steps="5"') &&
+      (card.match(/digit-window/g) || []).length === 8 && card.includes('data-steps="5"') &&
       ["1", "8", "7", "6"].every(d => card.includes(`<span>${d}</span></span></span>`)) &&
       card.includes('class="plaque">Test &amp; Co<') && card.includes('class="photo-window back-window"'),
-      "four digit windows for 1876, each strip's last span is that column's real digit (the resting state shows the true year)");
+      "eight digit windows for 1876 (two year presentations: over the window, and in the plaque for desktop), each strip's last span is that column's real digit");
     const scriptText = await (await fetch("script.js")).text();
     const animSections = ["function animateReveal", "function celebrateStreak"].map(marker => {
       const start = scriptText.indexOf(marker);
@@ -955,7 +960,7 @@
   }
 
   // --- v4.0 Prior Art shell (inc-037): accession, initials, plate
-  // anatomy, stamp beat, theme resolution, FILE No. header. ---
+  // anatomy, schedule, theme resolution, header. ---
   {
     const telItem = INVENTIONS.find(i => i.name === "Telephone");
     const bulbItem = INVENTIONS.find(i => i.name === "Light Bulb");
@@ -970,32 +975,31 @@
       buildInitials("Hot Air Balloon") === "HA" && buildInitials("Post-it Note") === "PN",
       "LB / T / HA / PN");
     const cardB = buildCardHTML(bulbItem, 2);
-    check("Prior Art: specimen anatomy — FIG. in the mat, specification window, ticks, plaque, accession margin, stamp and tag slots",
-      cardB.includes('class="fig-no">FIG. 2<') && cardB.includes(accessionFor(bulbItem)) &&
+    check("Prior Art: specimen anatomy, decluttered — mat, specification window, plaque, accession margin with the in-flow tag",
+      cardB.includes(accessionFor(bulbItem)) &&
       cardB.includes('class="photo-window is-spec"') && cardB.includes('class="spec-name">Light Bulb<') &&
-      cardB.includes('class="spec-claim"') && cardB.includes('class="tick tick-tl"') && cardB.includes('class="tick tick-br"') &&
+      cardB.includes('class="spec-claim"') &&
       cardB.includes('class="plaque">Light Bulb<') && cardB.includes('class="accession-line">No. 1879-') &&
-      !cardB.includes("NO PLATE ON FILE") &&
-      cardB.includes('class="stamp" aria-hidden="true"></span>') && cardB.includes("★ EARLIEST"),
-      "inc-039 fix1 mounting: the identity lives in the frame; the photoless window is a specification drawing, never a 'missing' signal");
+      cardB.includes('class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST<') &&
+      !cardB.includes("NO PLATE ON FILE") && !cardB.includes("FIG.") && !cardB.includes("tick"),
+      "inc-039 fix2: FIG. numbers and ticks deleted; the tag sits in the accession margin; the window is a specification drawing, never a 'missing' signal");
     check("Prior Art: theme resolution — stored choice wins, otherwise the OS preference rules",
       resolveTheme("dark", false) === "dark" && resolveTheme("light", true) === "light" &&
       resolveTheme(null, true) === "dark" && resolveTheme(null, false) === "light" &&
       resolveTheme("sepia", true) === "dark" && THEME_KEY === "firstdle-theme",
       "firstdle-theme stores light/dark; anything else falls back to the OS");
-    const stampBeat = revealSchedule().find(b => b.beat === "stamp");
-    check("Prior Art: the stamp lands inside the reveal schedule (at the verdict, +120ms, budget intact)",
-      !!stampBeat && stampBeat.start === 250 && stampBeat.end === 370 && revealSchedule().every(b => b.end <= 1100),
-      `stamp ${stampBeat ? stampBeat.start + "-" + stampBeat.end : "missing"}; all beats still ≤1100ms`);
+    check("Prior Art: the reveal schedule has no stamp beat (inc-039 fix2) and the budget is intact",
+      !revealSchedule().some(b => b.beat === "stamp") && revealSchedule().every(b => b.end <= 1100),
+      "the verdict is synchronous state, not an animation beat; all beats still ≤1100ms");
     const indexHtml4 = await (await fetch("index.html")).text();
     const scriptText4 = await (await fetch("script.js")).text();
-    check("Prior Art: pre-paint bootstrap runs before the stylesheet; FILE No. header and theme toggle exist",
+    check("Prior Art: pre-paint bootstrap runs before the stylesheet; the header is wordmark + question only (inc-039 fix2)",
       indexHtml4.indexOf('getItem("firstdle-theme")') !== -1 &&
       indexHtml4.indexOf('getItem("firstdle-theme")') < indexHtml4.indexOf('rel="stylesheet"') &&
-      indexHtml4.includes('id="file-no"') && indexHtml4.includes('id="theme-toggle"') &&
-      indexHtml4.includes("Office of Prior Art") &&
-      scriptText4.includes("FILE No. ") && scriptText4.includes("setItem(THEME_KEY,"),
-      "no flash of the wrong theme; the masthead shows the day as a file number");
+      !indexHtml4.includes('id="file-no"') && indexHtml4.includes('id="theme-toggle"') &&
+      !indexHtml4.includes('class="kicker"') && indexHtml4.includes("Which was invented first?") &&
+      !scriptText4.includes("FILE No. ") && scriptText4.includes("setItem(THEME_KEY,"),
+      "no flash of the wrong theme; FILE No. and the kicker are deleted, the wordmark and question line remain");
   }
 
   // --- v4.0 exhibit photographs (inc-038): the images.json sidecar,
@@ -1054,18 +1058,18 @@
     const plateCard3 = buildCardHTML(telItem3, 2);
     check("Photo-forward: the photo card is the photo alone in the plate (no ghost numeral competing with it)",
       heroCard.includes('<img class="plate-img"') && !heroCard.includes("fig-ghost") &&
-      heroCard.includes('class="plaque">Light Bulb<') && heroCard.includes("FIG. 1"),
-      "photo fills the plate; the FIG. eyebrow, accession and brass plaque remain the plate furniture");
+      heroCard.includes('class="plaque">Light Bulb<') && heroCard.includes(accessionFor(bulbItem3)) && !heroCard.includes("FIG."),
+      "photo fills the window; the accession margin and brass plaque remain the plate furniture");
     check("Photo-forward: the typographic plate keeps the same furniture at the same geometry",
       plateCard3.includes('class="spec-name">Telephone<') && plateCard3.includes('class="spec-claim"') && !plateCard3.includes("NO PLATE ON FILE") &&
-      plateCard3.includes('class="plaque">Telephone<') && plateCard3.includes("FIG. 2") &&
+      plateCard3.includes('class="plaque">Telephone<') && plateCard3.includes(accessionFor(telItem3)) &&
       heroCard.includes('class="photo-window has-photo"') && plateCard3.includes('class="photo-window is-spec"'),
       "photo and plate cards are interchangeable in the layout");
     const css39 = await (await fetch("style.css")).text();
-    check("Photo-forward: stacked cards keep the picture-card 4:3 plate; desktop keeps the 100dvh fit",
-      css39.includes("aspect-ratio: 4 / 3") && css39.includes("height: 100dvh") &&
+    check("Photo-forward: the window is 4:3 at every size; desktop cards are width-capped to fit the first screen",
+      css39.includes("aspect-ratio: 4 / 3") && css39.includes("calc((100vh - 240px) * 4 / 3)") &&
       /\.plate-img\s*\{[^}]*position: absolute; inset: 0;/.test(css39),
-      "the window is 4:3 at every size; the img fills it absolutely");
+      "the img fills its window absolutely; the desktop cap replaces the old 100dvh stretch (inc-039 fix2)");
     setImageIndex({});
   }
 
@@ -1073,13 +1077,13 @@
   // mat/keyline/ticks, fixed plaque, cyanotype backs, baked grade. ---
   {
     const cssF = await (await fetch("style.css")).text();
-    check("Specimen: the mounting constants are pinned (mat FIG., keyline window, ticks, fixed plaque, stamp on the boundary)",
+    check("Specimen: the mounting constants are pinned (mat, keyline window, fixed plaque, navy spec window; ticks/FIG./stamp gone)",
       /\.plaque\s*\{[^}]*height: 56px;/.test(cssF) && cssF.includes("height: 48px") &&
       /\.photo-window\s*\{[^}]*border: 1px solid var\(--ink\);/.test(cssF) &&
-      cssF.includes(".tick-tl") && cssF.includes("border-top-width: 2px") &&
-      /\.stamp\s*\{[^}]*bottom: 94px;/.test(cssF) && /\.fig-no\s*\{[^}]*font-family: var\(--mono\);/.test(cssF) &&
-      /\.spec-window\s*\{[^}]*background: var\(--blueprint\);/.test(cssF),
-      "plaque 56px desktop / 48px mobile; stamp bottom-anchored across the plaque/photo boundary; spec window is blueprint navy");
+      /\.spec-window\s*\{[^}]*background: var\(--blueprint\);/.test(cssF) &&
+      /\.earliest-tag\s*\{[^}]*display: inline-block;/.test(cssF) &&
+      !cssF.includes(".tick-tl") && !cssF.includes(".fig-no") && !/\.stamp\s*\{/.test(cssF),
+      "plaque 56px / 48px mobile; the mat and keyline stay; the tag is in-flow in the accession margin");
     const bulbF = INVENTIONS.find(i => i.name === "Light Bulb");
     const emailF = INVENTIONS.find(i => i.name === "Email");
     setImageIndex({ "Light Bulb": { file: "img/light-bulb.webp", credit: "C", licence: "CC BY 4.0", source: "https://commons.wikimedia.org/wiki/File:X" } });
@@ -1087,7 +1091,8 @@
     check("Specimen: the back of a photo card is the cyanotype variant with the year over the window, plaque in place",
       photoCardF.includes('class="photo-window back-window"') &&
       photoCardF.includes('<img class="plate-img" src="img/light-bulb-cy.webp"') &&
-      photoCardF.includes('class="card-year"') && (photoCardF.match(/class="plaque">Light Bulb</g) || []).length === 2,
+      photoCardF.includes('class="card-year"') && (photoCardF.match(/class="plaque"/g) || []).length === 2 &&
+      photoCardF.includes('class="plaque-name">Light Bulb<') && photoCardF.includes('class="card-year plaque-year"'),
       "img/<slug>-cy.webp from the same build step; the plaque appears identically on both faces");
     const specCardF = buildCardHTML(emailF, 2);
     check("Specimen: the photoless card is a specification drawing front and back (name + claim, navy window)",

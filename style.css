@@ -10,11 +10,12 @@
    2. Every card is a patent plate — 2px ink border, 3px offset HARD
       shadow (the only shadow in the file, always with 0 blur), square
       corners, brass plaque with the name in serif small caps.
-   3. FIG. numbers and accession numbers are the decoration; mono for
-      every filing reference.
-   4. The verdict is a rubber stamp — GRANTED / REJECTED, rotated -8deg,
-      double border; the stamp text carries the verdict, never colour
-      alone. */
+   3. Accession numbers are the decoration; mono for every filing
+      reference. (FIG. numbers were retired in inc-039 fix2.)
+   4. The verdict is carried inline (inc-039 fix2 — the rubber stamp
+      was deleted on the owner's word): the picked card's border
+      turns green/red and a ✓/✗ precedes its year; the result
+      sentence carries the verdict in words, never colour alone. */
 
 :root {
   color-scheme: light;
@@ -84,8 +85,6 @@ button, textarea { font: inherit; }
 /* ---------- Masthead: the office letterhead ---------- */
 .masthead { border-bottom: 3px double var(--chrome); padding-bottom: 10px; margin-bottom: 6px; }
 h1 { color: var(--chrome); font-size: 2.2rem; margin: 0; }
-.kicker { color: var(--brass-bright); font-variant: small-caps; letter-spacing: 0.18em; font-size: 1.05rem; margin: 2px 0 0; }
-.file-no { font-family: var(--mono); color: var(--chrome); font-size: 0.8rem; letter-spacing: 0.08em; margin: 3px 0 0; font-variant-numeric: tabular-nums; }
 .subtitle { color: var(--chrome); font-style: italic; margin: 8px 0 4px; }
 .site-credit { color: var(--chrome); font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; margin-top: 14px; opacity: 0.85; }
 
@@ -151,38 +150,28 @@ fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 
 /* ---------- The patent-plate choice cards ---------- */
 .choice { position: relative; flex: 1; min-height: 120px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .choice:disabled { cursor: default; }
-.choice.correct .card-face { border-color: var(--stamp-green); background: var(--green-tint); }
-.choice.incorrect .card-face { border-color: var(--stamp-red); background: var(--brick-tint); }
+.choice.correct .card-face { border-color: #1E7A34; background: var(--green-tint); }
+.choice.incorrect .card-face { border-color: #B3261E; background: var(--brick-tint); }
 .choice:hover:not(:disabled) .card-front { background: var(--surface-hover); }
 
-/* The examiner's rubber stamp: a child of the button, laid over the
-   plate's top-right; it does not flip with the card. Its end state is
-   this class state — the scale-in is a WAAPI "from" animation, so a
-   skip lands it identically. */
-.stamp {
-  /* Across the plaque/photo boundary (inc-039 fix1): the bottom
-     stack under the window has fixed heights (plaque 56 + margins +
-     accession line + paddings = the boundary sits 108px above the
-     card's foot), so a bottom anchor straddles it at every size.
-     It covers a corner of the window only — never the year, which
-     is centred on the back window. */
-  position: absolute; bottom: 94px; right: 16px; z-index: 3;
-  transform: rotate(-8deg);
-  border: 3px double currentColor; padding: 2px 10px;
-  font-weight: 700; font-size: 1.05rem; letter-spacing: 0.14em;
-  pointer-events: none;
-}
-.stamp:empty { display: none; }
-.stamp[data-ink="green"] { color: var(--stamp-green); }
-.stamp[data-ink="red"] { color: var(--stamp-red); }
-/* The earlier item's brass tag, straddling the window/plaque
-   boundary at the plate's bottom-left, mirroring the stamp. */
+/* Verdict marks (inc-039 fix2 — the GRANTED/REJECTED stamp is
+   deleted outright): a ✓/✗ in the verdict colour goes before the
+   picked card's year, in whichever presentation the breakpoint
+   shows; the border rules above carry the same verdict. */
+.verdict-mark { font-style: normal; margin-right: 0.16em; }
+.verdict-mark.mark-ok { color: #1E7A34; }
+.verdict-mark.mark-no { color: #B3261E; }
+.plaque-year { display: none; }
+/* The earlier item's brass tag: in-flow text in the card's
+   accession margin (inc-039 fix2) — never positioned over the
+   photo or the plaque. */
 .earliest-tag {
-  position: absolute; left: 16px; bottom: 98px; z-index: 3;
+  display: inline-block; margin-left: 8px; vertical-align: 1px;
   background: var(--brass); color: #1A2A36; border: 1px solid var(--ink);
-  font-family: var(--sans); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em;
-  padding: 3px 7px;
+  font-family: var(--sans); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.1em;
+  padding: 1px 6px;
 }
+.earliest-tag[hidden] { display: none; }
 
 /* ---------- Reveal panel: the ruling slip ---------- */
 .reveal {
@@ -217,19 +206,17 @@ fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 
 .digit-strip { display: flex; flex-direction: column; line-height: 1; }
 .digit-strip > span { height: 1em; }
 /* Plate anatomy: specimen mounting (inc-037; restructured inc-039
-   fix1). The plate's identity lives in the frame, never on the
-   image: a paper mat margin with the FIG. number at its top-left, a
-   fixed 4:3 photo window with a 1px ink keyline and registration
-   ticks just outside its corners, a fixed-height brass plaque
-   below the window, and the accession in the bottom margin. Both
-   faces carry the identical assembly, so the plaque sits at the
-   same height front and back — the anchor through the flip. The
-   window stack is bottom-anchored (margin-top: auto on the window);
-   slack collects between the FIG. line and the window. */
+   fix1, decluttered fix2). The plate's identity lives in the frame,
+   never on the image: a paper mat margin, a fixed 4:3 photo window
+   with a 1px ink keyline, a fixed-height brass plaque below the
+   window, and the accession in the bottom margin. Both faces carry
+   the identical assembly, so the plaque sits at the same height
+   front and back — the anchor through the flip. The window stack
+   is bottom-anchored (margin-top: auto on the window) in the
+   shipped mobile layout; the desktop block below re-flows it. */
 .card-front { justify-content: flex-start; }
 .plate-area { position: relative; flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; padding: 8px 10px; }
 .mat-top { height: 20px; width: 100%; flex: none; display: flex; align-items: flex-start; }
-.fig-no { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.06em; color: var(--ink-soft); }
 .photo-window { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; margin-top: auto; border: 1px solid var(--ink); background: var(--paper-2); }
 .window-media { position: absolute; inset: 0; overflow: hidden; display: block; }
 /* Exhibit photograph (inc-038; photo-forward inc-039): the photo
@@ -237,12 +224,6 @@ fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 
    into the WebP files at build time, so NO filter or blend touches
    the flipping card (mobile Safari jank). */
 .plate-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ticks { position: absolute; inset: 0; pointer-events: none; }
-.tick { position: absolute; width: 7px; height: 7px; border: 0 solid var(--ink); }
-.tick-tl { top: -5px; left: -5px; border-top-width: 2px; border-left-width: 2px; }
-.tick-tr { top: -5px; right: -5px; border-top-width: 2px; border-right-width: 2px; }
-.tick-bl { bottom: -5px; left: -5px; border-bottom-width: 2px; border-left-width: 2px; }
-.tick-br { bottom: -5px; right: -5px; border-bottom-width: 2px; border-right-width: 2px; }
 .plaque { width: 100%; height: 56px; flex: none; margin-top: 8px; background: var(--brass); color: #1A2A36; border-top: 2px solid var(--ink); padding: 4px 8px; font-variant-caps: all-small-caps; letter-spacing: 0.05em; font-weight: 700; font-size: 1.18rem; line-height: 1.12; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
 .accession-line { height: 20px; flex: none; margin-top: 4px; display: flex; align-items: center; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.04em; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 /* Specification window (no photograph on file): deep blueprint
@@ -281,27 +262,38 @@ fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 
 #streak-flame { color: var(--brick); display: inline-flex; }
 #streak-flame[hidden] { display: none; }
 
-/* One round, one viewport (desktop): the container is a 100dvh flex
-   column and the cards take whatever height the chrome leaves. Mobile
-   keeps the stacked, scrolling layout. */
+/* Desktop (inc-039 fix2): plain flow inside the shipped desktop
+   breakpoint — a 3-column grid serves the whole game, the VS in
+   its own column; cards take their natural height with nothing
+   positioned over anything and no height set on the card, the
+   window or the plaque. The two faces stack in one grid cell (not
+   absolute positioning) so the flip machinery is unchanged; the
+   window is the first thing on the card, and on the back face the
+   year moves into the plaque, legible against the brass. Card
+   width is capped by the viewport height so a round fits the
+   first screen. */
 @media (min-width: 641px) and (min-height: 560px) {
-  .container { height: 100dvh; display: flex; flex-direction: column; }
-  #game { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  .choices { flex: 1 1 auto; min-height: 0; }
-  .choice { min-height: 0; }
-  .card-inner { min-height: 0; height: 100%; }
+  .container { max-width: 1200px; }
+  .choices { display: grid; grid-template-columns: 1fr auto 1fr; gap: 32px; align-items: start; }
+  .choice { width: 100%; max-width: min(560px, calc((100vh - 240px) * 4 / 3)); justify-self: center; }
+  .vs { align-self: center; }
+  .card-inner { display: grid; height: auto; min-height: 0; }
+  .card-face { position: relative; grid-area: 1 / 1; height: auto; }
+  .mat-top { display: none; }
+  .photo-window { margin-top: 0; }
+  .plaque { height: auto; min-height: 56px; padding: 12px 16px; background: #B8964A; color: #1E1A14; }
+  .plaque-year { display: inline-flex; font-size: 1.35rem; }
+  .back-window .card-year { display: none; }
+  .card-back .plaque-name { display: none; }
 }
 
 /* Narrow screens: stacked plates, the page may scroll. The mat
-   slims, the plaque drops to 48px, and the stamp/tag follow the
-   boundary (98px above the card's foot at this size). */
+   slims and the plaque drops to 48px. */
 @media (max-width: 480px) {
   .choices { flex-direction: column; }
   .choice { min-height: 80px; width: 100%; }
   .card-inner { min-height: 360px; }
   .plate-area { padding: 6px 8px; }
   .plaque { height: 48px; font-size: 1.05rem; }
-  .stamp { font-size: 0.9rem; bottom: 84px; }
-  .earliest-tag { bottom: 88px; }
   .spec-name { font-size: 1.3rem; }
 }
