@@ -20,39 +20,67 @@
 // caches. Image precaching is best-effort per file: a missing
 // photograph must never fail the shell install.
 
-const CACHE_NAME = "firstdle-v8";
+const CACHE_NAME = "firstdle-v9";
 const SHELL = ["./", "style.css", "script.js", "puzzles.json", "images.json"];
 // Exhibit photographs for 2026-11-30 .. 2026-12-07 (today + 7 days
 // from the inc-038 batch), generated from puzzles.json + images.json.
 const IMG_PRECACHE = [
   "img/air-conditioning.webp",
+  "img/air-conditioning-cy.webp",
   "img/airplane.webp",
+  "img/airplane-cy.webp",
   "img/automobile.webp",
+  "img/automobile-cy.webp",
   "img/bicycle.webp",
+  "img/bicycle-cy.webp",
   "img/credit-card.webp",
+  "img/credit-card-cy.webp",
   "img/helicopter.webp",
+  "img/helicopter-cy.webp",
   "img/hot-air-balloon.webp",
+  "img/hot-air-balloon-cy.webp",
   "img/internet-arpanet.webp",
-  "img/iphone.webp",
+  "img/internet-arpanet-cy.webp",
   "img/laser.webp",
+  "img/laser-cy.webp",
   "img/light-bulb.webp",
+  "img/light-bulb-cy.webp",
   "img/microwave-oven.webp",
+  "img/microwave-oven-cy.webp",
   "img/mobile-phone.webp",
+  "img/mobile-phone-cy.webp",
   "img/personal-computer.webp",
+  "img/personal-computer-cy.webp",
   "img/phonograph.webp",
+  "img/phonograph-cy.webp",
   "img/printing-press.webp",
+  "img/printing-press-cy.webp",
   "img/radio.webp",
+  "img/radio-cy.webp",
   "img/sewing-machine.webp",
+  "img/sewing-machine-cy.webp",
   "img/steam-engine.webp",
+  "img/steam-engine-cy.webp",
   "img/steam-locomotive.webp",
+  "img/steam-locomotive-cy.webp",
   "img/telegraph.webp",
+  "img/telegraph-cy.webp",
   "img/telephone.webp",
+  "img/telephone-cy.webp",
   "img/telescope.webp",
+  "img/telescope-cy.webp",
   "img/television.webp",
+  "img/television-cy.webp",
   "img/transistor.webp",
+  "img/transistor-cy.webp",
   "img/typewriter.webp",
+  "img/typewriter-cy.webp",
   "img/video-game-console.webp",
-  "img/world-wide-web.webp"
+  "img/video-game-console-cy.webp",
+  "img/world-wide-web.webp",
+  "img/world-wide-web-cy.webp",
+  "img/iphone.webp",
+  "img/iphone-cy.webp",
 ];
 
 // Cache keys are scope-relative: the app is served from the root of

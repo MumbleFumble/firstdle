@@ -48,7 +48,6 @@ const USER_AGENT = "FirstdleImageFetcher/1.1 (https://github.com/MumbleFumble/fi
 // Adopted caps (inc-038): WebP, at most 480x360, at most 35 KB.
 const MAX_W = 480, MAX_H = 360, MAX_BYTES = 35 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 const THUMB_WIDTH = 1024; // download headroom for the crop/resize
-const QUALITY_LADDER = [80, 70, 60, 50, 40, 30];
 
 // The first batch: every distinct item in the frozen schedule over
 // 2026-11-30..2026-12-30 (computed from puzzles.json; all 29 are the
@@ -181,22 +180,22 @@ function rightsRefusal(categories, restrictions) {
   return bad ? `refused category: ${bad}` : null;
 }
 
-// Convert a downloaded raster to WebP within the caps: resize to fit
-// 480x360 preserving aspect, then walk the quality ladder until the
-// file is <= 35 KB. Throws (refuses) if no rung fits.
-function toWebp(input, output) {
-  for (const q of QUALITY_LADDER) {
-    const r = spawnSync("cwebp", ["-quiet", "-q", String(q), "-metadata", "none",
-      "-resize", String(MAX_W), String(MAX_H), input, "-o", output], { encoding: "utf8" });
-    if (r.status !== 0 || !fs.existsSync(output)) continue;
-    const bytes = fs.statSync(output).size;
-    const dims = webpSize(fs.readFileSync(output)) || { w: 0, h: 0 };
-    if (bytes <= MAX_BYTES && dims.w <= MAX_W && dims.h <= MAX_H && dims.w > 0) {
-      return { bytes, w: dims.w, h: dims.h, q };
-    }
+// Bake the adopted grade in and encode (inc-039 fix1):
+// scripts/grade_image.py (Pillow) crop-fills the download to
+// 480x360, applies the light grade, derives the cyanotype variant,
+// and writes both WebPs through a quality ladder until each fits
+// the cap — writing nothing when no rung fits, so a failure never
+// clobbers an existing file. (inc-038 shelled out to cwebp for the
+// encode; cwebp was lost to a VM replacement, and Pillow's libwebp
+// binding encodes the same format to the same caps.)
+function gradeImage(input, colourOut, cyOut) {
+  const r = spawnSync("python3", [path.join(__dirname, "grade_image.py"), input, colourOut, cyOut, String(MAX_BYTES)], { encoding: "utf8" });
+  if (r.status !== 0 || !fs.existsSync(colourOut) || !fs.existsSync(cyOut)) {
+    throw new Error(`grading/encoding failed: ${(r.stdout || "").trim() || (r.stderr || "").trim().split("\n").pop() || "unknown error"}`);
   }
-  try { fs.unlinkSync(output); } catch (_) {}
-  throw new Error(`cannot fit the caps (${MAX_W}x${MAX_H}, <=${MAX_BYTES} B) at any quality`);
+  const dims = webpSize(fs.readFileSync(colourOut)) || { w: 0, h: 0 };
+  if (dims.w !== MAX_W || dims.h !== MAX_H) throw new Error(`graded image is ${dims.w}x${dims.h}, expected ${MAX_W}x${MAX_H}`);
+  return { ...JSON.parse(r.stdout.trim().split("\n").pop()), w: dims.w, h: dims.h };
 }
 
 function parseArgs(argv) {
@@ -223,6 +222,13 @@ function check() {
     const bytes = fs.statSync(path.join(ROOT, e.file)).size;
     total += bytes; largest = Math.max(largest, bytes);
     if (bytes > MAX_BYTES) problems.push(`${name}: ${bytes} B over the ${MAX_BYTES} B cap`);
+    const cyFile = e.file.replace(/\.webp$/, "-cy.webp");
+    if (!fs.existsSync(path.join(ROOT, cyFile))) problems.push(`${name}: cyanotype variant missing (${cyFile})`);
+    else {
+      const cyBytes = fs.statSync(path.join(ROOT, cyFile)).size;
+      total += cyBytes; largest = Math.max(largest, cyBytes);
+      if (cyBytes > MAX_BYTES) problems.push(`${name}: cyanotype ${cyBytes} B over the ${MAX_BYTES} B cap`);
+    }
     if (!e.credit || !e.source) problems.push(`${name}: credit/source missing`);
     if (!e.licence || !licenceAllowed(e.licence)) problems.push(`${name}: licence not allowed (${e.licence})`);
   }
@@ -275,10 +281,10 @@ async function fetchAll({ force, only }) {
       const raw = path.join(tmp, slug(name) + ".bin");
       fs.writeFileSync(raw, Buffer.from(await res.arrayBuffer()));
       const file = `img/${slug(name)}.webp`;
-      const out = toWebp(raw, path.join(ROOT, file));
+      const out = gradeImage(raw, path.join(ROOT, file), path.join(ROOT, `img/${slug(name)}-cy.webp`));
       index[name] = { file, credit: info.credit, licence: info.licence, source: info.source };
       added++;
-      console.log(`OK    ${name}  ${out.w}x${out.h}  ${out.bytes} B  q${out.q}  ${info.licence}  ${info.credit}`);
+      console.log(`OK    ${name}  ${out.w}x${out.h}  ${out.colour.bytes} B  q${out.colour.q}  (cy ${out.cy.bytes} B q${out.cy.q})  ${info.licence}  ${info.credit}`);
     } catch (err) {
       failures.push(`${name}: ${err.message}`);
     }

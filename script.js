@@ -1027,18 +1027,34 @@ function showRound() {
   if (timelineEl) timelineEl.hidden = true;
   const gapEl = document.getElementById("timeline-gap");
   if (gapEl) { gapEl.textContent = ""; gapEl.className = "timeline-gap"; }
-  // Exhibit photographs (inc-038): a photo that fails to load falls
-  // back to the typographic plate, and the footer credits follow the
-  // pair on screen.
+  // Exhibit photographs (inc-038; specimen mounting inc-039 fix1):
+  // a front photo that fails to load falls back to the specification
+  // window, a failed cyanotype falls back to the navy window (the
+  // year overlays it either way), and the footer credits follow the
+  // pair on screen. The current round's images are not lazy-loaded;
+  // decode() warms them without blocking the round.
   [btnA, btnB].forEach((btn, i) => {
+    const item = i === 0 ? a : b;
     const img = btn.querySelector("img.plate-img");
-    if (!img) return;
-    img.addEventListener("error", () => {
-      const area = btn.querySelector(".plate-area");
-      if (!area) return;
-      area.classList.remove("has-photo");
-      area.innerHTML = plateInnerHTML(i === 0 ? a : b, i + 1, true).html;
-    });
+    if (img) {
+      img.addEventListener("error", () => {
+        const win = btn.querySelector(".photo-window");
+        const media = btn.querySelector(".window-media");
+        if (!win || !media) return;
+        win.classList.remove("has-photo");
+        win.classList.add("is-spec");
+        media.innerHTML = plateInnerHTML(item, i + 1, true).html;
+      });
+      if (typeof img.decode === "function") img.decode().catch(() => {});
+    }
+    const cyImg = btn.querySelector(".back-window img.plate-img");
+    if (cyImg) {
+      cyImg.addEventListener("error", () => {
+        const media = btn.querySelector(".back-window .window-media");
+        if (media) media.innerHTML = `<span class="spec-window"></span>`;
+      });
+      if (typeof cyImg.decode === "function") cyImg.decode().catch(() => {});
+    }
   });
   renderPhotoCredits({ a, b });
   document.getElementById("reveal").hidden = true;
@@ -1701,18 +1717,36 @@ async function loadImageIndex(fetchFn) {
     return data && typeof data === "object" && !Array.isArray(data) ? data : {};
   } catch (_) { return {}; }
 }
-// The plate area's inner markup: the photograph when the sidecar has
-// one for the item — photo-forward since inc-039, the photo alone
-// fills the plate — else the typographic plate (which keeps the
-// ghost FIG. numeral). forcePlate renders the typographic plate even
-// when a photo exists — the fallback an <img> error lands on.
+// L-shaped registration ticks just outside the photo window's
+// corners (inc-039 fix1, specimen mounting).
+const TICKS_HTML = `<span class="ticks" aria-hidden="true"><i class="tick tick-tl"></i><i class="tick tick-tr"></i><i class="tick tick-bl"></i><i class="tick tick-br"></i></span>`;
+// The front window's media: the photograph when the sidecar has one
+// for the item — the photo alone fills the window, nothing over it —
+// else the specification window: deep blueprint navy, the name large
+// in serif and the item's one-line claim (its dataset yearNote) in
+// small italic serif. It never signals "missing". forcePlate renders
+// the specification window even when a photo exists — the fallback
+// an <img> error lands on. The grade is baked into the WebP files
+// (scripts/grade_image.py); no CSS filter touches the flipping card.
 function plateInnerHTML(item, fig, forcePlate) {
-  const ghost = `<span class="fig-ghost" aria-hidden="true">${fig}</span>`;
   const entry = forcePlate ? null : imageFor(item);
   if (entry) {
-    return { hasPhoto: true, html: `<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" loading="lazy" decoding="async">` };
+    return { hasPhoto: true, html: `<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" width="480" height="360" decoding="async">` };
   }
-  return { hasPhoto: false, html: `${ghost}<span class="plate-initials" aria-hidden="true">${escapeHTML(buildInitials(item.name))}</span><span class="plate-name">${escapeHTML(item.name)}</span><span class="plate-note">NO PLATE ON FILE</span>` };
+  const full = findDatasetItem(item);
+  const claim = full && full.yearNote ? full.yearNote : "";
+  return { hasPhoto: false, html: `<span class="spec-window"><span class="spec-name">${escapeHTML(item.name)}</span>${claim ? `<span class="spec-claim">${escapeHTML(claim)}</span>` : ""}</span>` };
+}
+// The back window's media: the cyanotype variant of the same photo
+// (img/<slug>-cy.webp, from the same build step), or the navy window
+// when there is no photo — the year overlays the window either way.
+function backMediaHTML(item) {
+  const entry = imageFor(item);
+  if (entry) {
+    const cy = entry.file.replace(/\.webp$/, "-cy.webp");
+    return `<img class="plate-img" src="${escapeHTML(cy)}" alt="" width="480" height="360" decoding="async">`;
+  }
+  return `<span class="spec-window"></span>`;
 }
 // The footer credit lines for the two items on screen: one entry per
 // item that has a photograph, assembled from the sidecar (never
@@ -1746,7 +1780,14 @@ function buildCardHTML(item, fig) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
   const name = escapeHTML(item.name);
   const plate = plateInnerHTML(item, fig, false);
-  return `<span class="card-inner"><span class="card-face card-front"><span class="card-eyebrow"><span class="fig-label">FIG. ${fig}</span><span class="accession">${accessionFor(item)}</span></span><span class="plate-area${plate.hasPhoto ? " has-photo" : ""}">${plate.html}</span><span class="plaque">${name}</span></span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${name}</span></span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
+  // Specimen mounting (inc-039 fix1): both faces carry the same
+  // plate assembly — mat margin (FIG. at its top-left on the front),
+  // the fixed 4:3 window with its keyline and ticks, the fixed-height
+  // plaque, and the accession margin — so the plaque sits at the
+  // same height on both faces, the anchor through the flip.
+  const front = `<span class="plate-area"><span class="mat-top"><span class="fig-no">FIG. ${fig}</span></span><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span>${TICKS_HTML}</span><span class="plaque">${name}</span><span class="accession-line">${accessionFor(item)}</span></span>`;
+  const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span><span class="card-year">${digits}</span>${TICKS_HTML}</span><span class="plaque">${name}</span><span class="accession-line"></span></span>`;
+  return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
