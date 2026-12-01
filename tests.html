@@ -1244,6 +1244,80 @@
       segHash === "53c1419d78dff3706de51f29d7e6743d904ca50f0bca1b64e63537e92fc3acaa", segHash);
   }
 
+  // --- Last-mode segment (inc-042): puzzles-last.json — 6 close
+  // pairs a day from 2026-12-03, distinct, fresh within the
+  // segment, and disjoint per date from First's items; no pair
+  // duplicates a pair from either First schedule file. ---
+  {
+    const lastSeg = await (await fetch("puzzles-last.json")).json();
+    const firstClassic = await (await fetch("puzzles.json")).json();
+    const firstV2 = await (await fetch("puzzles-v2.json")).json();
+    const imagesLast = await (await fetch("images.json")).json();
+    const lastDates = Object.keys(lastSeg).sort();
+    let contiguousL = lastDates.length === 360 && lastDates[0] === "2026-12-03" && lastDates[359] === "2027-11-27";
+    for (let i = 1; i < lastDates.length && contiguousL; i++) {
+      if ((new Date(lastDates[i] + "T12:00:00Z") - new Date(lastDates[i - 1] + "T12:00:00Z")) / 86400000 !== 1) contiguousL = false;
+    }
+    check("Last segment: 360 contiguous days, 2026-12-03..2027-11-27",
+      contiguousL, `${lastDates.length} dates (${lastDates[0]} .. ${lastDates[lastDates.length - 1]})`);
+    const mergedFirstL = Object.assign({}, firstClassic, firstV2);
+    const firstPairSet = new Set();
+    for (const sched of [firstClassic, firstV2]) {
+      for (const d of Object.keys(sched)) for (const [a, b] of sched[d]) firstPairSet.add([a.name, b.name].sort().join("|"));
+    }
+    let sixOkL = 0, distinctOkL = 0, resolveOkL = 0, disjointOkL = 0, dupPairs = 0;
+    const gapsL = [], gapsL30 = [];
+    const lastSeenL = new Map();
+    let minReturnL = Infinity;
+    let photoL30 = 0;
+    for (const d of lastDates) {
+      const pairs = lastSeg[d];
+      if (pairs.length === 6) sixOkL++;
+      const names = pairs.flatMap(([a, b]) => [a.name, b.name]);
+      if (new Set(names).size === 12) distinctOkL++;
+      let dayOk = true;
+      for (const [a, b] of pairs) {
+        const ia = INVENTIONS.find(i => i.name === a.name), ib = INVENTIONS.find(i => i.name === b.name);
+        if (!ia || !ib || ia.year !== a.year || ib.year !== b.year || a.year === b.year) dayOk = false;
+        const g = Math.abs(a.year - b.year);
+        gapsL.push(g);
+        if (lastDates.indexOf(d) < 30) { gapsL30.push(g); if (imagesLast[a.name]) photoL30++; if (imagesLast[b.name]) photoL30++; }
+        if (firstPairSet.has([a.name, b.name].sort().join("|"))) dupPairs++;
+      }
+      if (dayOk) resolveOkL++;
+      const firstNames = new Set(getDailyPairs(d, mergedFirstL).flatMap(([a, b]) => [a.name, b.name]));
+      if (names.every(n => !firstNames.has(n))) disjointOkL++;
+      for (const n of names) {
+        if (lastSeenL.has(n)) {
+          const ret = (new Date(d + "T12:00:00Z") - new Date(lastSeenL.get(n) + "T12:00:00Z")) / 86400000;
+          if (ret < minReturnL) minReturnL = ret;
+        }
+        lastSeenL.set(n, d);
+      }
+    }
+    check("Last segment: every day has exactly 6 pairs, 12 distinct items, dataset-true years, no equal-year pair",
+      sixOkL === 360 && distinctOkL === 360 && resolveOkL === 360,
+      `6-pair ${sixOkL}/360; distinct ${distinctOkL}/360; resolve ${resolveOkL}/360`);
+    gapsL.sort((a, b) => a - b); gapsL30.sort((a, b) => a - b);
+    check("Last segment: pair gaps — median <= 10 and max <= 60 across the segment; first-30 median <= 10, max <= 60",
+      gapsL[Math.floor(gapsL.length / 2)] <= 10 && gapsL[gapsL.length - 1] <= 60 &&
+      gapsL30[Math.floor(gapsL30.length / 2)] <= 10 && gapsL30[gapsL30.length - 1] <= 60,
+      `segment median ${gapsL[Math.floor(gapsL.length / 2)]}, max ${gapsL[gapsL.length - 1]}; first 30 median ${gapsL30[Math.floor(gapsL30.length / 2)]}, max ${gapsL30[gapsL30.length - 1]} (achieved: 6/46 and 6/32)`);
+    check("Last segment: no item reappears within 7 days inside the segment",
+      minReturnL >= 8, `minimum return gap ${minReturnL} days`);
+    check("Last segment: disjoint from First's items on every date (both First schedules, production path)",
+      disjointOkL === 360, `${disjointOkL}/360 dates disjoint`);
+    check("Last segment: no pair duplicates a pair used anywhere in First's committed schedules",
+      dupPairs === 0, `${dupPairs} duplicated pairs in 2160 (the generator's ladder and duplicate fallbacks were never used)`);
+    check("Last segment: photo coverage for the first 30 days is at least 20% of items",
+      photoL30 / 360 >= 0.20, `${photoL30}/360 items photographed (${Math.round(100 * photoL30 / 360)}%; achieved 28%)`);
+    const lastText = await (await fetch("puzzles-last.json")).text();
+    const lastHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(lastText));
+    const lastHash = [...new Uint8Array(lastHashBuf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    check("Last segment: puzzles-last.json matches its segment pin (sha256)",
+      lastHash === "d9cfdd56b3bab51ab46795503fec086cc4d378ca83a1bc0cac7cf7681d4744e6", lastHash);
+  }
+
   // --- Summary ---
   const passed = results.filter(r => r.pass).length;
   const failed = results.length - passed;
