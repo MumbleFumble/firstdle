@@ -868,6 +868,13 @@ function completeDailyRun(storage, dateString, scoreValue, variant) {
   return loadDayStreak(storage, dateString, variant);
 }
 
+// Daily lockout (inc-044): a date with a saved completion for the
+// variant is locked for that variant — no replays until the next
+// day's puzzle. The two variants lock independently.
+function isDailyLocked(storage, dateString, variant) {
+  return getSavedDailyDates(storage, variant).includes(dateString);
+}
+
 // --- Daily stats (computed from saved results; nothing new is stored) ---
 // [Adapted from a Claude draft, inc-011 — see report for what changed.]
 
@@ -1463,6 +1470,9 @@ function endPractice() {
   document.getElementById("share-btn").hidden = true;
   document.getElementById("share-status").textContent = "";
   document.getElementById("share-text").hidden = true;
+  const practicePlayAgain = document.getElementById("play-again-btn");
+  practicePlayAgain.disabled = false;
+  practicePlayAgain.textContent = "Play Again";
   document.getElementById("end-title").focus();
   announce(`Practice over. ${practiceTally.played} rounds played, ${practiceTally.correct} correct picks. Nothing was saved.`);
   refreshModeSwitch(dailyVariant, true);
@@ -1530,6 +1540,11 @@ function nextRound() {
     }
     document.getElementById("share-status").textContent = "";
     document.getElementById("share-text").hidden = true;
+    // Play Again after a Daily is the locked state (inc-044): the
+    // run just completed, so that mode's daily is done for today.
+    const playAgainBtn = document.getElementById("play-again-btn");
+    if (mode === "daily") { playAgainBtn.disabled = true; playAgainBtn.textContent = "Done for today"; }
+    else { playAgainBtn.disabled = false; playAgainBtn.textContent = "Play Again"; }
     document.getElementById("final-mode").textContent = mode === "daily" ? (runVariant === "last" ? `Last — ${dailyDate}` : `Daily Puzzle — ${dailyDate}`) : "";
     document.getElementById("final-score").textContent = `Final score: ${score} / ${TOTAL_ROUNDS}`;
     document.getElementById("final-streak").textContent = `Best streak: ${bestStreak}`;
@@ -1543,6 +1558,13 @@ function nextRound() {
 }
 
 function startGame(selectedMode) {
+  // Daily lockout guard (inc-044): both entry points (the start
+  // screen's Daily button and Play Again) come through here, and a
+  // completed daily turns back to the start screen's locked state.
+  if (selectedMode === "daily" && isDailyLocked(window.localStorage, getTodayDateString(), dailyVariant)) {
+    showStartScreen(false);
+    return;
+  }
   mode = selectedMode === "daily" ? "daily" : selectedMode === "practice" ? "practice" : "free";
   runVariant = mode === "daily" ? dailyVariant : "first";
   document.getElementById("game").classList.toggle("mode-last", runVariant === "last");
@@ -1655,7 +1677,17 @@ async function handleShare() {
 
 function showStartScreen(moveFocus) {
   const todayStr = getTodayDateString();
-  document.getElementById("daily-date").textContent = dailyVariant === "last"
+  // Locked state (inc-044): the selected variant's daily is done
+  // for today — the Daily button disables with a plain label and
+  // the date line says when the next puzzle arrives. Quiet, no
+  // nagging; the other variant and the other modes stay usable.
+  const lockedToday = isDailyLocked(window.localStorage, todayStr, dailyVariant);
+  const dailyBtn = document.getElementById("daily-btn");
+  dailyBtn.disabled = lockedToday;
+  dailyBtn.textContent = lockedToday ? "Done for today" : "Daily Puzzle";
+  document.getElementById("daily-date").textContent = lockedToday
+    ? "Done for today — next puzzle tomorrow"
+    : dailyVariant === "last"
     ? (todayStr < LAST_SEGMENT_START ? "Last starts Dec 3" : `Today's Last puzzle: ${todayStr}`)
     : `Today's puzzle: ${todayStr}`;
   document.getElementById("last-notice").hidden = true;
@@ -2009,7 +2041,7 @@ function buildCardHTML(item, fig, variant) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, LAST_KEY_PREFIX, LAST_SEGMENT_START, LAST_SEGMENT_END, loadLastSchedule, getLastDailyPairs, lastPuzzleNumber };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, LAST_KEY_PREFIX, LAST_SEGMENT_START, LAST_SEGMENT_END, loadLastSchedule, getLastDailyPairs, lastPuzzleNumber };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

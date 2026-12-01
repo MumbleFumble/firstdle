@@ -542,7 +542,7 @@
       imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
       `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v13)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v14)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v12 must end up with exactly the firstdle-v13
-  // shell (plus the precached exhibit photos) and no v12 cache. ---
+  // populated firstdle-v13 must end up with exactly the firstdle-v14
+  // shell (plus the precached exhibit photos) and no v13 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -700,23 +700,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v12": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v13": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v13") ? [...envH.stores.get("firstdle-v13").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v14") ? [...envH.stores.get("firstdle-v14").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v12 is replaced by exactly the firstdle-v13 shell + precached photos, and an offline shell fetch is served from v13",
-      !namesAfter.includes("firstdle-v12") && namesAfter.includes("firstdle-v13") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v13 is replaced by exactly the firstdle-v14 shell + precached photos, and an offline shell fetch is served from v14",
+      !namesAfter.includes("firstdle-v13") && namesAfter.includes("firstdle-v14") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v13 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v13 network copy, not the seeded v12 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v14 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v14 network copy, not the seeded v13 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -751,7 +751,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1385,6 +1385,31 @@
       indexHtmlL.includes('role="tablist"') && indexHtmlL.includes('id="last-notice"') &&
       scriptSrcL.includes('window.location.hash === "#last"') && scriptSrcL.includes('classList.toggle("mode-last"'),
       "mode-first/mode-last tab buttons + notice in index.html; hash init + tint toggle in script.js");
+  }
+
+  // --- Daily lockout (inc-044): a completed daily is done for the
+  // day, per mode and independently; both entry points are guarded;
+  // Free Play and Practice stay repeatable. ---
+  {
+    const storeK = makeStorageStub();
+    storeK.setItem("firstdle.daily.2026-12-04", "5");
+    check("Lockout: the lock keys off the saved completion, per variant and per date",
+      isDailyLocked(storeK, "2026-12-04", "first") === true && isDailyLocked(storeK, "2026-12-04") === true &&
+      isDailyLocked(storeK, "2026-12-04", "last") === false && isDailyLocked(storeK, "2026-12-05", "first") === false &&
+      isDailyLocked(storeK, "2026-12-03", "first") === false,
+      "first locked on its completed date only; last open; other dates open");
+    completeDailyRun(storeK, "2026-12-04", 6, "last");
+    check("Lockout: completing Last locks Last without touching First's record (independence, both directions)",
+      isDailyLocked(storeK, "2026-12-04", "last") === true && storeK.getItem("firstdle.daily.2026-12-04") === "5" &&
+      storeK.getItem("firstdle.last.2026-12-04") === "6",
+      "both variants locked on 2026-12-04, each from its own completion");
+    const scriptSrcK = await (await fetch("script.js")).text();
+    check("Lockout: startGame guards the Daily entry points and the start screen renders the locked state",
+      scriptSrcK.includes('selectedMode === "daily" && isDailyLocked(window.localStorage, getTodayDateString(), dailyVariant)') &&
+      scriptSrcK.includes('dailyBtn.textContent = lockedToday ? "Done for today" : "Daily Puzzle"') &&
+      scriptSrcK.includes('"Done for today — next puzzle tomorrow"') &&
+      scriptSrcK.includes('playAgainBtn.textContent = "Done for today"'),
+      "guard in startGame; locked label + line in showStartScreen; Play Again locked on the end screen");
   }
 
   // --- Summary ---
