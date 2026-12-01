@@ -18,10 +18,11 @@
 "use strict";
 
 const { difficultyBand } = require("../script.js");
+const { licenceAllowed, MAX_BYTES, MAX_TOTAL_BYTES } = require("./fetch_images.js");
 
 const BANDS = ["easy", "standard", "hard"];
 
-function validateDataset({ items, themes, schedule }) {
+function validateDataset({ items, themes, schedule, images }) {
   const checks = [];
   const add = (id, label, pass, detail) => checks.push({ id, label, pass: !!pass, detail });
 
@@ -125,6 +126,40 @@ function validateDataset({ items, themes, schedule }) {
     contiguous,
     contiguous ? `${dates.length} dates, ${dates[0]} .. ${dates[dates.length - 1]}` : `gap: ${gapDetail}`);
 
+  // 9-12. Exhibit images (inc-038): the images.json sidecar. The CLI
+  // passes images = { itemName: {file, credit, licence, source,
+  // bytes} } with bytes null when the file is missing; library
+  // callers that omit `images` skip these checks entirely.
+  if (images) {
+    const entries = Object.entries(images);
+    const unknownKeys = entries.filter(([name]) => !nameSet.has(name)).map(([name]) => name);
+    add("images-keys", "Every images.json key is a dataset item name",
+      unknownKeys.length === 0,
+      unknownKeys.length === 0 ? `${entries.length} sidecar entries keyed by item name` : `unknown items: ${unknownKeys.join(", ")}`);
+
+    const badEntries = entries.filter(([, e]) =>
+      !e || typeof e.file !== "string" || !/^img\/[\w.-]+\.webp$/.test(e.file) ||
+      typeof e.credit !== "string" || e.credit.trim() === "" ||
+      typeof e.source !== "string" || e.source.trim() === "" ||
+      typeof e.licence !== "string" || e.licence.trim() === "" ||
+      e.bytes === null || e.bytes === undefined);
+    add("images-entries", "Every images.json entry has file (an existing img/*.webp) / credit / licence / source",
+      badEntries.length === 0,
+      badEntries.length === 0 ? `${entries.length} entries complete with files on disk` : `incomplete or fileless entries: ${badEntries.map(([n]) => n).join(", ")}`);
+
+    const badLicences = entries.filter(([, e]) => !e || !licenceAllowed(e.licence)).map(([n, e]) => `${n} (${e && e.licence})`);
+    add("images-licences", "Every image licence is in the allowlist (CC0 / public domain / CC BY / CC BY-SA)",
+      badLicences.length === 0,
+      badLicences.length === 0 ? `${entries.length} licences allowed` : `refused: ${badLicences.join(", ")}`);
+
+    const sizes = entries.map(([, e]) => (e && typeof e.bytes === "number" ? e.bytes : 0));
+    const totalBytes = sizes.reduce((a, b) => a + b, 0);
+    const largest = sizes.length ? Math.max(...sizes) : 0;
+    add("images-size", `Every image is <= ${MAX_BYTES} B and the img/ total is <= ${MAX_TOTAL_BYTES} B`,
+      largest <= MAX_BYTES && totalBytes <= MAX_TOTAL_BYTES,
+      `${entries.length} images, largest ${largest} B, total ${totalBytes} B`);
+  }
+
   return checks;
 }
 
@@ -138,7 +173,14 @@ if (require.main === module) {
   const game = require("../script.js");
   const schedule = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "puzzles.json"), "utf8"));
   const themeLists = Object.fromEntries(Object.entries(game.THEMES).map(([id, t]) => [id, t.items]));
-  const checks = validateDataset({ items: game.INVENTIONS, themes: themeLists, schedule });
+  const root = path.join(__dirname, "..");
+  const sidecar = JSON.parse(fs.readFileSync(path.join(root, "images.json"), "utf8"));
+  const images = Object.fromEntries(Object.entries(sidecar).map(([name, e]) => {
+    let bytes = null;
+    try { bytes = fs.statSync(path.join(root, e.file)).size; } catch (_) { bytes = null; }
+    return [name, { ...e, bytes }];
+  }));
+  const checks = validateDataset({ items: game.INVENTIONS, themes: themeLists, schedule, images });
   for (const line of formatChecks(checks)) console.log(line);
   const failed = checks.filter((c) => !c.pass);
   if (failed.length > 0) {

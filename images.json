@@ -1,0 +1,170 @@
+{
+  "Air Conditioning": {
+    "file": "img/air-conditioning.webp",
+    "credit": "Solijon Solayev",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Air_conditioner_2.jpg"
+  },
+  "Airplane": {
+    "file": "img/airplane.webp",
+    "credit": "NPS",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:On_December_17th,_1903,_the_Wright_Brothers_had_3_historic_flights,_becoming_the_first_men_to_fly_a_controlled,_powered_airplane_(493acd59-1dd8-b71c-075a-8f079a8c42af).JPG"
+  },
+  "Automobile": {
+    "file": "img/automobile.webp",
+    "credit": "DaimlerChrysler AG",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Patent-Motorwagen_Nr.1_Benz_2.jpg"
+  },
+  "Bicycle": {
+    "file": "img/bicycle.webp",
+    "credit": "Basile Morin",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg"
+  },
+  "Credit Card": {
+    "file": "img/credit-card.webp",
+    "credit": "Inlineprogramming",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Frank_and_seder_celluloid_credit_card_2.png"
+  },
+  "Helicopter": {
+    "file": "img/helicopter.webp",
+    "credit": "Julian Herzog ( Website )",
+    "licence": "CC BY 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Agusta_AB-47G-2_D-HELO_OTT_2013_05.jpg"
+  },
+  "Hot Air Balloon": {
+    "file": "img/hot-air-balloon.webp",
+    "credit": "Tomascastelazo",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Hot_air_balloon_and_moon.jpg"
+  },
+  "Internet (ARPANET)": {
+    "file": "img/internet-arpanet.webp",
+    "credit": "nn",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Honeywell_DDP_516_(I197205).png"
+  },
+  "Laser": {
+    "file": "img/laser.webp",
+    "credit": "US Air Force",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Military_laser_experiment.jpg"
+  },
+  "Light Bulb": {
+    "file": "img/light-bulb.webp",
+    "credit": "KMJ",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Gluehlampe_01_KMJ.jpg"
+  },
+  "Microwave Oven": {
+    "file": "img/microwave-oven.webp",
+    "credit": "Stilfehler",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:California_Kitchen_Microwave_Oven.jpg"
+  },
+  "Mobile Phone": {
+    "file": "img/mobile-phone.webp",
+    "credit": "2007Computex e21Forum-MartinCooper.jpg Rico Shen derivative work: ויקיג'אנקי",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Motorola_DynaTAC.jpg"
+  },
+  "Personal Computer": {
+    "file": "img/personal-computer.webp",
+    "credit": "Rama & Musée Bolo",
+    "licence": "CC BY-SA 2.0 fr",
+    "source": "https://commons.wikimedia.org/wiki/File:Apple_II_at_Mus%C3%A9e_Bolo.jpg"
+  },
+  "Phonograph": {
+    "file": "img/phonograph.webp",
+    "credit": "Anonymous Unknown author",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Edison_Home_Phonograph_1901.jpg"
+  },
+  "Printing Press": {
+    "file": "img/printing-press.webp",
+    "credit": "International Printing Museum",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Gutenberg_press.png"
+  },
+  "Radio": {
+    "file": "img/radio.webp",
+    "credit": "Alex P. Kok",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Vacuum_tube_radio_receiver_Philips_680A_IMG_7964.jpg"
+  },
+  "Sewing Machine": {
+    "file": "img/sewing-machine.webp",
+    "credit": "Nikodem Nijaki",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Vesta_sewing_machine_IMGP0718.jpg"
+  },
+  "Steam Engine": {
+    "file": "img/steam-engine.webp",
+    "credit": "Chris Allen",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Eastney_Pumping_Station_-_beam_engine_-_geograph.org.uk_-_4582969.jpg"
+  },
+  "Steam Locomotive": {
+    "file": "img/steam-locomotive.webp",
+    "credit": "Brakeet",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Wakataka_steam_locomotive_at_The_19th_Century_Hall_002.jpg"
+  },
+  "Telegraph": {
+    "file": "img/telegraph.webp",
+    "credit": "Kannan shanmugam ,Shanmugam studio, Kollam",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Old_telegraph_instruments_morse_key_and_morse_sounder.JPG"
+  },
+  "Telephone": {
+    "file": "img/telephone.webp",
+    "credit": "Unknown",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Siemens_ZBSA19_antique_desktop_telephone_with_zusatzwecker_Nemat_Zadeh_Mohammad.jpg"
+  },
+  "Telescope": {
+    "file": "img/telescope.webp",
+    "credit": "Zde",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Galilei%27s_newer_telescope,_part_with_lens,_Museo_Galileo,_Florence,_Inv._2427,_224092.jpg"
+  },
+  "Television": {
+    "file": "img/television.webp",
+    "credit": "electromechanic812291",
+    "licence": "CC BY 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Bush_TV62_television_set,_UK,_1956.jpg"
+  },
+  "Transistor": {
+    "file": "img/transistor.webp",
+    "credit": "Windell Oskay from Sunnyvale, CA, USA",
+    "licence": "CC BY 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:The_First_Transistor_ever_made,_built_in_1947_-_Bell_Labs.jpg"
+  },
+  "Typewriter": {
+    "file": "img/typewriter.webp",
+    "credit": "Sammlung der Medien und Wissenschaft",
+    "licence": "CC BY 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Olympia_Simplex.jpg"
+  },
+  "Video Game Console": {
+    "file": "img/video-game-console.webp",
+    "credit": "Evan-Amos",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Magnavox-Odyssey-Console-Set.jpg"
+  },
+  "World Wide Web": {
+    "file": "img/world-wide-web.webp",
+    "credit": "User:Coolcaesar at en.wikipedia",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:First_Web_Server.jpg"
+  },
+  "iPhone": {
+    "file": "img/iphone.webp",
+    "credit": "Carl Berkeley from Riverside California",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:IPhone_First_Generation_8GB_(3680480234).jpg"
+  }
+}

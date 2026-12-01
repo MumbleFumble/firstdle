@@ -974,6 +974,27 @@ function updateHud() {
   document.getElementById("best-streak").textContent = `Best: ${bestStreak}`;
 }
 
+// Footer photo credits for the pair on screen (inc-038), built with
+// DOM text nodes — the credit strings come from Commons metadata via
+// the sidecar and are never injected as markup.
+function renderPhotoCredits(pair) {
+  const el = document.getElementById("photo-credits");
+  if (!el) return;
+  const lines = buildPhotoCredits(pair);
+  el.replaceChildren();
+  lines.forEach((line, i) => {
+    if (i > 0) el.append(document.createElement("br"));
+    el.append(document.createTextNode(`Photo (${line.name}): ${line.credit} · ${line.licence} · `));
+    const a = document.createElement("a");
+    a.href = line.source;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "Wikimedia Commons";
+    el.append(a);
+  });
+  el.hidden = lines.length === 0;
+}
+
 function renderPips() {
   const el = document.getElementById("pips");
   if (!el) return null;
@@ -1006,6 +1027,20 @@ function showRound() {
   if (timelineEl) timelineEl.hidden = true;
   const gapEl = document.getElementById("timeline-gap");
   if (gapEl) { gapEl.textContent = ""; gapEl.className = "timeline-gap"; }
+  // Exhibit photographs (inc-038): a photo that fails to load falls
+  // back to the typographic plate, and the footer credits follow the
+  // pair on screen.
+  [btnA, btnB].forEach((btn, i) => {
+    const img = btn.querySelector("img.plate-img");
+    if (!img) return;
+    img.addEventListener("error", () => {
+      const area = btn.querySelector(".plate-area");
+      if (!area) return;
+      area.classList.remove("has-photo");
+      area.innerHTML = plateInnerHTML(i === 0 ? a : b, i + 1, true).html;
+    });
+  });
+  renderPhotoCredits({ a, b });
   document.getElementById("reveal").hidden = true;
   updateHud();
   // New round: the control that had focus (Next, or a mode button) is now
@@ -1644,6 +1679,51 @@ function buildInitials(name) {
   }).join("");
   return initials || "?";
 }
+// --- Exhibit photographs (inc-038): the images.json sidecar ---
+// Keyed by item name (the dataset's unique key): name -> {file,
+// credit, licence, source}, written by scripts/fetch_images.js from
+// Commons API metadata. The sidecar is precached with the shell, so
+// showing a photo never makes a play-time network call beyond the
+// cached files themselves.
+let IMAGE_INDEX = {};
+function setImageIndex(index) {
+  IMAGE_INDEX = index && typeof index === "object" && !Array.isArray(index) ? index : {};
+}
+function imageFor(item) {
+  const entry = IMAGE_INDEX[item.name];
+  return entry && typeof entry.file === "string" ? entry : null;
+}
+async function loadImageIndex(fetchFn) {
+  try {
+    const res = await fetchFn("images.json");
+    if (!res || !res.ok) return {};
+    const data = await res.json();
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch (_) { return {}; }
+}
+// The plate area's inner markup: the photograph when the sidecar has
+// one for the item (the ghost FIG. numeral stays behind it), else the
+// typographic plate. forcePlate renders the typographic plate even
+// when a photo exists — the fallback an <img> error lands on.
+function plateInnerHTML(item, fig, forcePlate) {
+  const ghost = `<span class="fig-ghost" aria-hidden="true">${fig}</span>`;
+  const entry = forcePlate ? null : imageFor(item);
+  if (entry) {
+    return { hasPhoto: true, html: `${ghost}<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" loading="lazy" decoding="async">` };
+  }
+  return { hasPhoto: false, html: `${ghost}<span class="plate-initials" aria-hidden="true">${escapeHTML(buildInitials(item.name))}</span><span class="plate-name">${escapeHTML(item.name)}</span><span class="plate-note">NO PLATE ON FILE</span>` };
+}
+// The footer credit lines for the two items on screen: one entry per
+// item that has a photograph, assembled from the sidecar (never
+// hand-typed — the fetcher wrote them from Commons metadata).
+function buildPhotoCredits(pair) {
+  const lines = [];
+  for (const item of [pair.a, pair.b]) {
+    const e = imageFor(item);
+    if (e) lines.push({ name: item.name, credit: e.credit || "", licence: e.licence || "", source: e.source || "" });
+  }
+  return lines;
+}
 // One digit column of the year roll: a strip of digits ending on the
 // real digit, bottom-anchored in its window, so the resting state
 // (no transform) already shows the true digit.
@@ -1664,11 +1744,12 @@ function buildDigitStrip(digit) {
 function buildCardHTML(item, fig) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
   const name = escapeHTML(item.name);
-  return `<span class="card-inner"><span class="card-face card-front"><span class="card-eyebrow"><span class="fig-label">FIG. ${fig}</span><span class="accession">${accessionFor(item)}</span></span><span class="plate-area"><span class="fig-ghost" aria-hidden="true">${fig}</span><span class="plate-initials" aria-hidden="true">${escapeHTML(buildInitials(item.name))}</span><span class="plate-name">${name}</span><span class="plate-note">NO PLATE ON FILE</span></span><span class="plaque">${name}</span></span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${name}</span></span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
+  const plate = plateInnerHTML(item, fig, false);
+  return `<span class="card-inner"><span class="card-face card-front"><span class="card-eyebrow"><span class="fig-label">FIG. ${fig}</span><span class="accession">${accessionFor(item)}</span></span><span class="plate-area${plate.hasPhoto ? " has-photo" : ""}">${plate.html}</span><span class="plaque">${name}</span></span><span class="card-face card-back" aria-hidden="true"><span class="card-year">${digits}</span><span class="card-name">${name}</span></span></span><span class="stamp" aria-hidden="true"></span><span class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST</span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -1695,6 +1776,16 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
       }
     }
   } catch (_) { /* service worker is an enhancement only */ }
+  // Exhibit images (inc-038): load the sidecar once at startup. If a
+  // round is already on screen unpicked when it arrives, re-render
+  // that round so its plates pick the photographs up.
+  loadImageIndex(fetch).then((index) => {
+    setImageIndex(index);
+    const btnA = document.getElementById("choice-a");
+    if (currentPair && btnA && !btnA.disabled && !document.getElementById("game").hidden) {
+      showRound(currentPair.a, currentPair.b);
+    }
+  }).catch(() => {});
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));

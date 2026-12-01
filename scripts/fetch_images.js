@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+// Firstdle exhibit-image fetcher (inc-038, v4 step 2 "Prior Art").
+//
+// Host-side tooling only — never loaded by the game. Node 18+ (global
+// fetch), no npm dependencies. Needs `cwebp` on PATH (libwebp 1.3.2).
+//
+// Adapted from Claude's fetch_images.js draft (filed at
+// ~/workspace/manager/claude-v4-prior-art/scripts/): the licence
+// allowlist test, the plain-text credit reduction and the WebP header
+// reader are the draft's, as is the suggest -> sources -> fetch flow.
+// Changed against the draft, per the adopted standard (PLAN-V3B
+// rulings + the inc-038 brief): item ids are the dataset's item NAMES
+// (the real dataset has no id field; names are its unique keys);
+// images.json is a flat map name -> {file, credit, licence, source};
+// the caps are WebP at 480x360 and <= 35 KB per image (the draft's
+// 960px / unbounded-size defaults are NOT adopted); files tagged for
+// personality rights or trademark-as-subject are refused, as are
+// NC / ND / non-free licences. Credits are written from the Commons
+// API's own metadata, never typed by hand. No AI-generated images:
+// every file comes from Wikimedia Commons.
+//
+// Usage:
+//   node scripts/fetch_images.js --suggest [--only "Name,Name"]
+//       Search Commons for the batch items (BATCH below) and write
+//       openly licensed candidates to scripts/image-candidates.json.
+//   node scripts/fetch_images.js [--force] [--only "Name,Name"]
+//       Fetch every pick in scripts/image-sources.json (a flat map of
+//       item name -> "File:..." title), convert to img/<slug>.webp
+//       under the caps, and rewrite images.json from API metadata.
+//   node scripts/fetch_images.js --check
+//       Verify images.json against the dataset, the files on disk,
+//       the licence allowlist and the size caps. Exits 1 on problems.
+
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+const { INVENTIONS } = require("../script.js");
+
+const ROOT = path.join(__dirname, "..");
+const IMAGES_JSON = path.join(ROOT, "images.json");
+const SOURCES_JSON = path.join(__dirname, "image-sources.json");
+const CANDIDATES_JSON = path.join(__dirname, "image-candidates.json");
+const API = "https://commons.wikimedia.org/w/api.php";
+const USER_AGENT = "FirstdleImageFetcher/1.1 (https://github.com/MumbleFumble/firstdle)";
+// Adopted caps (inc-038): WebP, at most 480x360, at most 35 KB.
+const MAX_W = 480, MAX_H = 360, MAX_BYTES = 35 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
+const THUMB_WIDTH = 1024; // download headroom for the crop/resize
+const QUALITY_LADDER = [80, 70, 60, 50, 40, 30];
+
+// The first batch: every distinct item in the frozen schedule over
+// 2026-11-30..2026-12-30 (computed from puzzles.json; all 29 are the
+// founding dataset). --only accepts item names outside the batch too.
+const BATCH = [
+  "Air Conditioning", "Airplane", "Automobile", "Bicycle", "Credit Card",
+  "Email", "Helicopter", "Hot Air Balloon", "Internet (ARPANET)", "Laser",
+  "Light Bulb", "Microwave Oven", "Mobile Phone", "Personal Computer",
+  "Phonograph", "Printing Press", "Radio", "Sewing Machine", "Steam Engine",
+  "Steam Locomotive", "Telegraph", "Telephone", "Telescope", "Television",
+  "Transistor", "Typewriter", "Video Game Console", "World Wide Web", "iPhone"
+];
+// Search phrasing for items whose bare name searches badly on Commons.
+// Curation data for the host tool only — never read by the game.
+const QUERIES = {
+  "Air Conditioning": "Willis Carrier air conditioning apparatus",
+  "Airplane": "Wright Flyer first airplane",
+  "Automobile": "Benz Patent-Motorwagen",
+  "Credit Card": "credit card payment",
+  "Email": "electronic mail computer terminal",
+  "Internet (ARPANET)": "ARPANET computer network 1970s",
+  "Laser": "laser beam laboratory",
+  "Light Bulb": "incandescent light bulb Edison",
+  "Microwave Oven": "microwave oven kitchen",
+  "Mobile Phone": "Motorola DynaTAC mobile phone",
+  "Personal Computer": "personal computer 1977 Apple II",
+  "Phonograph": "Edison phonograph",
+  "Printing Press": "Gutenberg printing press",
+  "Radio": "vintage radio receiver",
+  "Steam Engine": "Newcomen steam engine",
+  "Steam Locomotive": "steam locomotive 19th century",
+  "Telegraph": "Morse telegraph key",
+  "Telephone": "antique telephone Bell",
+  "Telescope": "Galileo telescope refractor",
+  "Television": "vintage television set",
+  "Transistor": "first transistor Bell Labs 1947",
+  "Video Game Console": "Magnavox Odyssey console",
+  "World Wide Web": "World Wide Web first web server NeXT",
+  "iPhone": "iPhone first generation 2007"
+};
+// Titles that are not recognisable photographs of the item itself.
+const BAD_TITLE = /\b(diagram|map|logo|wordmark|trademark|icon|symbol|schematic|chart|graph|poster|sign|flag|coat of arms|timeline|blueprint)\b/i;
+
+// Licences the game may show (the draft's test): CC0, public domain,
+// CC BY / CC BY-SA 2.0-4.0. Anything NonCommercial / NoDerivatives,
+// fair use, or unrecognised is refused.
+const ALLOWED_LICENCE = /^(public domain|pdm|cc0( 1\.0)?|cc by(-sa)? \d(\.\d)?( [a-z]{2,3})?)$/i;
+function licenceAllowed(shortName) {
+  const s = String(shortName || "").trim();
+  return ALLOWED_LICENCE.test(s) && !/\b(nc|nd)\b/i.test(s);
+}
+
+// Commons "Artist" metadata is HTML; reduce it to a plain credit line
+// (the draft's function).
+function plainCredit(html) {
+  const text = String(html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ").trim();
+  return (text || "Unknown author").slice(0, 120);
+}
+
+// Width/height from a WebP file's header (the draft's function).
+function webpSize(buf) {
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") return null;
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8 ") return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8L") { const b = buf.readUInt32LE(21); return { w: (b & 0x3fff) + 1, h: ((b >>> 14) & 0x3fff) + 1 }; }
+  if (chunk === "VP8X") return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+  return null;
+}
+
+function slug(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) { return fallback; }
+}
+function writeJson(file, data) {
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+}
+function sortKeys(obj) {
+  return Object.fromEntries(Object.keys(obj).sort().map((k) => [k, obj[k]]));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(params) {
+  const url = API + "?" + new URLSearchParams({ format: "json", formatversion: "2", ...params });
+  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
+  if (!res.ok) throw new Error(`Commons API ${res.status} for ${url}`);
+  return res.json();
+}
+
+// imageinfo (url, size, licence metadata, restrictions) for File: titles.
+async function imageInfo(titles) {
+  const data = await api({
+    action: "query", titles: titles.join("|"), prop: "imageinfo",
+    iiprop: "url|size|mime|extmetadata", iiurlwidth: String(THUMB_WIDTH)
+  });
+  const out = {};
+  for (const page of (data.query && data.query.pages) || []) {
+    const info = page.imageinfo && page.imageinfo[0];
+    if (!info) continue;
+    const meta = info.extmetadata || {};
+    const val = (k) => (meta[k] && meta[k].value) || "";
+    out[page.title] = {
+      title: page.title,
+      licence: val("LicenseShortName"),
+      credit: plainCredit(val("Artist")),
+      restrictions: String(val("Restrictions") || "").trim(),
+      source: info.descriptionurl,
+      download: info.thumburl || info.url,
+      w: info.width, h: info.height, mime: info.mime
+    };
+  }
+  return out;
+}
+
+// Category titles for one File: page (used to refuse personality-
+// rights and trademark-as-subject files).
+async function fileCategories(title) {
+  const data = await api({ action: "query", titles: title, prop: "categories", cllimit: "500" });
+  const page = ((data.query && data.query.pages) || [])[0];
+  return ((page && page.categories) || []).map((c) => c.title);
+}
+function rightsRefusal(categories, restrictions) {
+  if (restrictions) return `restrictions metadata: ${restrictions}`;
+  const bad = (categories || []).find((c) => /personal|trademark/i.test(c));
+  return bad ? `refused category: ${bad}` : null;
+}
+
+// Convert a downloaded raster to WebP within the caps: resize to fit
+// 480x360 preserving aspect, then walk the quality ladder until the
+// file is <= 35 KB. Throws (refuses) if no rung fits.
+function toWebp(input, output) {
+  for (const q of QUALITY_LADDER) {
+    const r = spawnSync("cwebp", ["-quiet", "-q", String(q), "-metadata", "none",
+      "-resize", String(MAX_W), String(MAX_H), input, "-o", output], { encoding: "utf8" });
+    if (r.status !== 0 || !fs.existsSync(output)) continue;
+    const bytes = fs.statSync(output).size;
+    const dims = webpSize(fs.readFileSync(output)) || { w: 0, h: 0 };
+    if (bytes <= MAX_BYTES && dims.w <= MAX_W && dims.h <= MAX_H && dims.w > 0) {
+      return { bytes, w: dims.w, h: dims.h, q };
+    }
+  }
+  try { fs.unlinkSync(output); } catch (_) {}
+  throw new Error(`cannot fit the caps (${MAX_W}x${MAX_H}, <=${MAX_BYTES} B) at any quality`);
+}
+
+function parseArgs(argv) {
+  const args = { suggest: false, check: false, force: false, only: null };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--suggest") args.suggest = true;
+    else if (argv[i] === "--check") args.check = true;
+    else if (argv[i] === "--force") args.force = true;
+    else if (argv[i] === "--only") args.only = new Set(String(argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean));
+  }
+  return args;
+}
+
+const DATASET_NAMES = new Set(INVENTIONS.map((i) => i.name));
+
+function check() {
+  const index = readJson(IMAGES_JSON, null);
+  const problems = [];
+  if (!index || typeof index !== "object") problems.push("images.json is missing or not an object");
+  let total = 0, largest = 0;
+  for (const [name, e] of Object.entries(index || {})) {
+    if (!DATASET_NAMES.has(name)) problems.push(`${name}: not a dataset item`);
+    if (!e.file || !fs.existsSync(path.join(ROOT, e.file))) { problems.push(`${name}: file missing (${e.file})`); continue; }
+    const bytes = fs.statSync(path.join(ROOT, e.file)).size;
+    total += bytes; largest = Math.max(largest, bytes);
+    if (bytes > MAX_BYTES) problems.push(`${name}: ${bytes} B over the ${MAX_BYTES} B cap`);
+    if (!e.credit || !e.source) problems.push(`${name}: credit/source missing`);
+    if (!e.licence || !licenceAllowed(e.licence)) problems.push(`${name}: licence not allowed (${e.licence})`);
+  }
+  if (total > MAX_TOTAL_BYTES) problems.push(`total ${total} B over the ${MAX_TOTAL_BYTES} B budget`);
+  const covered = BATCH.filter((n) => index && index[n]);
+  console.log(`${Object.keys(index || {}).length} images; batch coverage ${covered.length}/${BATCH.length}; largest ${largest} B; total ${total} B`);
+  problems.forEach((p) => console.log("FAIL  " + p));
+  if (problems.length) process.exit(1);
+  console.log("PASS  images.json is consistent, licensed and within caps");
+}
+
+async function suggest(only) {
+  const candidates = readJson(CANDIDATES_JSON, {});
+  for (const name of BATCH) {
+    if (only && !only.has(name)) continue;
+    const query = QUERIES[name] || name;
+    const search = await api({ action: "query", list: "search", srnamespace: "6", srlimit: "10", srsearch: `${query} filetype:bitmap` });
+    const titles = ((search.query && search.query.search) || []).map((r) => r.title).filter((t) => !BAD_TITLE.test(t));
+    const infos = titles.length ? await imageInfo(titles) : {};
+    candidates[name] = titles
+      .map((t) => infos[t])
+      .filter((c) => c && licenceAllowed(c.licence) && /^image\/(jpeg|png)$/.test(c.mime || ""))
+      .map(({ title, licence, credit, w, h, source }) => ({ title, licence, credit, w, h, source }));
+    console.log(`${name}: ${candidates[name].length} openly licensed candidates`);
+    await sleep(250);
+  }
+  writeJson(CANDIDATES_JSON, sortKeys(candidates));
+  console.log(`Wrote ${path.relative(ROOT, CANDIDATES_JSON)}. Copy chosen titles into ${path.relative(ROOT, SOURCES_JSON)}.`);
+}
+
+async function fetchAll({ force, only }) {
+  const sources = readJson(SOURCES_JSON, {});
+  const index = readJson(IMAGES_JSON, {});
+  fs.mkdirSync(path.join(ROOT, "img"), { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "firstdle-img-"));
+  let added = 0;
+  const failures = [];
+  for (const [name, title] of Object.entries(sources)) {
+    if (only && !only.has(name)) continue;
+    if (!DATASET_NAMES.has(name)) { failures.push(`${name}: not a dataset item`); continue; }
+    if (index[name] && !force) continue;
+    try {
+      const info = (await imageInfo([title]))[title];
+      if (!info) throw new Error(`no such Commons file: ${title}`);
+      if (!licenceAllowed(info.licence)) throw new Error(`licence not allowed: ${info.licence || "(none)"}`);
+      const refusal = rightsRefusal(await fileCategories(title), info.restrictions);
+      if (refusal) throw new Error(refusal);
+      const res = await fetch(info.download, { headers: { "User-Agent": USER_AGENT } });
+      if (!res.ok) throw new Error(`download ${res.status}`);
+      const raw = path.join(tmp, slug(name) + ".bin");
+      fs.writeFileSync(raw, Buffer.from(await res.arrayBuffer()));
+      const file = `img/${slug(name)}.webp`;
+      const out = toWebp(raw, path.join(ROOT, file));
+      index[name] = { file, credit: info.credit, licence: info.licence, source: info.source };
+      added++;
+      console.log(`OK    ${name}  ${out.w}x${out.h}  ${out.bytes} B  q${out.q}  ${info.licence}  ${info.credit}`);
+    } catch (err) {
+      failures.push(`${name}: ${err.message}`);
+    }
+    await sleep(250);
+  }
+  writeJson(IMAGES_JSON, sortKeys(index));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  failures.forEach((f) => console.log("FAIL  " + f));
+  console.log(`${added} image(s) written. Remember: bump CACHE_NAME in sw.js.`);
+  if (failures.length) process.exitCode = 1;
+}
+
+if (require.main === module) {
+  const args = parseArgs(process.argv.slice(2));
+  const run = args.check ? Promise.resolve(check()) : args.suggest ? suggest(args.only) : fetchAll(args);
+  run.catch((err) => { console.error(err.message); process.exit(1); });
+}
+
+module.exports = { licenceAllowed, plainCredit, webpSize, slug, MAX_BYTES, MAX_TOTAL_BYTES, BATCH };

@@ -1,84 +1,128 @@
-// Firstdle service worker (inc-020; deploy-001 update) — offline app shell.
-// [Design sanity-checked with Claude — see the inc-020 report; the
-// deploy-001 changes follow the deployment plan's pitfalls 1–2, also
-// Claude-consulted — see PLAN-DEPLOY-claude.md.]
+// Firstdle service worker (inc-020; deploy-001; inc-038).
 //
-// VERSIONING RULE: CACHE_NAME carries the version. Any commit that
-// changes a shell file (index.html, style.css, script.js, puzzles.json)
-// or the manifest/icons MUST bump the version integer here in the same
-// commit — changing this file's bytes is what makes browsers check for
-// an update, and the new cache name is what busts the old cache.
-const CACHE_NAME = "firstdle-v6";
+// Offline strategy: the app shell (the page, its CSS/JS, the frozen
+// schedule and the images.json sidecar) is precached under a
+// versioned cache name and served cache-first; exhibit photographs
+// for today + the next 7 days are precached from an explicit list,
+// and any other photograph under img/ is cached at runtime on first
+// use. Everything else (tests.html included) is left to the network.
+//
+// Versioning rule: any commit that changes a shell file, the
+// manifest, the icons or images.json MUST bump the version integer
+// in CACHE_NAME below in the same commit, so existing installs pick
+// up the new shell. (Replacing an img/ file's bytes also needs a
+// bump: precached and runtime-cached copies are keyed by URL.)
+//
+// Install freshness (deploy-001, plan pitfall 1): the shell is
+// fetched atomically with cache: "reload" so an update never mixes
+// files from two deploys, and activation deletes only this app's
+// superseded firstdle-* caches — never other origins' or apps'
+// caches. Image precaching is best-effort per file: a missing
+// photograph must never fail the shell install.
 
-// The complete app shell: exactly the four files the game needs.
-// The root document is precached as "./" rather than "index.html":
-// hosts may redirect /index.html -> /, and a redirected response in
-// the precache breaks cache-served loads (deployment plan, pitfall 2).
-// (sw.js itself is never precached; the manifest and icons are loaded
-// by the browser/platform and are not needed to play offline.)
-const SHELL = ["./", "style.css", "script.js", "puzzles.json"];
+const CACHE_NAME = "firstdle-v7";
+const SHELL = ["./", "style.css", "script.js", "puzzles.json", "images.json"];
+// Exhibit photographs for 2026-11-30 .. 2026-12-07 (today + 7 days
+// from the inc-038 batch), generated from puzzles.json + images.json.
+const IMG_PRECACHE = [
+  "img/air-conditioning.webp",
+  "img/airplane.webp",
+  "img/automobile.webp",
+  "img/bicycle.webp",
+  "img/credit-card.webp",
+  "img/helicopter.webp",
+  "img/hot-air-balloon.webp",
+  "img/internet-arpanet.webp",
+  "img/iphone.webp",
+  "img/laser.webp",
+  "img/light-bulb.webp",
+  "img/microwave-oven.webp",
+  "img/mobile-phone.webp",
+  "img/personal-computer.webp",
+  "img/phonograph.webp",
+  "img/printing-press.webp",
+  "img/radio.webp",
+  "img/sewing-machine.webp",
+  "img/steam-engine.webp",
+  "img/steam-locomotive.webp",
+  "img/telegraph.webp",
+  "img/telephone.webp",
+  "img/telescope.webp",
+  "img/television.webp",
+  "img/transistor.webp",
+  "img/typewriter.webp",
+  "img/video-game-console.webp",
+  "img/world-wide-web.webp"
+];
 
-// Normalise a URL to its cache key: query strings are ignored, and
-// "index.html" maps to its folder URL — so the key for the root
-// document is the folder URL itself, exactly the URL the "./"
-// precache entry is stored under. (Precache key and match key must
-// agree, or the cached document would never be found.)
-const toKey = (u) => {
-  const x = new URL(u, self.location.href);
-  let p = x.pathname;
-  if (p.endsWith("/index.html")) p = p.slice(0, -"index.html".length);
-  return x.origin + p;
-};
-const SHELL_KEYS = new Set(SHELL.map(toKey));
+// Cache keys are scope-relative: the app is served from the root of
+// its origin in production and from a subpath in some dev setups, so
+// every comparison goes through toKey(), which maps a URL (or a
+// shell entry) to the path below the worker's scope. The root
+// document is keyed by its folder URL, matching the "./" entry
+// precached from SHELL (deploy-001, plan pitfall 2: an "index.html"
+// key would never be hit by a navigation to the folder).
+function toKey(url) {
+  const scope = new URL("./", self.location.href).pathname;
+  let path = new URL(url, self.location.href).pathname;
+  if (path.startsWith(scope)) path = path.slice(scope.length);
+  if (path === "" || path.endsWith("/")) return "./";
+  if (path === "index.html" || path.endsWith("/index.html")) return "./";
+  return path;
+}
+const SHELL_KEYS = new Set(SHELL);
+function isImageKey(key) {
+  return key.startsWith("img/") && key.endsWith(".webp");
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      // cache: "reload" bypasses the HTTP cache so a fresh version can
-      // never precache stale bytes under the new cache name.
-      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })));
+    await Promise.all(IMG_PRECACHE.map(async (u) => {
+      try {
+        const resp = await fetch(new Request(u, { cache: "reload" }));
+        if (resp && resp.status === 200) await cache.put(new Request(u), resp);
+      } catch (_) { /* one missing photo never blocks the shell */ }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        keys.filter((k) => k.startsWith("firstdle-") && k !== CACHE_NAME).map((k) => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((n) => n.startsWith("firstdle-") && n !== CACHE_NAME)
+      .map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
 });
 
-// Cache-first, for the four shell URLs ONLY. Every other request —
-// tests.html included — is left completely untouched (no respondWith),
-// so this worker can never serve the test page or anything else stale.
-// Navigation requests are answered with the cached "./" (the root
-// document): this is a single-page app, and serving the precached
-// document avoids ever depending on a redirected /index.html response
-// (deployment plan, pitfall 2).
 self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  if (req.mode === "navigate") {
-    event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        cache.match(toKey("./")).then((hit) => hit || fetch(req))
-      )
-    );
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const key = toKey(request.url);
+  // Navigation requests are answered with the precached root
+  // document: the app is a single page, and a deep link or a
+  // trailing-slash variant must not 404 offline (deploy-001).
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const hit = await cache.match(toKey("./"));
+      return hit || fetch(request);
+    })());
     return;
   }
-  const key = toKey(req.url);
-  if (!SHELL_KEYS.has(key)) return;
-  event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(key).then((hit) =>
-        hit || fetch(req).then((res) => {
-          if (res.status === 200 && res.type === "basic") cache.put(key, res.clone());
-          return res;
-        })
-      )
-    )
-  );
+  if (!SHELL_KEYS.has(key) && !isImageKey(key)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    const resp = await fetch(request);
+    if (resp && resp.status === 200 && resp.type === "basic") {
+      try { await cache.put(key, resp.clone()); } catch (_) {}
+    }
+    return resp;
+  })());
 });
