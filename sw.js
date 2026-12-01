@@ -20,8 +20,8 @@
 // caches. Image precaching is best-effort per file: a missing
 // photograph must never fail the shell install.
 
-const CACHE_NAME = "firstdle-v11";
-const SHELL = ["./", "style.css", "script.js", "puzzles.json", "images.json"];
+const CACHE_NAME = "firstdle-v12";
+const SHELL = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"];
 // Exhibit photographs for 2026-11-30 .. 2026-12-07 (today + 7 days
 // from the inc-038 batch), generated from puzzles.json + images.json.
 const IMG_PRECACHE = [
@@ -29,22 +29,18 @@ const IMG_PRECACHE = [
   "img/air-conditioning-cy.webp",
   "img/airplane.webp",
   "img/airplane-cy.webp",
-  "img/automobile.webp",
-  "img/automobile-cy.webp",
   "img/bicycle.webp",
   "img/bicycle-cy.webp",
   "img/credit-card.webp",
   "img/credit-card-cy.webp",
   "img/helicopter.webp",
   "img/helicopter-cy.webp",
-  "img/hot-air-balloon.webp",
-  "img/hot-air-balloon-cy.webp",
   "img/internet-arpanet.webp",
   "img/internet-arpanet-cy.webp",
+  "img/iphone.webp",
+  "img/iphone-cy.webp",
   "img/laser.webp",
   "img/laser-cy.webp",
-  "img/light-bulb.webp",
-  "img/light-bulb-cy.webp",
   "img/microwave-oven.webp",
   "img/microwave-oven-cy.webp",
   "img/mobile-phone.webp",
@@ -53,8 +49,6 @@ const IMG_PRECACHE = [
   "img/personal-computer-cy.webp",
   "img/phonograph.webp",
   "img/phonograph-cy.webp",
-  "img/printing-press.webp",
-  "img/printing-press-cy.webp",
   "img/radio.webp",
   "img/radio-cy.webp",
   "img/sewing-machine.webp",
@@ -79,8 +73,6 @@ const IMG_PRECACHE = [
   "img/video-game-console-cy.webp",
   "img/world-wide-web.webp",
   "img/world-wide-web-cy.webp",
-  "img/iphone.webp",
-  "img/iphone-cy.webp",
 ];
 
 // Cache keys are scope-relative: the app is served from the root of

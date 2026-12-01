@@ -64,12 +64,12 @@
   // --- Daily determinism ---
   const daily1a = generateDailyPairs("2026-11-21");
   const daily1b = generateDailyPairs("2026-11-21");
-  check("Same date yields the identical 10 pairs on a repeat run (2026-11-21)",
-    seq(daily1a) === seq(daily1b) && daily1a.length === 10, `pairs = ${daily1a.length}`);
+  check("Same date yields the identical 6 pairs on a repeat run (2026-11-21)",
+    seq(daily1a) === seq(daily1b) && daily1a.length === TOTAL_ROUNDS, `pairs = ${daily1a.length}`);
   const daily2a = generateDailyPairs("2027-01-01");
   const daily2b = generateDailyPairs("2027-01-01");
-  check("Same date yields the identical 10 pairs on a repeat run (2027-01-01)",
-    seq(daily2a) === seq(daily2b) && daily2a.length === 10, `pairs = ${daily2a.length}`);
+  check("Same date yields the identical 6 pairs on a repeat run (2027-01-01)",
+    seq(daily2a) === seq(daily2b) && daily2a.length === TOTAL_ROUNDS, `pairs = ${daily2a.length}`);
   const dailyOther = generateDailyPairs("2026-11-22");
   check("Two different dates differ (2026-11-21 vs 2026-11-22)", seq(daily1a) !== seq(dailyOther));
 
@@ -78,7 +78,7 @@
   let selfPairs = 0, repeatedPairs = 0, totalPairs = 0, wrongLength = 0;
   for (const d of testDates) {
     const pairs = generateDailyPairs(d);
-    if (pairs.length !== 10) wrongLength++;
+    if (pairs.length !== TOTAL_ROUNDS) wrongLength++;
     const keys = new Set();
     for (const [a, b] of pairs) {
       totalPairs++;
@@ -87,7 +87,7 @@
     }
     if (keys.size !== pairs.length) repeatedPairs++;
   }
-  check("Every tested daily puzzle has exactly 10 pairs", wrongLength === 0, `${testDates.length} dates tested`);
+  check("Every tested daily puzzle has exactly 6 pairs (inc-041)", wrongLength === 0, `${testDates.length} dates tested`);
   check("No item repeated within a pair in any daily puzzle (no self-pairs)", selfPairs === 0, `${totalPairs} pairs checked, ${selfPairs} self-pairs`);
   check("No pair repeated within a daily puzzle", repeatedPairs === 0, `${testDates.length} puzzles checked`);
 
@@ -96,12 +96,12 @@
   let genBadCount = 0, genRepeatedItems = 0, genSelfPairs = 0;
   for (const d of genDates) {
     const pairs = generateDailyPairs(d);
-    if (pairs.length !== 10) genBadCount++;
+    if (pairs.length !== TOTAL_ROUNDS) genBadCount++;
     const itemNames = pairs.flatMap(([a, b]) => [a.name, b.name]);
     if (new Set(itemNames).size !== itemNames.length) genRepeatedItems++;
     if (pairs.some(([a, b]) => a === b)) genSelfPairs++;
   }
-  check("Generated puzzles outside the frozen range have exactly 10 pairs", genBadCount === 0, `${genDates.length} dates tested`);
+  check("Generated puzzles outside the frozen range have exactly 6 pairs (inc-041)", genBadCount === 0, `${genDates.length} dates tested`);
   check("No item repeated anywhere within a generated puzzle", genRepeatedItems === 0, `${genDates.length} puzzles checked, 20 items each`);
   check("No self-pairs in generated puzzles", genSelfPairs === 0, `${genDates.length} puzzles checked`);
 
@@ -243,15 +243,15 @@
     const tel = INVENTIONS.find(i => i.name === "Telephone");
     const bulb = INVENTIONS.find(i => i.name === "Light Bulb");
     check("A11y: outcome announcement (correct) has outcome, both items with years, score and round",
-      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1) === "Correct. Telephone 1876, Light Bulb 1879, 3 years apart. Score 1. Round 1 of 10.",
+      buildOutcomeAnnouncement([tel, bulb], 0, 1, 1) === "Correct. Telephone 1876, Light Bulb 1879, 3 years apart. Score 1. Round 1 of 6.",
       buildOutcomeAnnouncement([tel, bulb], 0, 1, 1));
     check("A11y: outcome announcement (incorrect) names the correct item and the gap",
-      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1) === "Incorrect. Close: 3 years apart. Telephone 1876, Light Bulb 1879. Score 0. Round 1 of 10.",
+      buildOutcomeAnnouncement([tel, bulb], 1, 0, 1) === "Incorrect. Close: 3 years apart. Telephone 1876, Light Bulb 1879. Score 0. Round 1 of 6.",
       buildOutcomeAnnouncement([tel, bulb], 1, 0, 1));
     check("A11y: completion announcements (Daily with plural/singular streak, Free Play)",
-      buildCompletionAnnouncement(true, 7, 5) === "Daily puzzle complete. Final score 7 out of 10. Day streak: 5 days." &&
-      buildCompletionAnnouncement(true, 10, 1) === "Daily puzzle complete. Final score 10 out of 10. Day streak: 1 day." &&
-      buildCompletionAnnouncement(false, 7, 0) === "Run complete. Final score 7 out of 10.");
+      buildCompletionAnnouncement(true, 5, 5) === "Daily puzzle complete. Final score 5 out of 6. Day streak: 5 days." &&
+      buildCompletionAnnouncement(true, 6, 1) === "Daily puzzle complete. Final score 6 out of 6. Day streak: 1 day." &&
+      buildCompletionAnnouncement(false, 4, 0) === "Run complete. Final score 4 out of 6.");
     const indexHtml = await (await fetch("index.html")).text();
     const srIdx = indexHtml.indexOf('id="sr-status"');
     check("A11y: live region present (polite status, outside the screen sections)",
@@ -416,10 +416,10 @@
   // --- Practice mode (inc-018): end condition, tally, band generation,
   // and the no-recording guarantee at the single storage entry point. ---
   {
-    check("Practice never completes at TOTAL_ROUNDS; Daily/Free Play complete at 10",
-      runIsComplete("practice", 10) === false && runIsComplete("practice", 11) === false &&
-      runIsComplete("practice", 25) === false && runIsComplete("free", 10) === true &&
-      runIsComplete("daily", 10) === true && runIsComplete("free", 9) === false,
+    check("Practice never completes at TOTAL_ROUNDS; Daily/Free Play complete at 6 (inc-041)",
+      runIsComplete("practice", 6) === false && runIsComplete("practice", 11) === false &&
+      runIsComplete("practice", 25) === false && runIsComplete("free", 6) === true &&
+      runIsComplete("daily", 6) === true && runIsComplete("free", 5) === false,
       "runIsComplete: practice endless, scored modes end at 10");
 
     let tally = { played: 0, correct: 0 };
@@ -533,16 +533,16 @@
     const swText = await swResp.text();
     const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
     const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
-    check("Service worker precaches exactly the five shell files (images.json sidecar included, inc-038)",
-      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "images.json"]),
+    check("Service worker precaches exactly the six shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041)",
+      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
     const imgMatch = swText.match(/const IMG_PRECACHE = \[([^\]]*)\]/);
     const imgEntries = imgMatch ? [...imgMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
     check("Service worker precaches the exhibit photos for today + 7 days from an explicit list (inc-038; colour + cyanotype since inc-039 fix1)",
-      imgEntries.length === 56 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
-      imgEntries.filter(u => u.endsWith("-cy.webp")).length === 28,
-      `IMG_PRECACHE = ${imgEntries.length} files (28 photos + their 28 cyanotype variants, 2026-11-30 .. 2026-12-07 window)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v11)"/);
+      imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
+      imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
+      `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v12)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -576,23 +576,26 @@
       frozenDates.length > 0 && verbatim === frozenDates.length,
       `${verbatim}/${frozenDates.length} frozen dates verbatim (${frozenDates[0]} .. ${frozenDates[frozenDates.length - 1]})`);
 
-    // 365 days after the frozen range: 2027-03-01 .. 2028-02-28 (the
-    // 2028 leap day is day 366 of the runway, probed separately below).
-    // Stepping is done in UTC so the test itself is timezone-independent.
+    // 365 days after the frozen range (which ends 2027-11-26):
+    // 2027-11-27 .. 2028-11-25 (the 2028 leap day is probed
+    // separately below). Stepping is done in UTC so the test itself
+    // is timezone-independent. (Re-based at inc-041: frozen dates in
+    // the old window now return their 10 frozen pairs, of which a
+    // run plays 6, so the fallback probe starts after the freeze.)
     let runwayOk = 0, runwayDates = [];
-    const startMs = Date.UTC(2027, 2, 1);
+    const startMs = Date.UTC(2027, 10, 27);
     for (let i = 0; i < 365; i++) {
       const ds = new Date(startMs + i * 86400000).toISOString().slice(0, 10);
       runwayDates.push(ds);
       const first = getDailyPairs(ds, sched2);
       const second = getDailyPairs(ds, sched2);
       const distinctItems = new Set(first.flatMap(([a, b]) => [a.name, b.name])).size;
-      if (first.length === TOTAL_ROUNDS && pairSeq(first) === pairSeq(second) && distinctItems === 20) runwayOk++;
+      if (first.length === TOTAL_ROUNDS && pairSeq(first) === pairSeq(second) && distinctItems === 12) runwayOk++;
     }
     const leapDay = getDailyPairs("2028-02-29", sched2);
     const leapDayOk = leapDay.length === TOTAL_ROUNDS && pairSeq(leapDay) === pairSeq(getDailyPairs("2028-02-29", sched2));
     check("Runway: all 365 post-freeze dates return a full deterministic pair set via the seeded fallback",
-      runwayOk === 365 && runwayDates[0] === "2027-03-01" && runwayDates[364] === "2028-02-28" && leapDayOk,
+      runwayOk === 365 && runwayDates[0] === "2027-11-27" && runwayDates[364] === "2028-11-25" && leapDayOk,
       `${runwayOk}/365 dates defined and deterministic (${runwayDates[0]} .. ${runwayDates[364]}); leap day 2028-02-29 also defined and deterministic`);
 
     // Preservation: a representative pre-existing history — a 3-day
@@ -641,12 +644,12 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v10 must end up with exactly the firstdle-v11
-  // shell (plus the precached exhibit photos) and no v10 cache. ---
+  // populated firstdle-v11 must end up with exactly the firstdle-v12
+  // shell (plus the precached exhibit photos) and no v11 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
-    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "images.json"];
+    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"];
 
     const SW_BASE = "https://firstdle.test/";
     function makeSwEnv(seed) {
@@ -697,23 +700,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v10": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v11": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v11Keys = envH.stores.has("firstdle-v11") ? [...envH.stores.get("firstdle-v11").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v12") ? [...envH.stores.get("firstdle-v12").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v10 is replaced by exactly the firstdle-v11 shell + precached photos, and an offline shell fetch is served from v11",
-      !namesAfter.includes("firstdle-v10") && namesAfter.includes("firstdle-v11") && namesAfter.includes("other-app") &&
-      JSON.stringify(v11Keys) === JSON.stringify(shellUrls) &&
+    check("Handover: populated firstdle-v11 is replaced by exactly the firstdle-v12 shell + precached photos, and an offline shell fetch is served from v12",
+      !namesAfter.includes("firstdle-v11") && namesAfter.includes("firstdle-v12") && namesAfter.includes("other-app") &&
+      JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v11 entries: ${v11Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v11 network copy, not the seeded v10 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v12 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v12 network copy, not the seeded v11 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -748,7 +751,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -931,7 +934,7 @@
     const radio = INVENTIONS.find(i => i.name === "Radio");
     const tv = INVENTIONS.find(i => i.name === "Television");
     check("Reveal: announcement — a wrong pick beyond 10 years is the plain Incorrect form (no Close)",
-      buildOutcomeAnnouncement([radio, tv], 1, 0, 2) === "Incorrect. Radio 1895, Television 1927, 32 years apart. Score 0. Round 2 of 10.",
+      buildOutcomeAnnouncement([radio, tv], 1, 0, 2) === "Incorrect. Radio 1895, Television 1927, 32 years apart. Score 0. Round 2 of 6.",
       buildOutcomeAnnouncement([radio, tv], 1, 0, 2));
     const card = buildCardHTML({ name: "Test & Co", year: 1876 }, 1);
     check("Reveal: card faces — back is the digit-roll year over the back window, plaque carries the name, back aria-hidden, name escaped",
@@ -1160,6 +1163,85 @@
     check("SW updates: _headers gives /sw.js Cache-Control: no-cache — and no other path gains a Cache-Control",
       /\/sw\.js\n {2}Cache-Control: no-cache/.test(headersText) && (headersText.match(/Cache-Control/g) || []).length === 1,
       "the deliberate narrow exception: update checks never read a stale worker script");
+  }
+
+  // --- Harder daily segment (inc-041): puzzles-v2.json — 6 close
+  // pairs a day, 12 distinct items, no item within 7 days of its last
+  // appearance (the classic segment's final week included), routed
+  // ahead of the classic file by the merged schedule; the classic
+  // file itself stays at its pin. ---
+  {
+    const seg = await (await fetch("puzzles-v2.json")).json();
+    const classicSeg = await (await fetch("puzzles.json")).json();
+    const imagesSeg = await (await fetch("images.json")).json();
+    const segDates = Object.keys(seg).sort();
+    let contiguous = segDates.length === 360 && segDates[0] === "2026-12-02" && segDates[359] === "2027-11-26";
+    for (let i = 1; i < segDates.length && contiguous; i++) {
+      const step = (new Date(segDates[i] + "T12:00:00Z") - new Date(segDates[i - 1] + "T12:00:00Z")) / 86400000;
+      if (step !== 1) contiguous = false;
+    }
+    check("Harder daily: the v2 segment covers 360 contiguous days, 2026-12-02..2027-11-26",
+      contiguous, `${segDates.length} dates (${segDates[0]} .. ${segDates[segDates.length - 1]})`);
+    let sixOk = 0, distinctOk = 0, resolveOk = 0;
+    const gaps = [], gaps30 = [];
+    const lastSeen = new Map();
+    for (const d of Object.keys(classicSeg).sort()) {
+      if (d > "2026-12-01") continue;
+      for (const pair of classicSeg[d]) for (const it of pair) lastSeen.set(it.name, d);
+    }
+    let minReturn = Infinity;
+    let photo30 = 0, slots30 = 0;
+    for (const d of segDates) {
+      const pairs = seg[d];
+      if (pairs.length === 6) sixOk++;
+      const names = pairs.flatMap(([a, b]) => [a.name, b.name]);
+      if (new Set(names).size === 12) distinctOk++;
+      let dayOk = true;
+      for (const [a, b] of pairs) {
+        const ia = INVENTIONS.find(i => i.name === a.name), ib = INVENTIONS.find(i => i.name === b.name);
+        if (!ia || !ib || ia.year !== a.year || ib.year !== b.year) dayOk = false;
+        const g = Math.abs(a.year - b.year);
+        gaps.push(g);
+        if (segDates.indexOf(d) < 30) { gaps30.push(g); slots30 += 2; if (imagesSeg[a.name]) photo30++; if (imagesSeg[b.name]) photo30++; }
+      }
+      if (dayOk) resolveOk++;
+      for (const n of names) {
+        if (lastSeen.has(n)) {
+          const ret = (new Date(d + "T12:00:00Z") - new Date(lastSeen.get(n) + "T12:00:00Z")) / 86400000;
+          if (ret < minReturn) minReturn = ret;
+        }
+        lastSeen.set(n, d);
+      }
+    }
+    check("Harder daily: every v2 day has exactly 6 pairs and 12 distinct items",
+      sixOk === 360 && distinctOk === 360, `6-pair days ${sixOk}/360; distinct-item days ${distinctOk}/360`);
+    check("Harder daily: every v2 pair resolves to dataset items with matching years",
+      resolveOk === 360, `${resolveOk}/360 days fully resolve`);
+    gaps.sort((a, b) => a - b); gaps30.sort((a, b) => a - b);
+    const med = gaps[Math.floor(gaps.length / 2)], p90 = gaps[Math.floor(gaps.length * 0.9)], max = gaps[gaps.length - 1];
+    check("Harder daily: pair gaps stay close across the segment (median <= 10, p90 <= 32, max <= 60)",
+      med <= 10 && p90 <= 32 && max <= 60,
+      `2160 pairs: median ${med}, p90 ${p90}, max ${max} years (achieved: median 8, max 59)`);
+    check("Harder daily: the next 30 days quote — median gap <= 6, max <= 55",
+      gaps30[Math.floor(gaps30.length / 2)] <= 6 && gaps30[gaps30.length - 1] <= 55,
+      `2026-12-02..2026-12-31: median ${gaps30[Math.floor(gaps30.length / 2)]}, max ${gaps30[gaps30.length - 1]}`);
+    check("Harder daily: no item reappears within 7 days — across the segment and across the classic seam",
+      minReturn >= 8, `minimum return gap ${minReturn} days (seeded from the classic final week)`);
+    check("Harder daily: photo coverage for the next 30 days is at least 15% of items",
+      slots30 === 360 && photo30 / slots30 >= 0.15,
+      `${photo30}/${slots30} items photographed (${Math.round(100 * photo30 / slots30)}%; the 7-day freshness rule caps this near 28%)`);
+    const merged = Object.assign({}, classicSeg, seg);
+    const v2pairs = getDailyPairs("2026-12-02", merged);
+    const classicPairs = getDailyPairs("2026-12-01", merged);
+    check("Harder daily: the merged schedule routes a v2 date to its 6 segment pairs and a classic date to its frozen pairs",
+      v2pairs.length === 6 && JSON.stringify(v2pairs) === JSON.stringify(pairsFromFrozen(seg["2026-12-02"])) &&
+      classicPairs.length === 10 && JSON.stringify(classicPairs) === JSON.stringify(pairsFromFrozen(classicSeg["2026-12-01"])),
+      "v2 takes precedence in the merge; classic days serve verbatim (a run plays their first 6)");
+    const segText = await (await fetch("puzzles-v2.json")).text();
+    const segHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(segText));
+    const segHash = [...new Uint8Array(segHashBuf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    check("Harder daily: puzzles-v2.json matches its segment pin (sha256)",
+      segHash === "53c1419d78dff3706de51f29d7e6743d904ca50f0bca1b64e63537e92fc3acaa", segHash);
   }
 
   // --- Summary ---
