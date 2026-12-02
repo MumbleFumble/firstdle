@@ -2091,6 +2091,19 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
         const swGuard = makeControllerReloadGuard(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", () =>
           onControllerChange(swGuard, () => window.location.reload(), navigator.serviceWorker.controller));
+        // Worker-side rescue handshake (inc-046): a newly activated
+        // worker asks open clients to acknowledge the update before
+        // it navigates any client that stays silent. A page that
+        // can send this ack has live update hooks (the
+        // controllerchange reload above) and is handling the update
+        // itself, so the worker leaves it alone.
+        navigator.serviceWorker.addEventListener("message", (event) => {
+          if (event.data && event.data.type === "firstdle-update-available" && navigator.serviceWorker.controller) {
+            try {
+              navigator.serviceWorker.controller.postMessage({ type: "firstdle-update-ack", version: event.data.version });
+            } catch (_) { /* the ack is best-effort */ }
+          }
+        });
         const registerSW = () => navigator.serviceWorker.register("sw.js")
           .then((registration) => watchRegistrationUpdates(registration, document, window))
           .catch(() => {});

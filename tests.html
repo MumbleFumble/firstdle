@@ -542,7 +542,7 @@
       imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
       `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v16)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v17)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v15 must end up with exactly the firstdle-v16
-  // shell (plus the precached exhibit photos) and no v15 cache. ---
+  // populated firstdle-v16 must end up with exactly the firstdle-v17
+  // shell (plus the precached exhibit photos) and no v16 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -685,9 +685,12 @@
         addEventListener: (type, fn) => { env.listeners[type] = fn; },
         skipWaiting: () => {},
         location: { href: SW_BASE },
-        clients: { claim: async () => {} },
+        clients: { claim: async () => {}, matchAll: async () => env.windowClients.slice() },
         registration: { unregister: async () => { env.unregistered = true; return true; } },
       };
+      env.windowClients = [];
+      env.timers = [];
+      env.setTimeout = (fn) => { env.timers.push(fn); };
       env.Request = class { constructor(url, opts) { this.url = url; this.cache = opts && opts.cache; } };
       return env;
     }
@@ -697,32 +700,71 @@
       if (waited) await waited;
     }
     function loadWorker(source, env) {
-      new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
+      new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v15": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v16": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v16") ? [...envH.stores.get("firstdle-v16").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v17") ? [...envH.stores.get("firstdle-v17").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v15 is replaced by exactly the firstdle-v16 shell + precached photos, and an offline shell fetch is served from v16",
-      !namesAfter.includes("firstdle-v15") && namesAfter.includes("firstdle-v16") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v16 is replaced by exactly the firstdle-v17 shell + precached photos, and an offline shell fetch is served from v17",
+      !namesAfter.includes("firstdle-v16") && namesAfter.includes("firstdle-v17") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v16 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v16 network copy, not the seeded v15 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v17 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v17 network copy, not the seeded v16 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
     check("Navigation requests are answered with the cached './' document (deploy-001, plan pitfall 2)",
       !!navResp && navResp.body === "NET:" + new URL("./", SW_BASE).href,
       `offline navigation to /some/deep/link served: ${navResp ? navResp.body : "(no response)"} — the precached root document, not a network fetch`);
+
+    // --- Worker-side update rescue (inc-046): on a genuine version
+    // change the activating worker notices open clients, gives
+    // healthy builds a grace window to acknowledge (their own hooks
+    // are handling it), and navigates only the silent survivors. ---
+    function makeWindowClient(env, id, url) {
+      const client = { id, url, type: "window", messages: [], navigations: [],
+        postMessage(msg) { this.messages.push(msg); },
+        navigate(u) { this.navigations.push(u); return Promise.resolve(this); } };
+      env.windowClients.push(client);
+      return client;
+    }
+    const envR = makeSwEnv({ "firstdle-v16": SHELL_KEYS });
+    const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
+    const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
+    const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
+    loadWorker(swSource2, envR);
+    await dispatch(envR, "install");
+    const actR = dispatch(envR, "activate");
+    for (let i = 0; i < 100 && envR.timers.length === 0; i++) await Promise.resolve();
+    envR.listeners.message({ data: { type: "firstdle-update-ack" }, source: healthyR });
+    envR.windowClients = envR.windowClients.filter(c => c !== goneR);
+    envR.timers.forEach(fn => fn());
+    await actR;
+    check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v17") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
+      `navigations: ${JSON.stringify(stuckR.navigations)}`);
+    check("Rescue: an acknowledging client and a client that went away are never navigated",
+      healthyR.navigations.length === 0 && goneR.navigations.length === 0 && healthyR.messages.length === 1,
+      "the ack handshake + disappearance cover healthy builds; only the stuck client needed the worker");
+    const envFI = makeSwEnv({});
+    const freshFI = makeWindowClient(envFI, "c-fresh", SW_BASE);
+    loadWorker(swSource2, envFI);
+    await dispatch(envFI, "install");
+    await dispatch(envFI, "activate");
+    check("Rescue: a first install navigates nobody and sends no notices",
+      freshFI.navigations.length === 0 && freshFI.messages.length === 0 && envFI.timers.length === 0,
+      "no superseded cache was deleted, so the rescue never ran");
 
     const envI = makeSwEnv({});
     let imgFetches = 0;
@@ -751,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1437,6 +1479,18 @@
       rule.includes("color: var(--ink-soft)") && rule.includes("background: var(--surface)") &&
       cssText.includes("#daily-btn:disabled:hover, #play-again-btn:disabled:hover"),
       ruleAt >= 0 ? "scoped :disabled rule + hover-neutraliser present for both daily controls" : "rule not found");
+  }
+
+  // --- Worker-side rescue handshake, page half (inc-046): the page
+  // acknowledges the worker's update notice so the worker never
+  // navigates a client whose own hooks are handling the update. ---
+  {
+    const scriptSrcR = await (await fetch("script.js")).text();
+    check("Rescue handshake: the bootstrap acks the worker's update notice through the live controller",
+      scriptSrcR.includes('event.data.type === "firstdle-update-available"') &&
+      scriptSrcR.includes('postMessage({ type: "firstdle-update-ack", version: event.data.version })') &&
+      scriptSrcR.includes('navigator.serviceWorker.addEventListener("message"'),
+      "page half of the inc-046 handshake; the worker half is covered behaviourally in the SW simulation");
   }
 
   // --- Summary ---

@@ -20,7 +20,7 @@
 // caches. Image precaching is best-effort per file: a missing
 // photograph must never fail the shell install.
 
-const CACHE_NAME = "firstdle-v16";
+const CACHE_NAME = "firstdle-v17";
 const SHELL = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "images.json"];
 // Exhibit photographs for 2026-11-30 .. 2026-12-07 (today + 7 days
 // from the inc-038 batch), generated from puzzles.json + images.json.
@@ -112,16 +112,95 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names
-      .filter((n) => n.startsWith("firstdle-") && n !== CACHE_NAME)
-      .map((n) => caches.delete(n)));
+    const superseded = names.filter((n) => n.startsWith("firstdle-") && n !== CACHE_NAME);
+    await Promise.all(superseded.map((n) => caches.delete(n)));
     await self.clients.claim();
+    // Worker-side rescue (inc-046): only when this activation
+    // genuinely replaced an older version. A first install deletes
+    // nothing and navigates nobody.
+    if (superseded.length > 0) await rescueStaleClients();
   })());
 });
+
+// --- Worker-side update rescue (inc-046) ---
+// Page-side reload hooks (inc-040/045) only exist on healthy page
+// builds. A client running an old or broken build can sit on a
+// stale shell while its worker updates silently behind it, so the
+// guarantee also lives here: on a genuine version change, open
+// window clients are given a short window to handle the update
+// themselves, and any client that neither acknowledges nor goes
+// away is navigated back to its own URL by the worker.
+//
+// Dedupe (design reviewed with Claude, inc-046): healthy current
+// builds acknowledge the notice below through the worker's
+// "message" event — "my own hooks are handling this" — and are
+// never navigated. A client that reloads itself or closes
+// disappears from the second matchAll and is likewise left alone.
+// Only a client that is still open, still on the same client id,
+// and silent after the grace window is navigated. The navigate is
+// fired WITHOUT awaiting it: a navigation fetch is held until
+// activation completes, so awaiting it inside waitUntil would
+// deadlock. The target URL carries an fdv query marker (a bare
+// #hash would make navigate() a same-document no-op — Firstdle
+// uses #last) while preserving the client's own hash. Navigating
+// an uncontrolled client, or on a browser without
+// WindowClient.navigate (feature-detected; some Safari builds
+// reject), fails silently — those clients keep the page-hook path
+// and the next launch.
+const UPDATE_RESCUE_DELAY_MS = 1000;
+const ackedClientIds = new Set();
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "firstdle-update-ack" && event.source && event.source.id) {
+    ackedClientIds.add(event.source.id);
+  }
+});
+async function rescueStaleClients() {
+  if (!self.clients || typeof self.clients.matchAll !== "function") return;
+  let before;
+  try { before = await self.clients.matchAll({ type: "window", includeUncontrolled: true }); }
+  catch (_) { return; }
+  if (!before.length) return;
+  const snapshot = new Map(before.map((c) => [c.id, c]));
+  for (const client of before) {
+    try { client.postMessage({ type: "firstdle-update-available", version: CACHE_NAME }); } catch (_) {}
+  }
+  await new Promise((resolve) => setTimeout(resolve, UPDATE_RESCUE_DELAY_MS));
+  let after;
+  try { after = await self.clients.matchAll({ type: "window", includeUncontrolled: true }); }
+  catch (_) { return; }
+  const stillOpen = new Set(after.map((c) => c.id));
+  for (const [id, client] of snapshot) {
+    if (ackedClientIds.has(id) || !stillOpen.has(id)) continue;
+    if (typeof client.navigate !== "function") continue;
+    try {
+      const target = new URL(client.url);
+      target.searchParams.set("fdv", CACHE_NAME.replace("firstdle-", ""));
+      const nav = client.navigate(target.href);
+      if (nav && typeof nav.catch === "function") nav.catch(() => {});
+    } catch (_) { /* an un-navigable client is left to its next launch */ }
+  }
+}
+
+// Discovery assist (inc-046): a long-lived tab that never
+// navigates may never trigger a browser update check, so the
+// activate-side rescue never gets a chance to run. Runtime fetches
+// (photographs not yet cached are the common case) poke a
+// throttled registration.update() — at most once an hour per
+// worker lifetime; the timestamp resets when the worker restarts,
+// which only ever makes the check slightly eager, never absent.
+let lastUpdateCheck = 0;
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
+  const now = Date.now();
+  if (now - lastUpdateCheck > 60 * 60 * 1000 && self.registration && typeof self.registration.update === "function") {
+    lastUpdateCheck = now;
+    try {
+      const p = self.registration.update();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) { /* update checks are best-effort */ }
+  }
   const key = toKey(request.url);
   // Navigation requests are answered with the precached root
   // document: the app is a single page, and a deep link or a
