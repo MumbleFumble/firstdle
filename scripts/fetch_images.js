@@ -86,7 +86,32 @@ const QUERIES = {
   "Transistor": "first transistor Bell Labs 1947",
   "Video Game Console": "Magnavox Odyssey console",
   "World Wide Web": "World Wide Web first web server NeXT",
-  "iPhone": "iPhone first generation 2007"
+  "iPhone": "iPhone first generation 2007",
+  // Batch 2 (inc-050): the uncovered items of 2026-12-02/03, both modes.
+  "Compound Microscope": "antique compound microscope brass",
+  "Mechanical Calculator": "mechanical calculator arithmometer",
+  "Artificial Satellite": "Sputnik 1 satellite",
+  "LED": "light emitting diode LED close up",
+  "Aspirin": "aspirin tablets Bayer",
+  "Vacuum Tube": "vacuum tube valve amplifier",
+  "Atomic Clock": "atomic clock laboratory caesium",
+  "Solar Cell": "silicon solar cell wafer photovoltaic",
+  "Audio Cassette": "compact cassette tape",
+  "Dynamic RAM": "random access memory module DIMM",
+  "Barcode": "barcode close up label",
+  "Spreadsheet": "VisiCalc spreadsheet computer screen",
+  "Elevator": "elevator doors interior lift",
+  "Bluetooth": "Bluetooth headset wireless",
+  "Graphene": "graphene aerogel sample",
+  "Braille": "braille book fingers reading",
+  "Mechanical Reaper": "McCormick reaper",
+  "Bunsen Burner": "Bunsen burner flame laboratory",
+  "Internal Combustion Engine": "car engine block motor bay",
+  "Celluloid": "celluloid",
+  "Barbed Wire": "barbed wire fence close up",
+  "Dialysis Machine": "hemodialysis machine patient treatment",
+  "Instant Camera": "Polaroid instant camera",
+  "Electronic Computer (ENIAC)": "ENIAC computer 1946"
 };
 // Titles that are not recognisable photographs of the item itself.
 const BAD_TITLE = /\b(diagram|map|logo|wordmark|trademark|icon|symbol|schematic|chart|graph|poster|sign|flag|coat of arms|timeline|blueprint)\b/i;
@@ -242,8 +267,8 @@ function check() {
 
 async function suggest(only) {
   const candidates = readJson(CANDIDATES_JSON, {});
-  for (const name of BATCH) {
-    if (only && !only.has(name)) continue;
+  const names = only ? [...only] : BATCH;
+  for (const name of names) {
     const query = QUERIES[name] || name;
     const search = await api({ action: "query", list: "search", srnamespace: "6", srlimit: "10", srsearch: `${query} filetype:bitmap` });
     const titles = ((search.query && search.query.search) || []).map((r) => r.title).filter((t) => !BAD_TITLE.test(t));

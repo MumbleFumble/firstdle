@@ -11,11 +11,47 @@
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:On_December_17th,_1903,_the_Wright_Brothers_had_3_historic_flights,_becoming_the_first_men_to_fly_a_controlled,_powered_airplane_(493acd59-1dd8-b71c-075a-8f079a8c42af).JPG"
   },
+  "Artificial Satellite": {
+    "file": "img/artificial-satellite.webp",
+    "credit": "U.S. Air Force photo",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Sputnik_1.jpg"
+  },
+  "Aspirin": {
+    "file": "img/aspirin.webp",
+    "credit": "Unknown author",
+    "licence": "CC BY 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Box_of_aspirin_tablets,_London,_England,_1949-1966_Wellcome_L0058543.jpg"
+  },
+  "Atomic Clock": {
+    "file": "img/atomic-clock.webp",
+    "credit": "Richard Ash",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mk._1_caesium_clock_ScienceMuseum_(21007479106).jpg"
+  },
+  "Audio Cassette": {
+    "file": "img/audio-cassette.webp",
+    "credit": "theilr",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Compact_Cassette_closeup_-_tape_guides,_leader_tape,_pressure_pads.jpg"
+  },
   "Automobile": {
     "file": "img/automobile.webp",
     "credit": "DaimlerChrysler AG",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Patent-Motorwagen_Nr.1_Benz_2.jpg"
+  },
+  "Barbed Wire": {
+    "file": "img/barbed-wire.webp",
+    "credit": "0x010C",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2015-04_barbed_wire_close-up.JPG"
+  },
+  "Barcode": {
+    "file": "img/barcode.webp",
+    "credit": "allen watkin from London, UK",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Barcode_(2409057265).jpg"
   },
   "Bicycle": {
     "file": "img/bicycle.webp",
@@ -23,11 +59,71 @@
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg"
   },
+  "Bluetooth": {
+    "file": "img/bluetooth.webp",
+    "credit": "This image is a work by Wikipedia and Wikimedia Commons user C.Suthorn. When reusing, credit me as described in the Lice",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Bluetooth_wireless_headset_charging_case_02.jpg"
+  },
+  "Braille": {
+    "file": "img/braille.webp",
+    "credit": "https://www.flickr.com/photos/fotoblasete/ username:antonioxalonso",
+    "licence": "CC BY 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:A_person_reading_a_braille_book.jpg"
+  },
+  "Bunsen Burner": {
+    "file": "img/bunsen-burner.webp",
+    "credit": "Jason Woodhead",
+    "licence": "CC BY 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:BUNSEN_BURNER_(5813833530).jpg"
+  },
+  "Celluloid": {
+    "file": "img/celluloid.webp",
+    "credit": "Marcel Oosterwijk from Amsterdam, The Netherlands",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Old_celluloid_film_rolls_(5201105455).jpg"
+  },
+  "Compound Microscope": {
+    "file": "img/compound-microscope.webp",
+    "credit": "Daderot",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:1850-1880,_Nachet_small_brass_chest_microscope,_Nachet_%26_Son,_France,_compound_microscope_-_Golub_Collection_of_Antique_Microscopes_-_DSC04716.JPG"
+  },
   "Credit Card": {
     "file": "img/credit-card.webp",
     "credit": "Inlineprogramming",
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Frank_and_seder_celluloid_credit_card_2.png"
+  },
+  "Dialysis Machine": {
+    "file": "img/dialysis-machine.webp",
+    "credit": "Jonas@sodratornet.se",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Dialog-dialysis-machine-b-braun.jpg"
+  },
+  "Dynamic RAM": {
+    "file": "img/dynamic-ram.webp",
+    "credit": "Mister rf",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:SDRAM_128MB_133MHz.jpg"
+  },
+  "Electronic Computer (ENIAC)": {
+    "file": "img/electronic-computer-eniac.webp",
+    "credit": "Unidentified U.S. Army photographer",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Classic_shot_of_the_ENIAC_(full_resolution).jpg"
+  },
+  "Elevator": {
+    "file": "img/elevator.webp",
+    "credit": "阿道",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Gate_of_the_elevator_hall_at_Mandarin_Oriental,_Taipei_15F.jpg"
+  },
+  "Graphene": {
+    "file": "img/graphene.webp",
+    "credit": "Nathan Guisinger, EMMD Group, Argonne National Laboratory",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Graphene-epitaxial.jpg"
   },
   "Helicopter": {
     "file": "img/helicopter.webp",
@@ -41,11 +137,29 @@
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Hot_air_balloon_and_moon.jpg"
   },
+  "Instant Camera": {
+    "file": "img/instant-camera.webp",
+    "credit": "Yuri Litvinenko / 30pin",
+    "licence": "CC BY 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Polaroid_636_Close_Up_instant_camera.jpg"
+  },
+  "Internal Combustion Engine": {
+    "file": "img/internal-combustion-engine.webp",
+    "credit": "CZmarlin — Christopher Ziemnowicz, releases all rights but a photo credit would be appreciated if this image is used any",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:1969_AMC_AMX_with_bare_engine_block.jpg"
+  },
   "Internet (ARPANET)": {
     "file": "img/internet-arpanet.webp",
     "credit": "nn",
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Honeywell_DDP_516_(I197205).png"
+  },
+  "LED": {
+    "file": "img/led.webp",
+    "credit": "Mister rf",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Red_LED.jpg"
   },
   "Laser": {
     "file": "img/laser.webp",
@@ -58,6 +172,18 @@
     "credit": "KMJ",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Gluehlampe_01_KMJ.jpg"
+  },
+  "Mechanical Calculator": {
+    "file": "img/mechanical-calculator.webp",
+    "credit": "Daderot",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Tomas_De_Colmer_Arithmometer,_1821_-_Ridai_Museum_of_Modern_Science,_Tokyo_-_DSC07591.JPG"
+  },
+  "Mechanical Reaper": {
+    "file": "img/mechanical-reaper.webp",
+    "credit": "Unknown author Unknown author",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Cyrus_McCormick%27s_reaper.jpg"
   },
   "Microwave Oven": {
     "file": "img/microwave-oven.webp",
@@ -100,6 +226,18 @@
     "credit": "Nikodem Nijaki",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Vesta_sewing_machine_IMGP0718.jpg"
+  },
+  "Solar Cell": {
+    "file": "img/solar-cell.webp",
+    "credit": "Georg Slickers",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Photovoltaic-array_detail_20060626_580.jpg"
+  },
+  "Spreadsheet": {
+    "file": "img/spreadsheet.webp",
+    "credit": "User:Gortu",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Visicalc.png"
   },
   "Steam Engine": {
     "file": "img/steam-engine.webp",
@@ -148,6 +286,12 @@
     "credit": "Sammlung der Medien und Wissenschaft",
     "licence": "CC BY 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Olympia_Simplex.jpg"
+  },
+  "Vacuum Tube": {
+    "file": "img/vacuum-tube.webp",
+    "credit": "Hannes Grobe",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Tube_amplifier_with_KT66.jpg"
   },
   "Video Game Console": {
     "file": "img/video-game-console.webp",
