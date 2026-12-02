@@ -542,7 +542,7 @@
       imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
       `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v17)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v18)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v16 must end up with exactly the firstdle-v17
-  // shell (plus the precached exhibit photos) and no v16 cache. ---
+  // populated firstdle-v17 must end up with exactly the firstdle-v18
+  // shell (plus the precached exhibit photos) and no v17 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v16": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v17": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v17") ? [...envH.stores.get("firstdle-v17").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v18") ? [...envH.stores.get("firstdle-v18").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v16 is replaced by exactly the firstdle-v17 shell + precached photos, and an offline shell fetch is served from v17",
-      !namesAfter.includes("firstdle-v16") && namesAfter.includes("firstdle-v17") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v17 is replaced by exactly the firstdle-v18 shell + precached photos, and an offline shell fetch is served from v18",
+      !namesAfter.includes("firstdle-v17") && namesAfter.includes("firstdle-v18") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v17 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v17 network copy, not the seeded v16 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v18 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v18 network copy, not the seeded v17 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v16": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v17": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v17") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v18") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1009,12 +1009,22 @@
   {
     const telItem = INVENTIONS.find(i => i.name === "Telephone");
     const bulbItem = INVENTIONS.find(i => i.name === "Light Bulb");
-    check("Prior Art: accession numbers are deterministic, item-derived, in the record's form",
+    check("Prior Art: accession numbers are name-hash catalogue numbers — same form, no year information (inc-049)",
+      /^No\. \d{4}-\d{3}$/.test(accessionFor(telItem)) &&
       accessionFor(telItem) === accessionFor({ name: "Telephone", year: 1876 }) &&
-      /^No\. 1876-\d{3}$/.test(accessionFor(telItem)) &&
+      accessionFor({ name: "Telephone", year: 1066 }) === accessionFor(telItem) &&
+      accessionFor({ name: "Telephone", year: 2999 }) === accessionFor(telItem) &&
+      !accessionFor(telItem).includes("1876") && !accessionFor(bulbItem).includes("1879") &&
       accessionFor(telItem) !== accessionFor(bulbItem) &&
-      accessionFor({ name: "Not In Dataset", year: 2000 }) === "No. 2000-000",
-      `Telephone: ${accessionFor(telItem)}; Light Bulb: ${accessionFor(bulbItem)} (year + dataset serial)`);
+      new Set(INVENTIONS.map(i => accessionFor(i))).size === INVENTIONS.length,
+      `Telephone: ${accessionFor(telItem)}; Light Bulb: ${accessionFor(bulbItem)} (FNV-1a of the name only — identical for any year field, distinct per item)`);
+    check("Leak audit (inc-049): a photoless card's FRONT carries neither its year nor its yearNote claim",
+      ["Telephone", "Email", "Compound Microscope", "Printing Press"].every(n => {
+        const it = INVENTIONS.find(i => i.name === n);
+        const front = buildCardHTML(it, 1).split("card-back")[0];
+        return !front.includes(String(it.year)) && !front.includes("spec-claim") && front.includes(accessionFor(it));
+      }),
+      "front = name + photo/spec window (name only) + plaque + hash accession; the claim and the digits live on the aria-hidden back");
     check("Prior Art: plate initials come from the name's first two words",
       buildInitials("Light Bulb") === "LB" && buildInitials("Telephone") === "T" &&
       buildInitials("Hot Air Balloon") === "HA" && buildInitials("Post-it Note") === "PN",
@@ -1024,7 +1034,7 @@
       cardB.includes(accessionFor(bulbItem)) &&
       cardB.includes('class="photo-window is-spec"') && cardB.includes('class="spec-name">Light Bulb<') &&
       cardB.includes('class="spec-claim"') &&
-      cardB.includes('class="plaque">Light Bulb<') && cardB.includes('class="accession-line">No. 1879-') &&
+      cardB.includes('class="plaque">Light Bulb<') && cardB.includes('class="accession-line">No. ') && !cardB.includes("No. 1879-") && !cardB.split("card-back")[0].includes("spec-claim") &&
       cardB.includes('class="earliest-tag" aria-hidden="true" hidden>★ EARLIEST<') &&
       !cardB.includes("NO PLATE ON FILE") && !cardB.includes("FIG.") && !cardB.includes("tick"),
       "inc-039 fix2: FIG. numbers and ticks deleted; the tag sits in the accession margin; the window is a specification drawing, never a 'missing' signal");
@@ -1077,7 +1087,7 @@
       plateCard.includes('photo-window is-spec') && plateCard.includes('class="spec-name">Telephone<') && !plateCard.includes("plate-img"),
       "same geometry either way; the img is decorative (alt=\"\") inside the labelled button");
     check("Photos: the fallback plate is renderable on demand (the img error path)",
-      plateInnerHTML(bulbItem2, 1, true).hasPhoto === false && plateInnerHTML(bulbItem2, 1, true).html.includes('class="spec-window"') && plateInnerHTML(bulbItem2, 1, true).html.includes('class="spec-claim"') &&
+      plateInnerHTML(bulbItem2, 1, true).hasPhoto === false && plateInnerHTML(bulbItem2, 1, true).html.includes('class="spec-window"') && !plateInnerHTML(bulbItem2, 1, true).html.includes('class="spec-claim"') && plateInnerHTML(bulbItem2, 1, true).html.includes('class="spec-name"') &&
       plateInnerHTML(bulbItem2, 1, false).hasPhoto === true,
       "forcePlate renders the typographic plate even when a photo exists");
     check("Photos: footer credits assemble from the sidecar for exactly the items with photos",

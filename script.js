@@ -1889,9 +1889,18 @@ function resolveTheme(stored, osDark) {
 // item itself: its year plus its serial (dataset position), in the
 // design record's form — e.g. "No. 1876-010".
 function accessionFor(item) {
-  const idx = INVENTIONS.findIndex(inv => inv.name === item.name);
-  const serial = idx >= 0 ? idx + 1 : 0;
-  return `No. ${item.year}-${String(serial).padStart(3, "0")}`;
+  // Catalogue number (corrected inc-049): derived ONLY from a
+  // stable hash of the item's name (the FNV-1a of seedFromDate) —
+  // never from its year. The previous form printed the year
+  // outright, and its second half was the item's dataset index,
+  // which ranks items by year because the dataset is year-ordered:
+  // both halves leaked the answer before the pick. Same name →
+  // same number on every day and in every mode; the two parts are
+  // independent slices of the one hash.
+  const h = seedFromDate(String(item && item.name ? item.name : ""));
+  const part1 = 1000 + (h % 9000);
+  const part2 = String((h >>> 13) % 1000).padStart(3, "0");
+  return `No. ${part1}-${part2}`;
 }
 // The typographic plate's initials: the first letters of the item
 // name's first two words.
@@ -2001,9 +2010,13 @@ function plateInnerHTML(item, fig, forcePlate) {
   if (entry) {
     return { hasPhoto: true, html: `<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" width="480" height="360" decoding="async">` };
   }
-  const full = findDatasetItem(item);
-  const claim = full && full.yearNote ? full.yearNote : "";
-  return { hasPhoto: false, html: `<span class="spec-window"><span class="spec-name">${escapeHTML(item.name)}</span>${claim ? `<span class="spec-claim">${escapeHTML(claim)}</span>` : ""}</span>` };
+  // Front face (inc-049 leak fix): the specification window shows
+  // the item's NAME only. It used to also print the item's
+  // yearNote as a "claim" — but the notes are about the year (16 of
+  // 150 state it outright, most of the rest bracket it), so the
+  // front was giving the answer away for every photoless item. The
+  // claim now lives on the back face only (see backMediaHTML).
+  return { hasPhoto: false, html: `<span class="spec-window"><span class="spec-name">${escapeHTML(item.name)}</span></span>` };
 }
 // The back window's media: the cyanotype variant of the same photo
 // (img/<slug>-cy.webp, from the same build step), or the navy window
@@ -2014,7 +2027,13 @@ function backMediaHTML(item) {
     const cy = entry.file.replace(/\.webp$/, "-cy.webp");
     return `<img class="plate-img" src="${escapeHTML(cy)}" alt="" width="480" height="360" decoding="async">`;
   }
-  return `<span class="spec-window"></span>`;
+  // Back face (inc-049): the specification window carries the
+  // name and the yearNote claim here, where the face is
+  // aria-hidden until the reveal — the typographic plate keeps its
+  // full text, just on the side that cannot leak it.
+  const full = findDatasetItem(item);
+  const claim = full && full.yearNote ? full.yearNote : "";
+  return `<span class="spec-window"><span class="spec-name">${escapeHTML(item.name)}</span>${claim ? `<span class="spec-claim">${escapeHTML(claim)}</span>` : ""}</span>`;
 }
 // The footer credit lines for the two items on screen: one entry per
 // item that has a photograph, assembled from the sidecar (never
