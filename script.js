@@ -635,40 +635,62 @@ function runIsComplete(modeValue, roundValue) {
 
 // Pick a Free Play/Practice pair in the selected band from the given
 // pool (the whole dataset, or one theme's items). Fallback ladder
-// (inc-017, extended inc-019): (i) random attempts with band +
-// no-repeat; (ii) a random pick from the unused in-band pairs;
-// (iii) relax the NO-REPEAT rule only — needs at least 2 in-band pairs
-// to alternate between; (iv) relax the BAND — only when the in-band
-// pool is empty or a single used-up pair — serving an in-pool pair
-// from any band, unused first; (v) throw if the pool has < 2 items.
-// The pool (theme) is NEVER relaxed. Always terminates.
+// (inc-017, extended inc-019; photo preference + item freshness
+// inc-047): (i) random attempts with band + no-repeat — an item is
+// never repeated within a run while fresh pairs exist, and a pair
+// with BOTH items photographed is served the moment one is sampled
+// (otherwise the best-coverage fresh candidate sampled is kept);
+// (ii) a pick from the unused in-band pairs, fresh items first,
+// always preferring the most-photographed pairs available;
+// (iii) relax the NO-REPEAT rule only — needs at least 2 in-band
+// pairs to alternate between; (iv) relax the BAND — only when the
+// in-band pool is empty or a single used-up pair — serving an
+// in-pool pair from any band, unused first; (v) throw if the pool
+// has < 2 items. The pool (theme) is NEVER relaxed. The photograph
+// preference never relaxes anything either: it only orders the
+// candidates the ladder already allows. Always terminates.
 function pickFreePlayPair(rng, used, band, lastPairKey, poolItems) {
   const pool = poolItems || INVENTIONS;
   if (pool.length < 2) throw new Error("pickFreePlayPair: fewer than 2 items in the pool");
+  const coverCount = (pair) => (imageFor(pair[0]) ? 1 : 0) + (imageFor(pair[1]) ? 1 : 0);
+  const usedItems = new Set();
+  used.forEach((k) => { const parts = k.split("|"); if (parts[0]) usedItems.add(parts[0]); if (parts[1]) usedItems.add(parts[1]); });
+  const itemsFresh = (pair) => !usedItems.has(pair[0].name) && !usedItems.has(pair[1].name);
+  const servePair = (pair) => {
+    used.add(pairKey(pair[0], pair[1]));
+    return rng() < 0.5 ? pair : [pair[1], pair[0]];
+  };
+  let best = null;
   for (let attempt = 0; attempt < 1000; attempt++) {
     const ca = pool[Math.floor(rng() * pool.length)];
     const cb = pool[Math.floor(rng() * pool.length)];
     if (ca === cb) continue;
     if (difficultyBand(ca, cb) !== band) continue;
-    const k = pairKey(ca, cb);
-    if (used.has(k)) continue;
-    used.add(k);
-    return rng() < 0.5 ? [ca, cb] : [cb, ca];
+    if (used.has(pairKey(ca, cb))) continue;
+    const pair = [ca, cb];
+    if (!itemsFresh(pair)) continue;
+    if (coverCount(pair) === 2) return servePair(pair);
+    if (!best || coverCount(pair) > coverCount(best)) best = pair;
   }
+  if (best) return servePair(best);
   const serve = (candidates) => {
-    const [a, b] = candidates[Math.floor(rng() * candidates.length)];
-    used.add(pairKey(a, b));
-    return rng() < 0.5 ? [a, b] : [b, a];
+    const maxCover = Math.max(...candidates.map(coverCount));
+    const top = candidates.filter((pair) => coverCount(pair) === maxCover);
+    return servePair(top[Math.floor(rng() * top.length)]);
   };
   const allPairs = poolPairs(pool);
   const inBand = allPairs.filter(([a, b]) => difficultyBand(a, b) === band);
   const unusedInBand = inBand.filter(([a, b]) => !used.has(pairKey(a, b)));
+  const freshInBand = unusedInBand.filter(itemsFresh);
+  if (freshInBand.length) return serve(freshInBand);
   if (unusedInBand.length) return serve(unusedInBand);
   if (inBand.length >= 2) {
     const notLast = inBand.filter(([a, b]) => pairKey(a, b) !== lastPairKey);
     return serve(notLast.length ? notLast : inBand);
   }
   const unusedAny = allPairs.filter(([a, b]) => !used.has(pairKey(a, b)));
+  const freshAny = unusedAny.filter(itemsFresh);
+  if (freshAny.length) return serve(freshAny);
   if (unusedAny.length) return serve(unusedAny);
   const notLastAny = allPairs.filter(([a, b]) => pairKey(a, b) !== lastPairKey);
   return serve(notLastAny.length ? notLastAny : allPairs);
