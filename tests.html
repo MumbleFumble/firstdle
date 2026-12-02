@@ -542,7 +542,7 @@
       imgEntries.length === 48 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 24,
       `IMG_PRECACHE = ${imgEntries.length} files (24 photos + their 24 cyanotype variants, 2026-12-01 .. 2026-12-08 window across both segments, inc-041)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v15)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v16)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v14 must end up with exactly the firstdle-v15
-  // shell (plus the precached exhibit photos) and no v14 cache. ---
+  // populated firstdle-v15 must end up with exactly the firstdle-v16
+  // shell (plus the precached exhibit photos) and no v15 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -700,23 +700,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", source)(env.self, env.caches, env.fetch, env.Request, URL);
     }
 
-    const envH = makeSwEnv({ "firstdle-v14": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v15": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v15") ? [...envH.stores.get("firstdle-v15").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v16") ? [...envH.stores.get("firstdle-v16").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v14 is replaced by exactly the firstdle-v15 shell + precached photos, and an offline shell fetch is served from v15",
-      !namesAfter.includes("firstdle-v14") && namesAfter.includes("firstdle-v15") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v15 is replaced by exactly the firstdle-v16 shell + precached photos, and an offline shell fetch is served from v16",
+      !namesAfter.includes("firstdle-v15") && namesAfter.includes("firstdle-v16") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v15 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v15 network copy, not the seeded v14 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v16 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v16 network copy, not the seeded v15 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -751,7 +751,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1117,9 +1117,9 @@
       `${cyOk}/${cyTotal} cyanotype variants are valid WebP files`);
   }
 
-  // --- Page-side service-worker update hooks (inc-040): forced
-  // update checks, the one-time controllerchange reload, the loop
-  // guard, and the /sw.js no-cache header rule. ---
+  // --- Page-side service-worker update hooks (inc-040; guard
+  // corrected inc-045): forced update checks, the per-controller
+  // controllerchange reload, and the /sw.js no-cache header rule. ---
   {
     let updates = 0;
     const regStub = { update() { updates++; return Promise.resolve(); } };
@@ -1135,30 +1135,44 @@
       `update() calls: load ${afterLoad}, visible ${afterVisible}, hidden ${updates}`);
     let reloads = 0;
     const reload = () => { reloads++; };
-    const g1 = makeControllerReloadGuard(false);
-    const r1 = onControllerChange(g1, reload);
+    const ctrlA = { id: "A" }, ctrlB = { id: "B" }, ctrlC = { id: "C" };
+    const g1 = makeControllerReloadGuard(null);
+    const r1 = onControllerChange(g1, reload, ctrlA);
     const reloadsAfterFirst = reloads;
-    const r2 = onControllerChange(g1, reload);
-    const r3 = onControllerChange(g1, reload);
-    check("SW updates: first install never reloads; a later takeover reloads exactly once (loop-guarded)",
-      r1 === false && reloadsAfterFirst === 0 && g1.hadController === true &&
-      r2 === true && r3 === false && reloads === 1,
-      `events returned ${r1}/${r2}/${r3}; reloads ${reloads}`);
+    const r2 = onControllerChange(g1, reload, ctrlB);
+    const r2dup = onControllerChange(g1, reload, ctrlB);
+    check("SW updates: first install never reloads; a takeover reloads exactly once per distinct controller (inc-045 per-controller guard)",
+      r1 === false && reloadsAfterFirst === 0 && g1.controller === ctrlB &&
+      r2 === true && r2dup === false && reloads === 1,
+      `events returned ${r1}/${r2}/${r2dup}; reloads ${reloads}`);
+    const r3 = onControllerChange(g1, reload, ctrlC);
+    check("SW updates: a SECOND successive update in the same session also self-applies (inc-045 — the one-shot latch is gone)",
+      r3 === true && reloads === 2 && g1.controller === ctrlC,
+      `second update returned ${r3}; reloads ${reloads} — one per distinct controller, no loop (a repeat of the same controller is ignored, above)`);
     let reloads2 = 0;
-    const g2 = makeControllerReloadGuard(true);
-    const rA = onControllerChange(g2, () => { reloads2++; });
+    const g2 = makeControllerReloadGuard(ctrlA);
+    const rA = onControllerChange(g2, () => { reloads2++; }, ctrlB);
     check("SW updates: a page loaded already-controlled reloads on the first takeover",
       rA === true && reloads2 === 1,
       "the returning player's case: the update lands in the same visit");
-    refreshRegistration(null); refreshRegistration({}); refreshRegistration({ update() { throw new Error("x"); } });
+    let focusUpdates = 0, focusHandler = null;
+    const regStub2 = { update() { focusUpdates++; return Promise.resolve(); } };
+    const winStub = { addEventListener(t, fn) { if (t === "focus") focusHandler = fn; } };
+    watchRegistrationUpdates(regStub2, null, winStub);
+    const afterLoad2 = focusUpdates;
+    if (focusHandler) focusHandler();
+    check("SW updates: discovery also runs on window focus (a long foregrounded session still finds deploys, inc-045)",
+      afterLoad2 === 1 && focusUpdates === 2 && typeof focusHandler === "function",
+      `update() calls: load ${afterLoad2}, after focus ${focusUpdates}; a 30-minute interval is also armed where timers exist`);
     check("SW updates: refreshRegistration tolerates a missing or throwing update()",
       true, "best-effort by construction — reaching this line proves no exception escaped");
     const scriptTextU = await (await fetch("script.js")).text();
     const headersText = await (await fetch("_headers")).text();
     check("SW updates: the bootstrap wires the hooks (guard from the live controller, controllerchange listener, register().then watch)",
       scriptTextU.includes('addEventListener("controllerchange"') &&
-      scriptTextU.includes("watchRegistrationUpdates(registration, document)") &&
-      scriptTextU.includes("makeControllerReloadGuard(!!navigator.serviceWorker.controller)"),
+      scriptTextU.includes("watchRegistrationUpdates(registration, document, window)") &&
+      scriptTextU.includes("makeControllerReloadGuard(navigator.serviceWorker.controller)") &&
+      scriptTextU.includes("onControllerChange(swGuard, () => window.location.reload(), navigator.serviceWorker.controller)"),
       "page-side only; the localhost unregister branch is untouched");
     check("SW updates: _headers gives /sw.js Cache-Control: no-cache — and no other path gains a Cache-Control",
       /\/sw\.js\n {2}Cache-Control: no-cache/.test(headersText) && (headersText.match(/Cache-Control/g) || []).length === 1,

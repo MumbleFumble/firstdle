@@ -1917,26 +1917,38 @@ function imageFor(item) {
   const entry = IMAGE_INDEX[item.name];
   return entry && typeof entry.file === "string" ? entry : null;
 }
-// --- Page-side service-worker update hooks (inc-040) ---
+// --- Page-side service-worker update hooks (inc-040; guard
+// corrected inc-045) ---
 // The worker skipWaits and claims clients, but without page-side
 // help the visit that discovers an update is itself served the old
 // shell. These helpers close that gap: every visit forces an
 // update check, and when a NEW worker takes control of an
-// already-controlled page the page reloads exactly once, landing
-// the player on the new version in the same visit. The first-ever
-// install (no previous controller) must NOT reload, and a reload
-// must never trigger another (the loop guard).
-function makeControllerReloadGuard(hadController) {
-  return { hadController: !!hadController, reloading: false };
+// already-controlled page the page reloads, landing the player on
+// the new version in the same visit. The first-ever install (no
+// previous controller) must NOT reload.
+//
+// inc-045 correction: the inc-040 guard was a one-shot latch for
+// the whole page context — once its single reload was spent (or
+// it had armed on a page loaded uncontrolled), no later update in
+// that context could ever surface, silently. The guard is now
+// keyed to the controller's identity: it reloads exactly once per
+// DISTINCT new controller, so two successive updates in one
+// long-lived session both self-apply, a duplicate event for the
+// same controller is ignored, and no sequence can loop (each
+// reload is tied to a controller object the page has not seen).
+function makeControllerReloadGuard(controller) {
+  return { controller: controller || null };
 }
-function onControllerChange(guard, reload) {
-  if (!guard.hadController) {
-    // First install claiming the page: arm the guard, never reload.
-    guard.hadController = true;
+function onControllerChange(guard, reload, newController) {
+  const next = newController || null;
+  if (guard.controller === null) {
+    // First claim of an uncontrolled page (the first-ever install,
+    // or a page the network served fresh): arm only, never reload.
+    guard.controller = next;
     return false;
   }
-  if (guard.reloading) return false;
-  guard.reloading = true;
+  if (next === null || next === guard.controller) return false;
+  guard.controller = next;
   reload();
   return true;
 }
@@ -1948,12 +1960,23 @@ function refreshRegistration(registration) {
     } catch (_) { /* update checks are best-effort */ }
   }
 }
-function watchRegistrationUpdates(registration, doc) {
+function watchRegistrationUpdates(registration, doc, win) {
   refreshRegistration(registration);
   if (doc && typeof doc.addEventListener === "function") {
     doc.addEventListener("visibilitychange", () => {
       if (doc.visibilityState === "visible") refreshRegistration(registration);
     });
+  }
+  // Discovery beyond load (inc-045): a long-lived foregrounded tab
+  // otherwise gets no further checks until the next visit — a
+  // deploy during the session is then never even discovered.
+  // Refocus and a slow interval close that gap.
+  if (win && typeof win.addEventListener === "function") {
+    win.addEventListener("focus", () => refreshRegistration(registration));
+  }
+  if (typeof setInterval === "function") {
+    const timer = setInterval(() => refreshRegistration(registration), 30 * 60 * 1000);
+    if (timer && typeof timer.unref === "function") timer.unref();
   }
 }
 
@@ -2065,11 +2088,11 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
         // Update hooks (inc-040): reload once when a new worker
         // takes control of an already-controlled page, and force
         // an update check on every visit + visibility return.
-        const swGuard = makeControllerReloadGuard(!!navigator.serviceWorker.controller);
+        const swGuard = makeControllerReloadGuard(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", () =>
-          onControllerChange(swGuard, () => window.location.reload()));
+          onControllerChange(swGuard, () => window.location.reload(), navigator.serviceWorker.controller));
         const registerSW = () => navigator.serviceWorker.register("sw.js")
-          .then((registration) => watchRegistrationUpdates(registration, document))
+          .then((registration) => watchRegistrationUpdates(registration, document, window))
           .catch(() => {});
         if (document.readyState === "complete") registerSW();
         else window.addEventListener("load", registerSW, { once: true });
