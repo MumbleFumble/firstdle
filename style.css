@@ -270,9 +270,6 @@ fieldset.difficulty { border: 1px solid var(--chrome); margin: 14px 0; padding: 
 /* Chronological order after a reveal: the earlier card sits first.
    Applied via flex order (DOM order, ids and indices never change);
    the FLIP slide in script.js covers the visual move. */
-.choices.chrono-swap #choice-a { order: 3; }
-.choices.chrono-swap .vs { order: 2; }
-.choices.chrono-swap #choice-b { order: 1; }
 .pips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: -8px 0 16px; min-height: 12px; }
 .pip { width: 12px; height: 12px; border: 1px solid var(--chrome); border-radius: 50%; background: transparent; }
 .pip.correct { background: var(--on-blue-green); border-color: var(--chrome); }

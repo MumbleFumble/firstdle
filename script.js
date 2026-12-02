@@ -1101,8 +1101,6 @@ function showRound() {
   btnB.disabled = false;
   btnA.className = "choice";
   btnB.className = "choice";
-  const choicesEl = document.querySelector(".choices");
-  if (choicesEl) choicesEl.classList.remove("chrono-swap");
   const timelineEl = document.getElementById("timeline");
   if (timelineEl) timelineEl.hidden = true;
   const gapEl = document.getElementById("timeline-gap");
@@ -1171,18 +1169,6 @@ function refreshMotion() {
 // Land the reveal in its finished state: cancel every animation (the
 // finished state was committed synchronously, so cancelling exposes
 // it), apply the verdict classes if the cue has not fired yet, and
-// The desktop layout breakpoint (mirrors the style.css media
-// query): at desktop sizes the chronological ordering is a
-// fade-swap instead of the FLIP slide (inc-039 fix2).
-const DESKTOP_LAYOUT_QUERY = "(min-width: 641px) and (min-height: 560px)";
-function isDesktopLayout() {
-  try {
-    return typeof matchMedia === "function" && matchMedia(DESKTOP_LAYOUT_QUERY).matches;
-  } catch (_) {
-    return false;
-  }
-}
-
 // focus Next. Idempotent; runs on natural completion and on skip.
 function finalizeReveal(deferFocus) {
   const r = activeReveal;
@@ -1191,7 +1177,6 @@ function finalizeReveal(deferFocus) {
   if (r.disarm) r.disarm();
   r.anims.forEach(a => { try { a.cancel(); } catch (_) {} });
   r.applyVerdict();
-  if (r.doSwap) r.doSwap();
   if (deferFocus) {
     // A Space keyup after a keyboard skip would activate the newly
     // focused button; focus on keyup instead (Claude's catch).
@@ -1239,8 +1224,8 @@ function animateReveal(ctx) {
   const chosenMid = T.press + T.flip / 2;
   const otherAt = T.press + T.flipLag;
   const otherMid = otherAt + T.flip / 2;
-  const slideAt = otherAt + T.flip;
-  const factsAt = slideAt + 160;
+  const faceUpAt = otherAt + T.flip;
+  const factsAt = faceUpAt + 160;
   const anims = [];
   const add = (el, frames, opts) => {
     if (!el || typeof el.animate !== "function") return null;
@@ -1249,30 +1234,10 @@ function animateReveal(ctx) {
     return a;
   };
   const back = { fill: "backwards" };
-  // Ordering into chronological position. Mobile (and everywhere
-  // until inc-039 fix2): FLIP slides — composite order follows
-  // creation order, so the nudge (composite: "add") can sit on top
-  // of the picked card's slide. Desktop (fix2): a fade-swap — the
-  // cards fade out, swap places while invisible (the swap cue fires
-  // doSwap mid-window), and fade back with an 8px drift, so they
-  // never pass through each other.
-  if (ctx.swapFade) {
-    const swapCue = add(ctx.pickedBtn, [], { duration: slideAt + T.slide / 2 });
-    if (swapCue && swapCue.finished) swapCue.finished.then(ctx.doSwap, () => {});
-    ctx.moving.forEach(el => add(el, [
-      { opacity: 1, transform: "translateY(0px)" },
-      { opacity: 0, transform: "translateY(0px)", offset: 0.42 },
-      { opacity: 0, transform: "translateY(8px)", offset: 0.55 },
-      { opacity: 1, transform: "translateY(0px)" },
-    ], { ...back, duration: T.slide, delay: slideAt, easing: "ease-in-out" }));
-  } else {
-    ctx.moving.forEach((el, k) => {
-      const dx = ctx.dxs[k];
-      if (Math.abs(dx) < 0.5) return;
-      add(el, [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
-        { ...back, duration: T.slide, delay: slideAt, easing: "cubic-bezier(.2,.7,.2,1)" });
-    });
-  }
+  // No re-ordering (inc-048): the cards stay where they were dealt
+  // for the whole round — there is deliberately no slide, fade-swap
+  // or order change here. The wrong-pick nudge below uses
+  // composite: "add" so it can sit on top of the flip.
   // Press-in and flip as one effect (identical transform function
   // lists across keyframes, so interpolation never falls back to a
   // matrix and spins the card the wrong way).
@@ -1311,9 +1276,9 @@ function animateReveal(ctx) {
   ctx.textLines.forEach(el => add(el, [{ opacity: 0 }, { opacity: 1 }],
     { ...back, duration: T.line, delay: chosenMid, easing: "ease-out" }));
   add(ctx.timelineLine, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
-    { ...back, duration: T.line, delay: slideAt, easing: "ease-out" });
+    { ...back, duration: T.line, delay: faceUpAt, easing: "ease-out" });
   add(ctx.gapLabel, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0px)" }],
-    { ...back, duration: T.line, delay: slideAt + 60, easing: "ease-out" });
+    { ...back, duration: T.line, delay: faceUpAt + 60, easing: "ease-out" });
   add(ctx.factsEl, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0px)" }],
     { ...back, duration: T.facts, delay: factsAt, easing: "ease-out" });
   // The newest progress pip stamps in.
@@ -1328,8 +1293,8 @@ function handlePick(pickedIndex) {
   const [a, b] = currentPair;
   const earlierItem = a.year < b.year ? a : b;
   // The answer item: the earlier year in First, the later in Last.
-  // Chronology (reveal order, the swap) always follows earlierItem;
-  // only correctness and the verdict tag follow the answer.
+  // Only correctness and the verdict tag follow the answer; the
+  // cards themselves never change places (inc-048).
   const correctItem = runVariant === "last" ? (earlierItem === a ? b : a) : earlierItem;
   const pickedItem = currentPair[pickedIndex];
   const isCorrect = pickedItem === correctItem;
@@ -1401,30 +1366,13 @@ function handlePick(pickedIndex) {
     ? buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, `Correct ${practiceTally.correct} of ${practiceTally.played}. Round ${round}.`)
     : buildOutcomeAnnouncement(currentPair, pickedIndex, score, round, undefined, runVariant));
 
-  // --- Reveal presentation (inc-036) ---
-  const choicesEl = document.querySelector(".choices");
-  const vsEl = choicesEl.querySelector(".vs");
-  const moving = [btnA, vsEl, btnB];
-  // Ordering into chronological position. Mobile: FLIP — measure
-  // before the order is committed, slide from the inverted offsets.
-  // Desktop (inc-039 fix2): the swap is deferred to the fade-swap's
-  // invisible midpoint (doSwap), or snapped by the reduced path /
-  // finalizeReveal.
-  const first = moving.map(el => el.getBoundingClientRect().left);
-  const desktop = isDesktopLayout();
-  let doSwap = () => {};
-  if (earlierItem === b) {
-    if (desktop) doSwap = () => choicesEl.classList.add("chrono-swap");
-    else choicesEl.classList.add("chrono-swap");
-  }
-  const dxs = moving.map((el, k) => first[k] - el.getBoundingClientRect().left);
+  // --- Reveal presentation (inc-036; re-sort removed inc-048) ---
   const waapi = typeof btnA.animate === "function";
   if (motionSetting !== "full" || !waapi) {
     // Reduced motion (or no WAAPI): the finished state, instantly —
-    // verdict applied now, order snapped, no flips/slides/rolls; at
-    // most a short opacity crossfade on the reveal panel.
+    // verdict applied now, no flips/slides/rolls; at most a short
+    // opacity crossfade on the reveal panel.
     applyVerdict();
-    doSwap();
     if (waapi) {
       const fade = document.getElementById("reveal").animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_T.fade, easing: "linear" });
       if (fade && fade.finished) fade.finished.catch(() => {});
@@ -1441,14 +1389,13 @@ function handlePick(pickedIndex) {
     pickedBtn,
     pickedInner: pickedBtn.querySelector(".card-inner"),
     otherInner: otherBtn.querySelector(".card-inner"),
-    wrong: !isCorrect, moving, dxs, applyVerdict, newPip,
-    swapFade: desktop && earlierItem === b, doSwap,
+    wrong: !isCorrect, applyVerdict, newPip,
     textLines: ["reveal-result", "reveal-years", "reveal-gap"].map(id => document.getElementById(id)),
     timelineLine: document.querySelector(".timeline-line"),
     gapLabel: gapEl,
     factsEl: document.getElementById("reveal-facts"),
   });
-  const token = { anims, applyVerdict, doSwap, disarm: armRevealSkip() };
+  const token = { anims, applyVerdict, disarm: armRevealSkip() };
   activeReveal = token;
   Promise.all(anims.map(a => a.finished)).then(() => { if (activeReveal === token) finalizeReveal(false); }, () => {});
 }
@@ -1842,14 +1789,14 @@ function buildGapLabel(gap, wasCorrect) {
 // absolute schedule from these constants — the animation code and the
 // tests read the same source, so the ≤1100ms budget is checked against
 // what actually runs.
-const REVEAL_T = { press: 80, flip: 340, flipLag: 120, roll: 320, rollLag: 40, slide: 260, line: 200, facts: 200, nudge: 160, fade: 120 };
+const REVEAL_T = { press: 80, flip: 340, flipLag: 120, roll: 320, rollLag: 40, line: 200, facts: 200, nudge: 160, fade: 120 };
 function revealSchedule() {
   const T = REVEAL_T;
   const chosenMid = T.press + T.flip / 2;   // 250: verdict lands, chosen roll starts
   const otherAt = T.press + T.flipLag;      // 200: other card starts flipping
   const otherMid = otherAt + T.flip / 2;    // 370: other roll starts
-  const slideAt = otherAt + T.flip;         // 540: both face up — slide + timeline
-  const factsAt = slideAt + 160;            // 700: fact lines rise
+  const faceUpAt = otherAt + T.flip;        // 540: both face up — timeline draws
+  const factsAt = faceUpAt + 160;           // 700: fact lines rise
   return [
     { beat: "press-in", start: 0, end: T.press },
     { beat: "flip-chosen", start: 0, end: T.press + T.flip },
@@ -1858,9 +1805,8 @@ function revealSchedule() {
     { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + T.roll + 3 * T.rollLag },
     { beat: "digit-roll-other", start: otherMid, end: otherMid + T.roll + 3 * T.rollLag },
     { beat: "reveal-text-fade", start: chosenMid, end: chosenMid + T.line },
-    { beat: "timeline-draw", start: slideAt, end: slideAt + T.line },
-    { beat: "slide-to-chronological", start: slideAt, end: slideAt + T.slide },
-    { beat: "gap-label", start: slideAt + 60, end: slideAt + 60 + T.line },
+    { beat: "timeline-draw", start: faceUpAt, end: faceUpAt + T.line },
+    { beat: "gap-label", start: faceUpAt + 60, end: faceUpAt + 60 + T.line },
     { beat: "facts-rise", start: factsAt, end: factsAt + T.facts },
   ];
 }
