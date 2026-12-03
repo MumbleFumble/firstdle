@@ -1986,14 +1986,15 @@ function plateInnerHTML(item, fig, forcePlate) {
   // claim now lives on the back face only (see backMediaHTML).
   return { hasPhoto: false, html: `<span class="spec-window"><span class="spec-name">${escapeHTML(item.name)}</span></span>` };
 }
-// The back window's media: the cyanotype variant of the same photo
-// (img/<slug>-cy.webp, from the same build step), or the navy window
-// when there is no photo — the year overlays the window either way.
+// The back window's media: the same full-colour photograph as the
+// front (inc-052 — the cyanotype treatment retired with the
+// blueprint look; the -cy files remain in the bank, unreferenced),
+// or the specification window when there is no photo — the year
+// overlays the window either way.
 function backMediaHTML(item) {
   const entry = imageFor(item);
   if (entry) {
-    const cy = entry.file.replace(/\.webp$/, "-cy.webp");
-    return `<img class="plate-img" src="${escapeHTML(cy)}" alt="" width="480" height="360" decoding="async">`;
+    return `<img class="plate-img" src="${escapeHTML(entry.file)}" alt="" width="480" height="360" decoding="async">`;
   }
   // Back face (inc-049): the specification window carries the
   // name and the yearNote claim here, where the face is
@@ -2026,18 +2027,19 @@ function buildDigitStrip(digit) {
 }
 // The flip-card markup for one choice button (inc-037 plate anatomy,
 // decluttered inc-039 fix2): front = the photo/specification window,
-// the brass plaque with the name, and the accession margin carrying
-// the in-flow EARLIEST tag; back = the cyanotype window with the
-// year over it (mobile) and in the plaque (desktop). The back face
+// the wall label with the name, and the accession margin carrying
+// the in-flow EARLIEST tag; back = the same colour photograph with
+// the year over it (mobile) and in the label (desktop). The back face
 // and the decorative plate pieces are aria-hidden; the button's
 // aria-label carries the name.
 function buildCardHTML(item, fig, variant) {
   const digits = [...String(item.year)].map(buildDigitStrip).join("");
   const name = escapeHTML(item.name);
   const plate = plateInnerHTML(item, fig, false);
-  // Specimen mounting (inc-039 fix1; decluttered inc-039 fix2): both
-  // faces carry the same plate assembly — paper mat, the fixed 4:3
-  // window with its keyline, the plaque, and the accession margin.
+  // Exhibit mounting (inc-039 fix1; decluttered inc-039 fix2;
+  // gallery translation inc-052): both faces carry the same
+  // assembly — the mat, the fixed 4:3 window, the wall label, and
+  // the accession margin.
   // The ★ EARLIEST tag lives in-flow in the accession margin (never
   // over the photo or plaque); the year is presented twice on the
   // back — over the window (the shipped mobile presentation) and in
