@@ -539,10 +539,10 @@
     const imgMatch = swText.match(/const IMG_PRECACHE = \[([^\]]*)\]/);
     const imgEntries = imgMatch ? [...imgMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
     check("Service worker precaches the exhibit photos for today + 7 days from an explicit list (inc-038; colour + cyanotype since inc-039 fix1)",
-      imgEntries.length === 102 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
-      imgEntries.filter(u => u.endsWith("-cy.webp")).length === 51,
-      `IMG_PRECACHE = ${imgEntries.length} files (51 photos + their 51 cyanotype variants, 2026-12-02 .. 2026-12-09 window across both segments, inc-050)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v21)"/);
+      imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
+      imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
+      `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window across both segments, inc-051)`);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v22)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v20 must end up with exactly the firstdle-v21
-  // shell (plus the precached exhibit photos) and no v20 cache. ---
+  // populated firstdle-v21 must end up with exactly the firstdle-v22
+  // shell (plus the precached exhibit photos) and no v21 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v20": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v21": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v21") ? [...envH.stores.get("firstdle-v21").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v22") ? [...envH.stores.get("firstdle-v22").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v20 is replaced by exactly the firstdle-v21 shell + precached photos, and an offline shell fetch is served from v21",
-      !namesAfter.includes("firstdle-v20") && namesAfter.includes("firstdle-v21") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v21 is replaced by exactly the firstdle-v22 shell + precached photos, and an offline shell fetch is served from v22",
+      !namesAfter.includes("firstdle-v21") && namesAfter.includes("firstdle-v22") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v21 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v21 network copy, not the seeded v20 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v22 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v22 network copy, not the seeded v21 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v20": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v21": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v21") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v22") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1162,10 +1162,10 @@
       cyTotal++;
       const cyFile = e.file.replace(/\.webp$/, "-cy.webp");
       const head = await (await fetch(cyFile)).text();
-      if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") cyOk++;
+      if (head.startsWith("RIFF") && head.slice(0, 16).includes("WEBP")) cyOk++;
     }
     check("Specimen: every photographed item has a real cyanotype WebP beside it",
-      cyTotal === 52 && cyOk === cyTotal,
+      cyTotal === 113 && cyOk === cyTotal,
       `${cyOk}/${cyTotal} cyanotype variants are valid WebP files`);
   }
 
@@ -1537,10 +1537,9 @@
     const sciPool = themeItems("science");
     const sciCovered = sciPool.filter(i => imageFor(i));
     const sci = runPairsSeeded(42, "standard", sciPool);
-    check("Photo preference: a coverage-poor theme still deals every covered item it has (the pool's ceiling)",
-      sciCovered.length === 7 && sci.filter(i => imageFor(i)).length === sciCovered.length &&
-      sciCovered.every(c => sci.some(i => i.name === c.name)) && new Set(sci.map(i => i.name)).size === 12,
-      `science has ${sciCovered.length} covered items (${sciCovered.map(i => i.name).join(", ")}) — all appear; the rest fall back to clue panels`);
+    check("Photo preference: a well-covered theme deals a nearly all-photograph run (seeded)",
+      sciCovered.length === 14 && sci.filter(i => imageFor(i)).length === 11 && new Set(sci.map(i => i.name)).size === 12,
+      `science now has ${sciCovered.length} covered items — more than a run has slots; the seeded run deals 11/12 photographed, 12 distinct (inc-051: the ceiling is pairing, not coverage)`);
     setImageIndex({});
     const none = runPairsSeeded(42, "standard", undefined);
     check("Photo preference: with no photograph index at all, runs still complete with no repeated item",

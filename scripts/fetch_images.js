@@ -111,7 +111,69 @@ const QUERIES = {
   "Barbed Wire": "barbed wire fence close up",
   "Dialysis Machine": "hemodialysis machine patient treatment",
   "Instant Camera": "Polaroid instant camera",
-  "Electronic Computer (ENIAC)": "ENIAC computer 1946"
+  "Electronic Computer (ENIAC)": "ENIAC computer 1946",
+  // Batch 3 window (inc-051): the uncovered items of 2026-12-04..08.
+  "Dishwasher": "dishwasher kitchen appliance open",
+  "Movie Camera": "Arriflex film camera cinematographer",
+  "Electric Generator": "electric generator dynamo machine",
+  "Revolver": "revolver handgun Colt",
+  "Electromagnet": "lifting magnet scrap crane",
+  "Lawn Mower": "petrol lawn mower garden",
+  "Escalator": "escalator moving stairs",
+  "Diesel Engine": "diesel engine motor",
+  "FM Radio": "radio receiver FM tuner vintage",
+  "Photocopier": "copier",
+  "Frozen Food": "frozen vegetables supermarket freezer",
+  "Nylon": "nylon stockings 1940s",
+  "Thermometer": "thermometer mercury glass",
+  "Fuel Cell": "Apollo fuel cell NASA",
+  "Vulcanised Rubber": "tyre tread rubber",
+  "Gas Lighting": "gas lamp lit street night",
+  "Parachute": "parachute skydiver canopy",
+  "Geiger Counter": "Geiger counter radiation detector",
+  "Zipper": "zipper",
+  "Hovercraft": "hovercraft",
+  "Computer Mouse": "computer mouse Engelbart",
+  "Hubble Space Telescope": "Hubble servicing mission astronaut",
+  "DVD": "DVD disc optical",
+  "Insulin": "insulin pen injection",
+  "Liquid-Fuel Rocket": "Goddard liquid fuel rocket 1926",
+  "Wi-Fi": "wireless router wifi antennas",
+  "Barometer": "aneroid barometer",
+  "Optical Fibre": "optical fibre fiber optic light",
+  "Jet Engine": "jet engine turbojet aircraft",
+  "Nuclear Reactor": "nuclear reactor core power plant",
+  "Large Hadron Collider": "Large Hadron Collider CERN tunnel",
+  "Cultured Meat": "in vitro meat",
+  "MRI Scanner": "MRI scanner machine hospital",
+  "Compact Disc": "compact disc CD",
+  "Marine Chronometer": "marine chronometer",
+  "Spinning Jenny": "spinning jenny textile machine museum",
+  "Pasteurization": "pasteurization milk plant dairy",
+  "ATM": "ATM cash machine bank",
+  "Hypodermic Syringe": "hypodermic syringe needle injection",
+  "Electron Microscope": "electron microscope laboratory",
+  "Tank": "military tank Mark IV First World War",
+  "Reusable Rocket": "Falcon 9 rocket landing reusable",
+  "mRNA Vaccine": "vaccine vial syringe COVID",
+  "Tin Can": "canned food tin open",
+  "Safety Lamp": "Davy safety lamp miners",
+  "Web Browser": "WorldWideWeb browser NeXT",
+  "Google Search": "Google search engine",
+  "Band-Aid": "adhesive bandage sticking plaster",
+  "GPS": "GPS navigation satellite device",
+  "Integrated Circuit": "microchip silicon die",
+  "Jeans": "blue jeans denim",
+  "Franklin Stove": "Franklin stove cast iron",
+  "Bakelite": "Bakelite radio",
+  "Pacemaker": "pacemaker cardiac device implant",
+  "Photography": "Daguerreotype camera early photography",
+  "Induction Motor": "induction motor electric Tesla",
+  "Traffic Light": "traffic light signal",
+  "Sonar": "sonar submarine control room",
+  "Penicillin": "Penicillium mould culture",
+  "3D Printing": "3D printer printing object",
+  "Neon Lamp": "neon sign night street"
 };
 // Titles that are not recognisable photographs of the item itself.
 const BAD_TITLE = /\b(diagram|map|logo|wordmark|trademark|icon|symbol|schematic|chart|graph|poster|sign|flag|coat of arms|timeline|blueprint)\b/i;
@@ -213,8 +275,8 @@ function rightsRefusal(categories, restrictions) {
 // clobbers an existing file. (inc-038 shelled out to cwebp for the
 // encode; cwebp was lost to a VM replacement, and Pillow's libwebp
 // binding encodes the same format to the same caps.)
-function gradeImage(input, colourOut, cyOut) {
-  const r = spawnSync("python3", [path.join(__dirname, "grade_image.py"), input, colourOut, cyOut, String(MAX_BYTES)], { encoding: "utf8" });
+function gradeImage(input, colourOut, cyOut, maxBytes) {
+  const r = spawnSync("python3", [path.join(__dirname, "grade_image.py"), input, colourOut, cyOut, String(maxBytes || MAX_BYTES)], { encoding: "utf8" });
   if (r.status !== 0 || !fs.existsSync(colourOut) || !fs.existsSync(cyOut)) {
     throw new Error(`grading/encoding failed: ${(r.stdout || "").trim() || (r.stderr || "").trim().split("\n").pop() || "unknown error"}`);
   }
@@ -224,12 +286,13 @@ function gradeImage(input, colourOut, cyOut) {
 }
 
 function parseArgs(argv) {
-  const args = { suggest: false, check: false, force: false, only: null };
+  const args = { suggest: false, check: false, force: false, only: null, maxBytes: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--suggest") args.suggest = true;
     else if (argv[i] === "--check") args.check = true;
     else if (argv[i] === "--force") args.force = true;
     else if (argv[i] === "--only") args.only = new Set(String(argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean));
+    else if (argv[i] === "--max-bytes") args.maxBytes = Math.max(8192, parseInt(argv[++i], 10) || MAX_BYTES);
   }
   return args;
 }
@@ -284,7 +347,7 @@ async function suggest(only) {
   console.log(`Wrote ${path.relative(ROOT, CANDIDATES_JSON)}. Copy chosen titles into ${path.relative(ROOT, SOURCES_JSON)}.`);
 }
 
-async function fetchAll({ force, only }) {
+async function fetchAll({ force, only, maxBytes }) {
   const sources = readJson(SOURCES_JSON, {});
   const index = readJson(IMAGES_JSON, {});
   fs.mkdirSync(path.join(ROOT, "img"), { recursive: true });
@@ -306,7 +369,7 @@ async function fetchAll({ force, only }) {
       const raw = path.join(tmp, slug(name) + ".bin");
       fs.writeFileSync(raw, Buffer.from(await res.arrayBuffer()));
       const file = `img/${slug(name)}.webp`;
-      const out = gradeImage(raw, path.join(ROOT, file), path.join(ROOT, `img/${slug(name)}-cy.webp`));
+      const out = gradeImage(raw, path.join(ROOT, file), path.join(ROOT, `img/${slug(name)}-cy.webp`), maxBytes);
       index[name] = { file, credit: info.credit, licence: info.licence, source: info.source };
       added++;
       console.log(`OK    ${name}  ${out.w}x${out.h}  ${out.colour.bytes} B  q${out.colour.q}  (cy ${out.cy.bytes} B q${out.cy.q})  ${info.licence}  ${info.credit}`);
