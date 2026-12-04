@@ -45,11 +45,7 @@ const PUZZLES_PIN = "209463ff175434203d3f4b29de6c9a34f7243f5c74eccad24e4ece0000d
 // the today-puzzle comparison merges both schedule files, exactly
 // as the game's loader does (v2 segment takes precedence).
 const PUZZLES_V2_PIN = "53c1419d78dff3706de51f29d7e6743d904ca50f0bca1b64e63537e92fc3acaa";
-// inc-042: the Last-mode segment file joins the deploy set with
-// its own served-hash pin (it is NOT in the SW precache until
-// inc-043; this checker only verifies it is served intact).
-const PUZZLES_LAST_PIN = "d9cfdd56b3bab51ab46795503fec086cc4d378ca83a1bc0cac7cf7681d4744e6";
-const SHELL_FILES = ["", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "manifest.webmanifest", "sw.js"];
+const SHELL_FILES = ["", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "manifest.webmanifest", "sw.js"];
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -88,7 +84,7 @@ async function runChecks(baseURL, expectedCache, dateOverride) {
   const bad = SHELL_FILES.filter((f) => statuses[f] !== 200);
   line(bad.length === 0, "shell-200",
     bad.length === 0
-      ? "./, style.css, script.js, puzzles.json, puzzles-v2.json, puzzles-last.json, manifest.webmanifest, sw.js all HTTP 200"
+      ? "./, style.css, script.js, puzzles.json, puzzles-v2.json, manifest.webmanifest, sw.js all HTTP 200"
       : `not 200: ${bad.map((f) => `${f || "./"} -> ${statuses[f]}`).join(", ")}`);
 
   const swText = (bodies["sw.js"] || Buffer.alloc(0)).toString("utf8");
@@ -103,10 +99,6 @@ async function runChecks(baseURL, expectedCache, dateOverride) {
   const servedHash2 = bodies["puzzles-v2.json"] ? sha256(bodies["puzzles-v2.json"]) : "(unfetched)";
   line(servedHash2 === PUZZLES_V2_PIN, "puzzles2-hash",
     servedHash2 === PUZZLES_V2_PIN ? `served puzzles-v2.json sha256 matches the segment pin` : `served ${servedHash2} != pin ${PUZZLES_V2_PIN}`);
-
-  const servedHash3 = bodies["puzzles-last.json"] ? sha256(bodies["puzzles-last.json"]) : "(unfetched)";
-  line(servedHash3 === PUZZLES_LAST_PIN, "puzzles-last-hash",
-    servedHash3 === PUZZLES_LAST_PIN ? `served puzzles-last.json sha256 matches the segment pin` : `served ${servedHash3} != pin ${PUZZLES_LAST_PIN}`);
 
   // Today's puzzle, production path, served vs committed schedule.
   try {

@@ -83,21 +83,6 @@ button, textarea { font: inherit; }
 h1 { font-family: var(--serif); font-weight: 400; letter-spacing: 0.01em; color: var(--ink); font-size: 2.2rem; margin: 0; }
 .subtitle { font-family: var(--serif); color: var(--ink-soft); font-style: italic; margin: 8px 0 4px; }
 
-/* The First/Last switch (inc-043): the question line is the control.
-   In gallery language the active word is set in the vermilion with
-   a quiet rule beneath it; the inactive word is soft ink. The
-   done-dot marks a mode whose daily is already complete today. */
-.mode-word { background: none; border: none; font: inherit; font-style: italic; cursor: pointer; padding: 0 3px; color: var(--ink-soft); border-bottom: 2px solid transparent; }
-.mode-word.is-active { color: var(--accent); border-bottom-color: var(--accent); opacity: 1; font-weight: 700; }
-.mode-word:disabled { cursor: default; }
-.mode-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7FB069; margin-left: 5px; vertical-align: super; }
-#last-notice { background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 20px 22px; margin: 18px 0; }
-#last-notice h2 { font-family: var(--serif); font-weight: 400; margin: 0 0 8px; }
-
-/* Last mode (inc-043; gallery translation inc-052): the second
-   room — the same hang on a warmer wall tint for the cards. */
-.mode-last .card-face { background: #FBF1DC; }
-:root[data-theme="dark"] .mode-last .card-face { background: #2B2415; }
 .site-credit { color: var(--ink-soft); font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; margin-top: 14px; opacity: 0.85; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

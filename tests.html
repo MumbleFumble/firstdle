@@ -533,16 +533,16 @@
     const swText = await swResp.text();
     const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
     const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
-    check("Service worker precaches exactly the seven shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041; puzzles-last.json inc-043)",
-      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "images.json"]),
+    check("Service worker precaches exactly the six shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041; puzzles-last.json removed inc-054)",
+      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"]),
       `SHELL = [${shellEntries.join(", ")}]`);
     const imgMatch = swText.match(/const IMG_PRECACHE = \[([^\]]*)\]/);
     const imgEntries = imgMatch ? [...imgMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
     check("Service worker precaches the exhibit photos for today + 7 days from an explicit list (inc-038; colour + cyanotype since inc-039 fix1)",
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
-      `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window across both segments, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v24)"/);
+      `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v25)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,12 +644,12 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v23 must end up with exactly the firstdle-v24
-  // shell (plus the precached exhibit photos) and no v23 cache. ---
+  // populated firstdle-v24 must end up with exactly the firstdle-v25
+  // shell (plus the precached exhibit photos) and no v24 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
-    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "puzzles-last.json", "images.json"];
+    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"];
 
     const SW_BASE = "https://firstdle.test/";
     function makeSwEnv(seed) {
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v23": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v24": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v24") ? [...envH.stores.get("firstdle-v24").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v25") ? [...envH.stores.get("firstdle-v25").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v23 is replaced by exactly the firstdle-v24 shell + precached photos, and an offline shell fetch is served from v24",
-      !namesAfter.includes("firstdle-v23") && namesAfter.includes("firstdle-v24") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v24 is replaced by exactly the firstdle-v25 shell + precached photos, and an offline shell fetch is served from v25",
+      !namesAfter.includes("firstdle-v24") && namesAfter.includes("firstdle-v25") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v24 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v24 network copy, not the seeded v23 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v25 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v25 network copy, not the seeded v24 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v23": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v24": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v24") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v25") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1321,168 +1321,19 @@
       segHash === "53c1419d78dff3706de51f29d7e6743d904ca50f0bca1b64e63537e92fc3acaa", segHash);
   }
 
-  // --- Last-mode segment (inc-042): puzzles-last.json — 6 close
-  // pairs a day from 2026-12-03, distinct, fresh within the
-  // segment, and disjoint per date from First's items; no pair
-  // duplicates a pair from either First schedule file. ---
-  {
-    const lastSeg = await (await fetch("puzzles-last.json")).json();
-    const firstClassic = await (await fetch("puzzles.json")).json();
-    const firstV2 = await (await fetch("puzzles-v2.json")).json();
-    const imagesLast = await (await fetch("images.json")).json();
-    const lastDates = Object.keys(lastSeg).sort();
-    let contiguousL = lastDates.length === 360 && lastDates[0] === "2026-12-03" && lastDates[359] === "2027-11-27";
-    for (let i = 1; i < lastDates.length && contiguousL; i++) {
-      if ((new Date(lastDates[i] + "T12:00:00Z") - new Date(lastDates[i - 1] + "T12:00:00Z")) / 86400000 !== 1) contiguousL = false;
-    }
-    check("Last segment: 360 contiguous days, 2026-12-03..2027-11-27",
-      contiguousL, `${lastDates.length} dates (${lastDates[0]} .. ${lastDates[lastDates.length - 1]})`);
-    const mergedFirstL = Object.assign({}, firstClassic, firstV2);
-    const firstPairSet = new Set();
-    for (const sched of [firstClassic, firstV2]) {
-      for (const d of Object.keys(sched)) for (const [a, b] of sched[d]) firstPairSet.add([a.name, b.name].sort().join("|"));
-    }
-    let sixOkL = 0, distinctOkL = 0, resolveOkL = 0, disjointOkL = 0, dupPairs = 0;
-    const gapsL = [], gapsL30 = [];
-    const lastSeenL = new Map();
-    let minReturnL = Infinity;
-    let photoL30 = 0;
-    for (const d of lastDates) {
-      const pairs = lastSeg[d];
-      if (pairs.length === 6) sixOkL++;
-      const names = pairs.flatMap(([a, b]) => [a.name, b.name]);
-      if (new Set(names).size === 12) distinctOkL++;
-      let dayOk = true;
-      for (const [a, b] of pairs) {
-        const ia = INVENTIONS.find(i => i.name === a.name), ib = INVENTIONS.find(i => i.name === b.name);
-        if (!ia || !ib || ia.year !== a.year || ib.year !== b.year || a.year === b.year) dayOk = false;
-        const g = Math.abs(a.year - b.year);
-        gapsL.push(g);
-        if (lastDates.indexOf(d) < 30) { gapsL30.push(g); if (imagesLast[a.name]) photoL30++; if (imagesLast[b.name]) photoL30++; }
-        if (firstPairSet.has([a.name, b.name].sort().join("|"))) dupPairs++;
-      }
-      if (dayOk) resolveOkL++;
-      const firstNames = new Set(getDailyPairs(d, mergedFirstL).flatMap(([a, b]) => [a.name, b.name]));
-      if (names.every(n => !firstNames.has(n))) disjointOkL++;
-      for (const n of names) {
-        if (lastSeenL.has(n)) {
-          const ret = (new Date(d + "T12:00:00Z") - new Date(lastSeenL.get(n) + "T12:00:00Z")) / 86400000;
-          if (ret < minReturnL) minReturnL = ret;
-        }
-        lastSeenL.set(n, d);
-      }
-    }
-    check("Last segment: every day has exactly 6 pairs, 12 distinct items, dataset-true years, no equal-year pair",
-      sixOkL === 360 && distinctOkL === 360 && resolveOkL === 360,
-      `6-pair ${sixOkL}/360; distinct ${distinctOkL}/360; resolve ${resolveOkL}/360`);
-    gapsL.sort((a, b) => a - b); gapsL30.sort((a, b) => a - b);
-    check("Last segment: pair gaps — median <= 10 and max <= 60 across the segment; first-30 median <= 10, max <= 60",
-      gapsL[Math.floor(gapsL.length / 2)] <= 10 && gapsL[gapsL.length - 1] <= 60 &&
-      gapsL30[Math.floor(gapsL30.length / 2)] <= 10 && gapsL30[gapsL30.length - 1] <= 60,
-      `segment median ${gapsL[Math.floor(gapsL.length / 2)]}, max ${gapsL[gapsL.length - 1]}; first 30 median ${gapsL30[Math.floor(gapsL30.length / 2)]}, max ${gapsL30[gapsL30.length - 1]} (achieved: 6/46 and 7/46 - inc-042 report figures corrected on the record by the manager)`);
-    check("Last segment: no item reappears within 7 days inside the segment",
-      minReturnL >= 8, `minimum return gap ${minReturnL} days`);
-    check("Last segment: disjoint from First's items on every date (both First schedules, production path)",
-      disjointOkL === 360, `${disjointOkL}/360 dates disjoint`);
-    check("Last segment: no pair duplicates a pair used anywhere in First's committed schedules",
-      dupPairs === 0, `${dupPairs} duplicated pairs in 2160 (the generator's ladder and duplicate fallbacks were never used)`);
-    check("Last segment: photo coverage for the first 30 days is at least 20% of items",
-      photoL30 / 360 >= 0.20, `${photoL30}/360 items photographed (${Math.round(100 * photoL30 / 360)}%; achieved 28%)`);
-    const lastText = await (await fetch("puzzles-last.json")).text();
-    const lastHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(lastText));
-    const lastHash = [...new Uint8Array(lastHashBuf)].map(b => b.toString(16).padStart(2, "0")).join("");
-    check("Last segment: puzzles-last.json matches its segment pin (sha256)",
-      lastHash === "d9cfdd56b3bab51ab46795503fec086cc4d378ca83a1bc0cac7cf7681d4744e6", lastHash);
-  }
-
-  // --- Last mode (inc-043): the question line is the switch;
-  // correctness, facts, announcements, share and storage are all
-  // variant-aware; First's behaviour and stored state are the
-  // defaults and stay untouched. ---
-  {
-    const pairL = [{ name: "Steam Engine", year: 1712 }, { name: "Light Bulb", year: 1879 }];
-    check("Last mechanics: evaluatePick — the later year wins in Last, the earlier in First (default)",
-      evaluatePick(pairL, 1, "last") === true && evaluatePick(pairL, 0, "last") === false &&
-      evaluatePick(pairL, 0) === true && evaluatePick(pairL, 1) === false &&
-      evaluatePick(pairL, 0, "first") === true,
-      "last: index 1 correct; first/default: index 0 correct");
-    const factsL = buildRevealFacts(pairL, "last");
-    const factsF = buildRevealFacts(pairL);
-    check("Last mechanics: reveal facts feature the later item in Last (note/source follow it), the earlier in First",
-      factsL.correctItem.name === "Light Bulb" && factsL.gapText === "Light Bulb came last, by 167 years." &&
-      factsL.noteText.startsWith("Light Bulb:") &&
-      factsF.correctItem.name === "Steam Engine" && factsF.gapText === "Steam Engine came first, by 167 years.",
-      `last gapText: ${factsL.gapText} | first gapText: ${factsF.gapText}`);
-    check("Last mechanics: outcome announcement correctness flips with the variant; facts stay chronological",
-      buildOutcomeAnnouncement(pairL, 1, 1, 1, undefined, "last") === "Correct. Steam Engine 1712, Light Bulb 1879, 167 years apart. Score 1. Round 1 of 6." &&
-      buildOutcomeAnnouncement(pairL, 0, 0, 1, undefined, "last").startsWith("Incorrect.") &&
-      buildOutcomeAnnouncement(pairL, 0, 1, 1) === "Correct. Steam Engine 1712, Light Bulb 1879, 167 years apart. Score 1. Round 1 of 6.",
-      "last-correct names the later pick correct; first/default unchanged");
-    check("Last mechanics: completion announcement is labelled Last",
-      buildCompletionAnnouncement(true, 4, 2, "last") === "Last puzzle complete. Final score 4 out of 6. Day streak: 2 days." &&
-      buildCompletionAnnouncement(true, 4, 2) === "Daily puzzle complete. Final score 4 out of 6. Day streak: 2 days." &&
-      buildCompletionAnnouncement(false, 4, 0, "last") === "Run complete. Final score 4 out of 6.",
-      buildCompletionAnnouncement(true, 4, 2, "last"));
-    check("Last share: labelled by mode and numbered from #1 on 2026-12-03",
-      lastPuzzleNumber("2026-12-03") === 1 && lastPuzzleNumber("2026-12-04") === 2 && lastPuzzleNumber("2027-11-27") === 360 &&
-      buildShareText("2026-12-03", 5, 6, 1, [true, true, true, true, true, false], "last") === "Firstdle Last #1 — 5/6 · Day streak: 1\n🟩🟩🟩🟩🟩🟥" &&
-      buildShareText("2026-12-03", 5, 6, 1) === "Firstdle 2026-12-03 — 5/6 · Day streak: 1",
-      buildShareText("2026-12-03", 5, 6, 1, [true, true, true, true, true, false], "last").split("\n")[0]);
-    const lastSeg2 = await (await fetch("puzzles-last.json")).json();
-    const preSeg = getLastDailyPairs("2026-12-01", lastSeg2);
-    const inSeg = getLastDailyPairs("2026-12-04", lastSeg2);
-    const postSegA = getLastDailyPairs("2027-12-01", lastSeg2);
-    const postSegB = getLastDailyPairs("2027-12-01", lastSeg2);
-    const firstFallback = getDailyPairs("2027-12-01", null);
-    check("Last routing: pre-segment returns null (the notice), in-segment serves the frozen pairs, post-segment falls back salted (never First's fallback day)",
-      preSeg === null &&
-      JSON.stringify(inSeg) === JSON.stringify(lastSeg2["2026-12-04"].map(([a, b]) => [{ name: a.name, year: a.year }, { name: b.name, year: b.year }])) &&
-      postSegA.length === 6 && JSON.stringify(postSegA) === JSON.stringify(postSegB) &&
-      JSON.stringify(postSegA) !== JSON.stringify(firstFallback),
-      `pre-segment: ${preSeg}; 2026-12-04 pairs: ${inSeg.length}; post-segment deterministic and distinct from First's`);
-    const storeL = makeStorageStub();
-    storeL.setItem("firstdle.daily.2026-12-03", "4");
-    const streakLast = completeDailyRun(storeL, "2026-12-04", 6, "last");
-    const keysAfter = [];
-    for (let i = 0; i < storeL.length; i++) keysAfter.push(storeL.key(i));
-    check("Last state: completing Last writes only firstdle.last.* keys; First's stored record is read back unchanged; streaks are per-mode",
-      storeL.getItem("firstdle.daily.2026-12-03") === "4" && storeL.getItem("firstdle.daily.2026-12-04") === null &&
-      storeL.getItem("firstdle.last.2026-12-04") === "6" && streakLast === 1 &&
-      loadDayStreak(storeL, "2026-12-04", "last") === 1 && loadDayStreak(storeL, "2026-12-04") === 1 && loadDayStreak(storeL, "2026-12-05", "last") === 1 && loadDayStreak(storeL, "2026-12-05") === 0 &&
-      loadDayStreak(storeL, "2026-12-03") === 1 && keysAfter.length === 2,
-      `keys: ${keysAfter.sort().join(", ")}; last streak ${streakLast}, first streak today ${loadDayStreak(storeL, "2026-12-04")}`);
-    const indexHtmlL = await (await fetch("index.html")).text();
-    const scriptSrcL = await (await fetch("script.js")).text();
-    check("Last mechanics: the verdict tag reads LATEST in Last and EARLIEST in First",
-      buildCardHTML({ name: "Light Bulb", year: 1879 }, 1, "last").includes("\u2605 LATEST") &&
-      buildCardHTML({ name: "Light Bulb", year: 1879 }, 1).includes("\u2605 EARLIEST"),
-      "tag text follows the variant in buildCardHTML");
-    check("Last switch: the question line carries two real tab buttons (First/Last), #last opens Last, and Last carries its own tint hooks",
-      indexHtmlL.includes('id="mode-first"') && indexHtmlL.includes('id="mode-last"') &&
-      indexHtmlL.includes('role="tablist"') && indexHtmlL.includes('id="last-notice"') &&
-      scriptSrcL.includes('window.location.hash === "#last"') && scriptSrcL.includes('classList.toggle("mode-last"'),
-      "mode-first/mode-last tab buttons + notice in index.html; hash init + tint toggle in script.js");
-  }
-
   // --- Daily lockout (inc-044): a completed daily is done for the
-  // day, per mode and independently; both entry points are guarded;
-  // Free Play and Practice stay repeatable. ---
+  // day; both entry points are guarded; Free Play and Practice stay
+  // repeatable. ---
   {
     const storeK = makeStorageStub();
     storeK.setItem("firstdle.daily.2026-12-04", "5");
-    check("Lockout: the lock keys off the saved completion, per variant and per date",
-      isDailyLocked(storeK, "2026-12-04", "first") === true && isDailyLocked(storeK, "2026-12-04") === true &&
-      isDailyLocked(storeK, "2026-12-04", "last") === false && isDailyLocked(storeK, "2026-12-05", "first") === false &&
-      isDailyLocked(storeK, "2026-12-03", "first") === false,
-      "first locked on its completed date only; last open; other dates open");
-    completeDailyRun(storeK, "2026-12-04", 6, "last");
-    check("Lockout: completing Last locks Last without touching First's record (independence, both directions)",
-      isDailyLocked(storeK, "2026-12-04", "last") === true && storeK.getItem("firstdle.daily.2026-12-04") === "5" &&
-      storeK.getItem("firstdle.last.2026-12-04") === "6",
-      "both variants locked on 2026-12-04, each from its own completion");
+    check("Lockout: the lock keys off the saved completion, per date",
+      isDailyLocked(storeK, "2026-12-04") === true && isDailyLocked(storeK, "2026-12-05") === false &&
+      isDailyLocked(storeK, "2026-12-03") === false,
+      "locked on the completed date only; other dates open");
     const scriptSrcK = await (await fetch("script.js")).text();
     check("Lockout: startGame guards the Daily entry points and the start screen renders the locked state",
-      scriptSrcK.includes('selectedMode === "daily" && isDailyLocked(window.localStorage, getTodayDateString(), dailyVariant)') &&
+      scriptSrcK.includes('selectedMode === "daily" && isDailyLocked(window.localStorage, getTodayDateString())') &&
       scriptSrcK.includes('dailyBtn.textContent = lockedToday ? "Done for today" : "Daily Puzzle"') &&
       scriptSrcK.includes('"Done for today — next puzzle tomorrow"') &&
       scriptSrcK.includes('playAgainBtn.textContent = "Done for today"'),
@@ -1556,6 +1407,19 @@
     check("Photo preference: with no photograph index at all, runs still complete with no repeated item",
       none.length === 12 && new Set(none.map(i => i.name)).size === 12,
       "the fallback ladder is coverage-blind-safe: preference orders candidates, it never gates them");
+  }
+
+  // --- Single daily mode (inc-054): Last is removed entirely —
+  // the game exposes exactly one daily mode. ---
+  {
+    const indexS = await (await fetch("index.html")).text();
+    const scriptS = await (await fetch("script.js")).text();
+    check("Single mode: no mode switch exists, the question line is static, and no last-schedule fetch occurs",
+      !indexS.includes("mode-first") && !indexS.includes("mode-last") && !indexS.includes("last-notice") &&
+      indexS.includes('<p class="subtitle">Which came first?</p>') &&
+      !scriptS.includes("puzzles-last") && !scriptS.includes("LAST_") && !scriptS.includes("mode-last") &&
+      !scriptS.includes("#last") && typeof getLastDailyPairs === "undefined" && typeof lastPuzzleNumber === "undefined",
+      "one daily mode: no switch element, no #last handling, no Last schedule or numbering anywhere in the shipped game");
   }
 
   // --- Summary ---

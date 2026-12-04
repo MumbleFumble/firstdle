@@ -22,7 +22,7 @@ const { licenceAllowed, MAX_BYTES, MAX_TOTAL_BYTES } = require("./fetch_images.j
 
 const BANDS = ["easy", "standard", "hard"];
 
-function validateDataset({ items, themes, schedule, images, lastSeg }) {
+function validateDataset({ items, themes, schedule, images }) {
   const checks = [];
   const add = (id, label, pass, detail) => checks.push({ id, label, pass: !!pass, detail });
 
@@ -160,60 +160,6 @@ function validateDataset({ items, themes, schedule, images, lastSeg }) {
       `${entries.length} images, largest ${largest} B, total ${totalBytes} B`);
   }
 
-  // 13-17. Last-mode segment (inc-042): puzzles-last.json. The CLI
-  // passes lastSeg = { segment, firstItems, sha256 } where
-  // firstItems maps each segment date to First's item names that
-  // day (production path over the merged First schedules);
-  // library callers that omit it skip these checks entirely.
-  if (lastSeg) {
-    const { segment, firstItems, sha256 } = lastSeg;
-    const segDates = Object.keys(segment).sort();
-    let contiguous = segDates.length === 360 && segDates[0] === "2026-12-03" && segDates[segDates.length - 1] === "2027-11-27";
-    for (let i = 1; i < segDates.length && contiguous; i++) {
-      if ((new Date(segDates[i] + "T12:00:00Z") - new Date(segDates[i - 1] + "T12:00:00Z")) / 86400000 !== 1) contiguous = false;
-    }
-    add("last-range", "puzzles-last.json covers 360 contiguous days from 2026-12-03",
-      contiguous, `${segDates.length} dates (${segDates[0]} .. ${segDates[segDates.length - 1]})`);
-    const byName = new Map(items.map(i => [i.name, i]));
-    let shapeBad = 0;
-    const gaps = [];
-    const lastSeen = new Map();
-    let minReturn = Infinity, disjointBad = 0;
-    for (const d of segDates) {
-      const pairs = segment[d];
-      const names = pairs.flatMap(([a, b]) => [a.name, b.name]);
-      let ok = pairs.length === 6 && new Set(names).size === 12;
-      for (const [a, b] of pairs) {
-        const ia = byName.get(a.name), ib = byName.get(b.name);
-        if (!ia || !ib || ia.year !== a.year || ib.year !== b.year || a.year === b.year) ok = false;
-        gaps.push(Math.abs(a.year - b.year));
-      }
-      if (!ok) shapeBad++;
-      const firstSet = new Set(firstItems[d] || []);
-      if (names.some(n => firstSet.has(n))) disjointBad++;
-      for (const n of names) {
-        if (lastSeen.has(n)) {
-          const ret = (new Date(d + "T12:00:00Z") - new Date(lastSeen.get(n) + "T12:00:00Z")) / 86400000;
-          if (ret < minReturn) minReturn = ret;
-        }
-        lastSeen.set(n, d);
-      }
-    }
-    add("last-shape", "Every Last day: 6 pairs, 12 distinct items, years match the dataset, no equal-year pair",
-      shapeBad === 0, `${segDates.length - shapeBad}/${segDates.length} days well-formed`);
-    gaps.sort((a, b) => a - b);
-    const med = gaps[Math.floor(gaps.length / 2)], max = gaps[gaps.length - 1];
-    add("last-gaps", "Last pair gaps stay close (median <= 10 years, max <= 60)",
-      med <= 10 && max <= 60, `${gaps.length} pairs: median ${med}, max ${max}`);
-    add("last-freshness", "No Last item reappears within 7 days of its last appearance in the segment",
-      minReturn >= 8, `minimum return gap ${minReturn} days`);
-    add("last-disjoint", "Last's items are disjoint from First's items on every date",
-      disjointBad === 0, `${segDates.length - disjointBad}/${segDates.length} dates disjoint`);
-    add("last-pin", "puzzles-last.json matches its recorded sha256 pin",
-      sha256 === "d9cfdd56b3bab51ab46795503fec086cc4d378ca83a1bc0cac7cf7681d4744e6",
-      `sha256 ${sha256}`);
-  }
-
   return checks;
 }
 
@@ -234,20 +180,7 @@ if (require.main === module) {
     try { bytes = fs.statSync(path.join(root, e.file)).size; } catch (_) { bytes = null; }
     return [name, { ...e, bytes }];
   }));
-  const crypto = require("crypto");
-  const lastText = fs.readFileSync(path.join(root, "puzzles-last.json"), "utf8");
-  const lastSegment = JSON.parse(lastText);
-  const v2Schedule = JSON.parse(fs.readFileSync(path.join(root, "puzzles-v2.json"), "utf8"));
-  const mergedFirst = Object.assign({}, schedule, v2Schedule);
-  const firstItems = {};
-  for (const d of Object.keys(lastSegment)) {
-    firstItems[d] = game.getDailyPairs(d, mergedFirst).flatMap(([a, b]) => [a.name, b.name]);
-  }
-  const lastSeg = {
-    segment: lastSegment, firstItems,
-    sha256: crypto.createHash("sha256").update(lastText, "utf8").digest("hex"),
-  };
-  const checks = validateDataset({ items: game.INVENTIONS, themes: themeLists, schedule, images, lastSeg });
+  const checks = validateDataset({ items: game.INVENTIONS, themes: themeLists, schedule, images });
   for (const line of formatChecks(checks)) console.log(line);
   const failed = checks.filter((c) => !c.pass);
   if (failed.length > 0) {
