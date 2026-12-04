@@ -1247,7 +1247,6 @@ function animateReveal(ctx) {
   const otherAt = T.press + T.flipLag;
   const otherMid = otherAt + T.flip / 2;
   const faceUpAt = otherAt + T.flip;
-  const factsAt = faceUpAt + 160;
   const anims = [];
   const add = (el, frames, opts) => {
     if (!el || typeof el.animate !== "function") return null;
@@ -1276,12 +1275,17 @@ function animateReveal(ctx) {
   // the main thread janks (a setTimeout could drift).
   const cue = add(ctx.pickedBtn, [], { duration: chosenMid });
   if (cue && cue.finished) cue.finished.then(ctx.applyVerdict, () => {});
-  // Digit rolls start as each card turns edge-on, columns staggered.
+  // Odometer rolls (inc-053): each column rolls its own counting
+  // sequence from its step count in whole ems to rest, starting as
+  // its card turns edge-on. Every column starts together; the
+  // durations grow with the column index, so the digits lock in
+  // left to right and a locked digit never moves again. The easing
+  // decelerates hard into the lock.
   [[ctx.pickedInner, chosenMid], [ctx.otherInner, otherMid]].forEach(([inner, at]) => {
     if (!inner) return;
     inner.querySelectorAll(".digit-strip").forEach((strip, i) => {
       add(strip, [{ transform: `translateY(${strip.dataset.steps}em)` }, { transform: "translateY(0em)" }],
-        { ...back, duration: T.roll, delay: at + i * T.rollLag, easing: "cubic-bezier(.3,.9,.3,1)" });
+        { ...back, duration: T.rollBase + i * T.rollStep, delay: at, easing: "cubic-bezier(.25,.8,.25,1)" });
     });
   });
   // Wrong pick: one small nudge (±4px), not a shake.
@@ -1293,16 +1297,18 @@ function animateReveal(ctx) {
       { transform: "translateX(0px)" },
     ], { duration: T.nudge, delay: T.press + T.flip, easing: "ease-in-out", composite: "add" });
   }
-  // Reveal verdict text fades in as the verdict lands; the timeline
-  // draws and the gap label rises with the slide; facts rise last.
-  ctx.textLines.forEach(el => add(el, [{ opacity: 0 }, { opacity: 1 }],
-    { ...back, duration: T.line, delay: chosenMid, easing: "ease-out" }));
+  // The result cluster arrives whole (inc-053): the timeline and
+  // the panel were populated and laid out at their final size at
+  // the pick, so nothing grows and nothing is blank — the cluster
+  // fades in complete as the cards land, and the timeline line
+  // draws inside the same beat. (The staggered per-line fades this
+  // replaces left the panel visibly empty for its first instants.)
+  add(ctx.timelineEl, [{ opacity: 0 }, { opacity: 1 }],
+    { ...back, duration: T.line, delay: faceUpAt, easing: "ease-out" });
+  add(ctx.panelEl, [{ opacity: 0 }, { opacity: 1 }],
+    { ...back, duration: T.line, delay: faceUpAt, easing: "ease-out" });
   add(ctx.timelineLine, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
     { ...back, duration: T.line, delay: faceUpAt, easing: "ease-out" });
-  add(ctx.gapLabel, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0px)" }],
-    { ...back, duration: T.line, delay: faceUpAt + 60, easing: "ease-out" });
-  add(ctx.factsEl, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0px)" }],
-    { ...back, duration: T.facts, delay: factsAt, easing: "ease-out" });
   // The newest progress pip stamps in.
   add(ctx.newPip, [{ transform: "scale(1.25)" }, { transform: "scale(1)" }],
     { duration: 180, easing: "ease-out" });
@@ -1375,6 +1381,8 @@ function handlePick(pickedIndex) {
   const gapEl = document.getElementById("timeline-gap");
   gapEl.textContent = gapLabel.text;
   gapEl.classList.toggle("close", gapLabel.close);
+  document.getElementById("timeline-year-start").textContent = earlierItem.year;
+  document.getElementById("timeline-year-end").textContent = earlierItem === a ? b.year : a.year;
   document.getElementById("timeline").hidden = false;
   // Progress pips (inc-036).
   roundOutcomes = [...roundOutcomes, isCorrect];
@@ -1412,10 +1420,9 @@ function handlePick(pickedIndex) {
     pickedInner: pickedBtn.querySelector(".card-inner"),
     otherInner: otherBtn.querySelector(".card-inner"),
     wrong: !isCorrect, applyVerdict, newPip,
-    textLines: ["reveal-result", "reveal-years", "reveal-gap"].map(id => document.getElementById(id)),
+    timelineEl: document.getElementById("timeline"),
+    panelEl: document.getElementById("reveal"),
     timelineLine: document.querySelector(".timeline-line"),
-    gapLabel: gapEl,
-    factsEl: document.getElementById("reveal-facts"),
   });
   const token = { anims, applyVerdict, disarm: armRevealSkip() };
   activeReveal = token;
@@ -1811,25 +1818,23 @@ function buildGapLabel(gap, wasCorrect) {
 // absolute schedule from these constants — the animation code and the
 // tests read the same source, so the ≤1100ms budget is checked against
 // what actually runs.
-const REVEAL_T = { press: 80, flip: 340, flipLag: 120, roll: 320, rollLag: 40, line: 200, facts: 200, nudge: 160, fade: 120 };
+const REVEAL_T = { press: 80, flip: 340, flipLag: 120, rollBase: 280, rollStep: 75, line: 200, nudge: 160, fade: 120 };
 function revealSchedule() {
   const T = REVEAL_T;
   const chosenMid = T.press + T.flip / 2;   // 250: verdict lands, chosen roll starts
   const otherAt = T.press + T.flipLag;      // 200: other card starts flipping
   const otherMid = otherAt + T.flip / 2;    // 370: other roll starts
-  const faceUpAt = otherAt + T.flip;        // 540: both face up — timeline draws
-  const factsAt = faceUpAt + 160;           // 700: fact lines rise
+  const faceUpAt = otherAt + T.flip;        // 540: both face up — the result cluster arrives
+  const rollEnd = T.rollBase + 3 * T.rollStep; // 505: the last (rightmost) column locks
   return [
     { beat: "press-in", start: 0, end: T.press },
     { beat: "flip-chosen", start: 0, end: T.press + T.flip },
     { beat: "flip-other", start: otherAt, end: otherAt + T.flip },
     { beat: "verdict-lands", start: chosenMid, end: chosenMid },
-    { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + T.roll + 3 * T.rollLag },
-    { beat: "digit-roll-other", start: otherMid, end: otherMid + T.roll + 3 * T.rollLag },
-    { beat: "reveal-text-fade", start: chosenMid, end: chosenMid + T.line },
+    { beat: "digit-roll-chosen", start: chosenMid, end: chosenMid + rollEnd },
+    { beat: "digit-roll-other", start: otherMid, end: otherMid + rollEnd },
+    { beat: "panel-arrives", start: faceUpAt, end: faceUpAt + T.line },
     { beat: "timeline-draw", start: faceUpAt, end: faceUpAt + T.line },
-    { beat: "gap-label", start: faceUpAt + 60, end: faceUpAt + 60 + T.line },
-    { beat: "facts-rise", start: factsAt, end: factsAt + T.facts },
   ];
 }
 // End-of-set celebration beats (daily completion): all concurrent, so
@@ -2015,12 +2020,20 @@ function buildPhotoCredits(pair) {
   }
   return lines;
 }
-// One digit column of the year roll: a strip of digits ending on the
-// real digit, bottom-anchored in its window, so the resting state
-// (no transform) already shows the true digit.
-function buildDigitStrip(digit) {
+// One digit column of the year roll: a strip holding a counting
+// sequence that ends on the real digit, bottom-anchored in its
+// window, so the resting state (no transform) already shows the
+// true digit. The roll (inc-053, odometer) animates the strip from
+// its step count in whole ems to 0, so a frame only ever shows
+// whole digits sliding through the window — never a stack, never a
+// garbled year. Later columns roll more steps (5 + the column
+// index) over a longer duration, so the digits lock in left to
+// right: 1___ -> 18__ -> 184_. The scramble this replaces rolled
+// every column the same short distance in lockstep, so the year
+// flickered through unrelated values.
+function buildDigitStrip(digit, colIndex) {
   const d = Number(digit);
-  const steps = 5;
+  const steps = 5 + (colIndex || 0);
   let spans = "";
   for (let k = 0; k <= steps; k++) spans += `<span>${(((d - steps + k) % 10) + 10) % 10}</span>`;
   return `<span class="digit-window"><span class="digit-strip" data-steps="${steps}">${spans}</span></span>`;
@@ -2028,8 +2041,10 @@ function buildDigitStrip(digit) {
 // The flip-card markup for one choice button (inc-037 plate anatomy,
 // decluttered inc-039 fix2): front = the photo/specification window,
 // the wall label with the name, and the accession margin carrying
-// the in-flow EARLIEST tag; back = the same colour photograph with
-// the year over it (mobile) and in the label (desktop). The back face
+// the in-flow EARLIEST tag; back = the same colour photograph, and
+// the wall label keeping the name with the year joined beneath it
+// (inc-053 — the year lives in the label only, never over the
+// photograph). The back face
 // and the decorative plate pieces are aria-hidden; the button's
 // aria-label carries the name.
 function buildCardHTML(item, fig, variant) {
@@ -2041,19 +2056,18 @@ function buildCardHTML(item, fig, variant) {
   // assembly — the mat, the fixed 4:3 window, the wall label, and
   // the accession margin.
   // The ★ EARLIEST tag lives in-flow in the accession margin (never
-  // over the photo or plaque); the year is presented twice on the
-  // back — over the window (the shipped mobile presentation) and in
-  // the plaque (desktop) — and CSS shows one per breakpoint. Both
-  // year presentations carry an empty verdict-mark slot that
-  // handlePick fills (✓/✗) on the picked card only.
+  // over the photo or plaque); the year is presented ONCE on the
+  // back, in the wall label beneath the name (inc-053), carrying an
+  // empty verdict-mark slot that handlePick fills (✓/✗) on the
+  // picked card only.
   const tag = `<span class="earliest-tag" aria-hidden="true" hidden>★ ${variant === "last" ? "LATEST" : "EARLIEST"}</span>`;
   const front = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="plaque">${name}</span><span class="accession-line">${accessionFor(item)}${tag}</span></span>`;
-  const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span><span class="card-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="plaque"><span class="plaque-name">${name}</span><span class="card-year plaque-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="accession-line">${tag}</span></span>`;
+  const back = `<span class="plate-area"><span class="mat-top"></span><span class="photo-window back-window"><span class="window-media">${backMediaHTML(item)}</span></span><span class="plaque"><span class="plaque-name">${name}</span><span class="card-year plaque-year"><span class="verdict-mark" aria-hidden="true"></span>${digits}</span></span><span class="accession-line">${tag}</span></span>`;
   return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, LAST_KEY_PREFIX, LAST_SEGMENT_START, LAST_SEGMENT_END, loadLastSchedule, getLastDailyPairs, lastPuzzleNumber };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, LAST_KEY_PREFIX, LAST_SEGMENT_START, LAST_SEGMENT_END, loadLastSchedule, getLastDailyPairs, lastPuzzleNumber };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

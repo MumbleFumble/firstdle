@@ -186,7 +186,7 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .verdict-mark { font-style: normal; margin-right: 0.16em; }
 .verdict-mark.mark-ok { color: var(--verdict-green); }
 .verdict-mark.mark-no { color: var(--accent); }
-.plaque-year { display: none; }
+.plaque-year { display: inline-flex; font-size: 1.55rem; }
 /* The earlier item's tag: a small vermilion marker in the
    label's catalogue margin (inc-039 fix2, gallery translation
    inc-052) — in-flow text, never positioned over the photo. */
@@ -263,8 +263,13 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .spec-window { position: absolute; inset: 0; background: var(--surface-2); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center; }
 .spec-name { font-family: var(--serif); font-size: 1.55rem; font-weight: 400; line-height: 1.15; }
 .spec-claim { font-style: italic; font-weight: 400; font-size: 0.82rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-/* Back face: the same colour photograph, the year large over it. */
-.back-window .card-year { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; color: #FFFDF8; text-shadow: 0 1px 3px rgba(20, 16, 8, 0.65); }
+/* Back face (inc-053): the same colour photograph, unobstructed —
+   the year lives in the wall label beneath the name (see .plaque
+   below), never over the photograph. The label is two lines on the
+   back: the name (kept, slightly smaller) and the year, large and
+   quiet in serif with the verdict mark before it. */
+.card-back .plaque { flex-direction: column; height: auto; min-height: 56px; gap: 1px; padding: 8px 8px 6px; }
+.card-back .plaque-name { font-size: 1.04rem; line-height: 1.2; }
 .photo-credits { font-family: var(--mono); font-size: 0.68rem; color: var(--ink-soft); margin: 10px 0 0; line-height: 1.5; }
 .photo-credits a { color: inherit; text-underline-offset: 0.15em; }
 .pips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: -8px 0 16px; min-height: 12px; }
@@ -272,11 +277,18 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .pip.correct { background: var(--verdict-green); border-color: var(--ink-soft); }
 .pip.incorrect { border: 2px solid var(--accent); background: transparent; }
 .timeline { margin-top: 18px; }
+.timeline-track { position: relative; height: 27px; }
 .timeline-line { position: relative; height: 1px; background: var(--ink-soft); transform-origin: left center; }
+.timeline-dot { position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.timeline-dot.dot-start { left: 0; }
+.timeline-dot.dot-end { right: 0; }
+.timeline-year { position: absolute; top: 9px; font-family: var(--mono); font-size: 0.78rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.timeline-year.year-start { left: 0; }
+.timeline-year.year-end { right: 0; }
 .timeline-line::before, .timeline-line::after { content: ""; position: absolute; top: -4px; width: 1px; height: 9px; background: var(--ink-soft); }
 .timeline-line::before { left: 0; }
 .timeline-line::after { right: 0; }
-.timeline-gap { display: block; margin-top: 6px; font-family: var(--sans); font-size: 0.9rem; color: var(--ink-soft); letter-spacing: 0.04em; }
+.timeline-gap { display: block; margin-top: 2px; font-family: var(--sans); font-size: 0.9rem; color: var(--ink-soft); letter-spacing: 0.04em; }
 .timeline-gap.close { color: var(--accent); font-weight: 700; }
 .motion-row { margin-top: 16px; }
 #motion-toggle, #theme-toggle { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
@@ -306,9 +318,8 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
   .mat-top { display: none; }
   .photo-window { margin-top: 0; }
   .plaque { height: auto; min-height: 56px; padding: 12px 16px; }
-  .plaque-year { display: inline-flex; font-size: 1.35rem; }
-  .back-window .card-year { display: none; }
-  .card-back .plaque-name { display: none; }
+  .plaque-year { font-size: 1.6rem; }
+  .card-back .plaque { padding: 10px 16px 8px; }
 }
 
 /* Narrow screens: stacked exhibits, the page may scroll. The mat
@@ -319,5 +330,7 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
   .card-inner { min-height: 360px; }
   .plate-area { padding: 10px 12px; }
   .plaque { height: 48px; font-size: 1.08rem; }
+  .card-back .plaque { height: auto; min-height: 48px; }
+  .card-back .mat-top { display: none; }
   .spec-name { font-size: 1.3rem; }
 }
