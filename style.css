@@ -332,9 +332,37 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .tl-deal-card { width: 190px; }
 .tl-prompt { color: var(--ink-soft); font-size: 0.92rem; margin: 6px 0 10px; }
 .tl-line { display: flex; align-items: stretch; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); padding: 14px 6px; }
-.tl-slot { flex: none; display: flex; border: 2px solid transparent; }
+.tl-slot { flex: none; display: flex; position: relative; border: 2px solid transparent; transition: background-color .6s ease, border-color .6s ease; }
 .tl-slot.tl-ok { border-color: var(--verdict-green); }
 .tl-slot.tl-no { border-color: var(--accent); }
+/* The held verdict treatment (inc-056): while a placement is fresh
+   the settled card carries First's reveal language in full — tint,
+   border and a badge glyph — held for a readable beat, then the
+   classes come off and the transition eases it back to the normal
+   label, leaving only the small permanent marker below. */
+.tl-slot.is-new.tl-ok { background: var(--green-tint); }
+.tl-slot.is-new.tl-no { background: var(--accent-tint); }
+.tl-verdict { position: absolute; top: -9px; right: -9px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 700; color: #FFFDF8; }
+.tl-verdict.mark-ok { background: var(--verdict-green); }
+.tl-verdict.mark-no { background: var(--accent); }
+:root[data-theme="dark"] .tl-verdict { color: #181510; }
+.tl-mark { font-weight: 700; }
+.tl-mark.mark-ok, .tl-tally-mark.mark-ok { color: var(--verdict-green); }
+.tl-mark.mark-no, .tl-tally-mark.mark-no { color: var(--accent); }
+/* The run tally (inc-056): one small marker per placement, in
+   order, beside the score — the run's record at a glance. The row
+   reserves its height so the layout never jumps as it fills. */
+.tl-tally { min-height: 20px; display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin: 2px 0 0; }
+.tl-tally-mark { font-size: 0.85rem; font-weight: 700; line-height: 1; }
+/* The lost life registers at the moment it happens (inc-056): the
+   pip that just went out pulses in the accent before settling
+   hollow. Transform/opacity/background only. */
+@keyframes tl-life-lost {
+  0% { transform: scale(1); background: var(--accent); }
+  40% { transform: scale(1.5); background: var(--accent); }
+  100% { transform: scale(1); background: transparent; }
+}
+.tl-life.just-lost { animation: tl-life-lost .7s ease-out; }
 .tl-card { flex: none; width: 118px; display: flex; flex-direction: column; }
 .tl-deal-card .tl-card { width: 190px; }
 .tl-card .photo-window { margin-top: 0; }
@@ -342,9 +370,14 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .tl-name { font-family: var(--serif); font-size: 0.88rem; line-height: 1.2; }
 .tl-deal-card .tl-name { font-size: 1.05rem; }
 .tl-year { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.tl-gap { flex: none; width: 36px; min-height: 120px; background: transparent; border: none; border-radius: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
-.tl-gap-mark { font-family: var(--serif); font-size: 1.15rem; color: var(--ink-soft); border: 1px dashed var(--line); border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+.tl-gap { flex: none; width: 36px; min-height: 120px; background: var(--surface-2); border: none; border-radius: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.tl-gap-mark { font-family: var(--serif); font-size: 1.35rem; color: var(--ink); border: 1.5px solid var(--ink-soft); background: var(--surface); border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
 .tl-gap:hover .tl-gap-mark, .tl-gap:focus-visible .tl-gap-mark { color: var(--accent); border-color: var(--accent); }
+/* The chosen gap, marked wrong (inc-056): the vermilion ✗ sits on
+   the gap for the beat before the card flies to its true slot, so
+   "where you put it" and "where it belongs" are both on screen. */
+.tl-gap.tl-gap-wrong .tl-gap-mark { background: var(--accent); border-color: var(--accent); color: #FFFDF8; }
+:root[data-theme="dark"] .tl-gap.tl-gap-wrong .tl-gap-mark { color: #181510; }
 .tl-end { background: var(--surface); border: 1px solid var(--line); padding: 18px; margin-top: 16px; }
 .tl-end h3 { font-family: var(--serif); font-weight: 400; margin: 0 0 8px; }
 #tl-again-btn { min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer; background: var(--btn-bg); color: var(--btn-text); }

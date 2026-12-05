@@ -2010,7 +2010,7 @@ function dealTimelineCard(line, usedNames, pool, rng) {
 }
 
 function createTimelineRun(anchor) {
-  return { line: [anchor], lives: 3, score: 0, over: false };
+  return { line: [anchor], lives: 3, score: 0, over: false, marks: {}, history: [] };
 }
 
 // Grade a placement and settle the card: correct keeps the lives
@@ -2021,7 +2021,24 @@ function applyPlacement(run, item, gapIndex) {
   const correct = gapIndex === slot;
   const line = [...run.line.slice(0, slot), item, ...run.line.slice(slot)];
   const lives = correct ? run.lives : run.lives - 1;
-  return { correct, slot, run: { line, lives, score: run.score + (correct ? 1 : 0), over: lives <= 0 } };
+  return { correct, slot, run: {
+    line, lives, score: run.score + (correct ? 1 : 0), over: lives <= 0,
+    marks: { ...run.marks, [item.name]: correct ? "ok" : "no" },
+    history: [...run.history, correct],
+  } };
+}
+
+// The tally row's markers (inc-056): one per placement, in order —
+// the run's record at a glance, in First's verdict colours.
+function timelineTallyHTML(history) {
+  return history.map(ok => `<span class="tl-tally-mark ${ok ? "mark-ok" : "mark-no"}">${ok ? "✓" : "✗"}</span>`).join("");
+}
+
+// The end heading distinguishes the endings (inc-056): a run that
+// spent its lives is over, not complete; only a genuinely finished
+// line (the pool exhausted) earns the completion wording.
+function timelineEndHeading(reason) {
+  return reason === "complete" ? "The line is complete" : "Out of lives";
 }
 
 function loadTimelineBest(storage) {
@@ -2046,21 +2063,40 @@ let tlCard = null;
 let tlUsed = new Set();
 let tlPool = [];
 let tlIndexPromise = null;
+let tlPlacing = false;   // a wrong-gap pause is in flight
+let tlPrevLives = 3;     // for the lost-life pulse
 
-function timelineCardHTML(item, withYear) {
+function timelineCardHTML(item, withYear, mark) {
   const plate = plateInnerHTML(item, 0, false);
-  return `<span class="tl-card${withYear ? " is-placed" : ""}"><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="tl-label"><span class="tl-name">${escapeHTML(item.name)}</span>${withYear ? `<span class="tl-year">${item.year}</span>` : ""}</span></span>`;
+  const marker = mark ? ` <span class="tl-mark ${mark === "ok" ? "mark-ok" : "mark-no"}">${mark === "ok" ? "✓" : "✗"}</span>` : "";
+  return `<span class="tl-card${withYear ? " is-placed" : ""}"><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="tl-label"><span class="tl-name">${escapeHTML(item.name)}</span>${withYear ? `<span class="tl-year">${item.year}${marker}</span>` : ""}</span></span>`;
 }
 
-function renderTimeline(newName, verdictClass) {
+function renderTimelineHud() {
   document.getElementById("tl-score").textContent = `Placed: ${tlRun.score}`;
   const livesEl = document.getElementById("tl-lives");
   livesEl.innerHTML = [0, 1, 2].map(i => `<span class="tl-life${i < tlRun.lives ? " on" : ""}"></span>`).join("");
   livesEl.setAttribute("aria-label", `${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} remaining`);
+  if (tlRun.lives < tlPrevLives) {
+    const lost = livesEl.children[tlRun.lives];
+    if (lost) lost.classList.add("just-lost");
+  }
+  tlPrevLives = tlRun.lives;
   const best = loadTimelineBest(window.localStorage);
   document.getElementById("tl-best").textContent = best > 0 ? `Best: ${best}` : "";
+  document.getElementById("tl-tally").innerHTML = timelineTallyHTML(tlRun.history);
+}
+
+function renderTimelineDeal() {
   document.getElementById("tl-deal").innerHTML = tlCard && !tlRun.over
     ? `<div class="tl-deal-card">${timelineCardHTML(tlCard, false)}</div>` : "";
+}
+
+// The line only (inc-056 split): a placement re-renders the line
+// once with the settled card's verdict treatment, and dealing the
+// next card must not rebuild it — the treatment is held for a
+// readable beat, then eased back, leaving the permanent marker.
+function renderTimelineLine(newName, verdictClass) {
   const parts = [];
   const gapLabel = (i) => i === 0
     ? `Place at the start, before ${tlRun.line[0].name}`
@@ -2072,7 +2108,8 @@ function renderTimeline(newName, verdictClass) {
     if (i < tlRun.line.length) {
       const it = tlRun.line[i];
       const isNew = newName === it.name;
-      parts.push(`<span class="tl-slot${isNew ? " is-new " + verdictClass : ""}" data-name="${escapeHTML(it.name)}">${timelineCardHTML(it, true)}</span>`);
+      const badge = isNew ? `<span class="tl-verdict ${verdictClass === "tl-ok" ? "mark-ok" : "mark-no"}" aria-hidden="true">${verdictClass === "tl-ok" ? "✓" : "✗"}</span>` : "";
+      parts.push(`<span class="tl-slot${isNew ? " is-new " + verdictClass : ""}" data-name="${escapeHTML(it.name)}">${badge}${timelineCardHTML(it, true, tlRun.marks[it.name])}</span>`);
     }
   }
   const lineEl = document.getElementById("tl-line");
@@ -2084,22 +2121,48 @@ function renderTimeline(newName, verdictClass) {
   if (newEl) newEl.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
+function renderTimeline(newName, verdictClass) {
+  renderTimelineHud();
+  renderTimelineDeal();
+  renderTimelineLine(newName, verdictClass);
+}
+
 function dealNextTimelineCard() {
   tlCard = dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
-  if (!tlCard) { endTimelineRun(); return; }
-  renderTimeline(null, "");
+  if (!tlCard) { endTimelineRun("complete"); return; }
+  renderTimelineDeal();
 }
 
 function placeTimeline(gapIndex) {
-  if (!tlRun || tlRun.over || !tlCard) return;
+  if (!tlRun || tlRun.over || !tlCard || tlPlacing) return;
   const item = tlCard;
+  const correct = gapIndex === trueSlot(tlRun.line, item);
+  if (!correct) {
+    // Wrong gap (inc-056): mark the chosen gap with the red ✗
+    // first and hold a beat, so "where you put it" registers
+    // before the card flies to "where it belongs".
+    tlPlacing = true;
+    const gapBtn = document.querySelector(`.tl-gap[data-gap="${gapIndex}"]`);
+    if (gapBtn) {
+      gapBtn.classList.add("tl-gap-wrong");
+      const m = gapBtn.querySelector(".tl-gap-mark");
+      if (m) m.textContent = "✗";
+    }
+    setTimeout(() => { tlPlacing = false; settleTimelinePlacement(item, gapIndex); }, 500);
+    return;
+  }
+  settleTimelinePlacement(item, gapIndex);
+}
+
+function settleTimelinePlacement(item, gapIndex) {
   const dealEl = document.querySelector(".tl-deal-card");
   const dealRect = dealEl && typeof dealEl.getBoundingClientRect === "function" ? dealEl.getBoundingClientRect() : null;
   const { correct, run } = applyPlacement(tlRun, item, gapIndex);
   tlRun = run;
   tlUsed.add(item.name);
   tlCard = null;
-  renderTimeline(item.name, correct ? "tl-ok" : "tl-no");
+  renderTimelineHud();
+  renderTimelineLine(item.name, correct ? "tl-ok" : "tl-no");
   // The flight (full motion only): the settled card flies from the
   // deal area to its true slot — a transform-only FLIP measured on
   // the rendered elements. Skipping it (reduced motion, or no
@@ -2117,22 +2180,38 @@ function placeTimeline(gapIndex) {
       if (flight && flight.finished) flight.finished.catch(() => {});
     }
   }
+  // The verdict treatment is held long enough to read (inc-056),
+  // then eased back to the normal label — the small permanent
+  // marker in the label stays for the rest of the run. The timeout
+  // is name-guarded: a later placement's treatment is never cut
+  // short by an earlier placement's timer.
+  const placedName = item.name;
+  setTimeout(() => {
+    const el = document.querySelector(".tl-slot.is-new");
+    if (el && el.dataset.name === placedName) el.classList.remove("is-new", "tl-ok", "tl-no");
+  }, 1500);
   announce(correct
     ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
     : `${item.name} belongs at ${item.year}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`);
-  if (tlRun.over) { endTimelineRun(); return; }
+  if (tlRun.over) { endTimelineRun("lives"); return; }
   dealNextTimelineCard();
 }
 
-function endTimelineRun() {
+function endTimelineRun(reason) {
   const bestBefore = loadTimelineBest(window.localStorage);
   const best = saveTimelineBest(window.localStorage, tlRun.score);
   document.getElementById("tl-deal").innerHTML = "";
   document.getElementById("tl-prompt").hidden = true;
+  document.getElementById("tl-end-title").textContent = timelineEndHeading(reason);
   document.getElementById("tl-final-score").textContent = `You placed ${tlRun.score} ${tlRun.score === 1 ? "card" : "cards"} correctly.`;
   document.getElementById("tl-final-best").textContent = tlRun.score > bestBefore ? `Best: ${best} — a new best.` : `Best: ${best}.`;
   document.getElementById("tl-end").hidden = false;
-  renderTimeline(null, "");
+  renderTimelineHud();
+  // The end summary replaces the last placement's status in the
+  // live region (inc-056 stale-status fix) — it never lingers.
+  announce(reason === "complete"
+    ? `Timeline complete. You placed ${tlRun.score} cards correctly. Best: ${best}.`
+    : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${best}.`);
   document.getElementById("tl-again-btn").focus();
 }
 
@@ -2141,6 +2220,8 @@ function beginTimelineRun(index) {
   const anchor = tlPool[Math.floor(Math.random() * tlPool.length)];
   tlUsed = new Set([anchor.name]);
   tlRun = createTimelineRun(anchor);
+  tlPrevLives = 3;
+  tlPlacing = false;
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   renderTimeline(null, "");
@@ -2158,7 +2239,7 @@ function startTimeline() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -2217,7 +2298,11 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     }
   }).catch(() => {});
   document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
-  document.getElementById("tl-quit-btn").addEventListener("click", () => showStartScreen(true));
+  document.getElementById("tl-quit-btn").addEventListener("click", () => {
+    showStartScreen(true);
+    const sr = document.getElementById("sr-status");
+    if (sr) sr.textContent = "";
+  });
   document.getElementById("tl-again-btn").addEventListener("click", () => { if (tlIndexPromise) tlIndexPromise.then(index => beginTimelineRun(index)); });
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
