@@ -333,6 +333,7 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .tl-prompt { color: var(--ink-soft); font-size: 0.92rem; margin: 6px 0 10px; }
 .tl-line { display: flex; align-items: stretch; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); padding: 14px 6px; }
 .tl-slot { flex: none; display: flex; position: relative; border: 2px solid transparent; transition: background-color .6s ease, border-color .6s ease; }
+.tl-slot.is-new { z-index: 5; }
 .tl-slot.tl-ok { border-color: var(--verdict-green); }
 .tl-slot.tl-no { border-color: var(--accent); }
 /* The held verdict treatment (inc-056): while a placement is fresh
@@ -370,12 +371,20 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .tl-name { font-family: var(--serif); font-size: 0.88rem; line-height: 1.2; }
 .tl-deal-card .tl-name { font-size: 1.05rem; }
 .tl-year { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.tl-gap { flex: none; width: 36px; min-height: 120px; background: var(--surface-2); border: none; border-radius: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
-.tl-gap-mark { font-family: var(--serif); font-size: 1.35rem; color: var(--ink); border: 1.5px solid var(--ink-soft); background: var(--surface); border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
-.tl-gap:hover .tl-gap-mark, .tl-gap:focus-visible .tl-gap-mark { color: var(--accent); border-color: var(--accent); }
+/* Gap targets (inc-056-fix1, second pass): a full-height 44px
+   target with a 38px ink disc — monochrome, gallery-quiet in
+   colour, and obvious at a glance on a phone-width screen. */
+.tl-gap { flex: none; width: 44px; min-height: 120px; background: var(--surface-2); border: none; border-radius: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.tl-gap-mark { font-family: var(--serif); font-size: 1.5rem; color: var(--gallery); border: none; background: var(--ink); border-radius: 50%; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; }
+.tl-gap:hover .tl-gap-mark, .tl-gap:focus-visible .tl-gap-mark { background: var(--accent); color: #FFFDF8; }
+:root[data-theme="dark"] .tl-gap:hover .tl-gap-mark, :root[data-theme="dark"] .tl-gap:focus-visible .tl-gap-mark { color: #181510; }
+/* Game over (inc-056-fix1): no dealt card, no gaps — the finished
+   line stands on its own as the run's record. */
+.tl-line.is-over .tl-gap { display: none; }
 /* The chosen gap, marked wrong (inc-056): the vermilion ✗ sits on
    the gap for the beat before the card flies to its true slot, so
    "where you put it" and "where it belongs" are both on screen. */
+.tl-gap.tl-gap-wrong { background: var(--accent-tint); }
 .tl-gap.tl-gap-wrong .tl-gap-mark { background: var(--accent); border-color: var(--accent); color: #FFFDF8; }
 :root[data-theme="dark"] .tl-gap.tl-gap-wrong .tl-gap-mark { color: #181510; }
 .tl-end { background: var(--surface); border: 1px solid var(--line); padding: 18px; margin-top: 16px; }
@@ -388,5 +397,6 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
   .tl-card { width: 104px; }
   .tl-deal-card { width: 168px; }
   .tl-deal-card .tl-card { width: 168px; }
-  .tl-gap { width: 34px; }
+  .tl-gap { width: 40px; }
+  .tl-gap-mark { width: 34px; height: 34px; }
 }

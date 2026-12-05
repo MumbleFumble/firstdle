@@ -2064,6 +2064,8 @@ let tlUsed = new Set();
 let tlPool = [];
 let tlIndexPromise = null;
 let tlPlacing = false;   // a wrong-gap pause is in flight
+let tlWrongGap = null;   // the gap index marked wrong (inc-056-fix1)
+let tlWrongGapFor = null; // the card name that mark belongs to
 let tlPrevLives = 3;     // for the lost-life pulse
 
 function timelineCardHTML(item, withYear, mark) {
@@ -2104,7 +2106,8 @@ function renderTimelineLine(newName, verdictClass) {
     ? `Place at the end, after ${tlRun.line[tlRun.line.length - 1].name}`
     : `Place between ${tlRun.line[i - 1].name} and ${tlRun.line[i].name}`;
   for (let i = 0; i <= tlRun.line.length; i++) {
-    parts.push(`<button class="tl-gap" type="button" data-gap="${i}" aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">+</span></button>`);
+    const wrong = tlWrongGap === i;
+    parts.push(`<button class="tl-gap${wrong ? " tl-gap-wrong" : ""}" type="button" data-gap="${i}"${tlRun.over ? " disabled" : ""} aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">${wrong ? "✗" : "+"}</span></button>`);
     if (i < tlRun.line.length) {
       const it = tlRun.line[i];
       const isNew = newName === it.name;
@@ -2113,6 +2116,7 @@ function renderTimelineLine(newName, verdictClass) {
     }
   }
   const lineEl = document.getElementById("tl-line");
+  lineEl.classList.toggle("is-over", !!tlRun.over);
   lineEl.innerHTML = parts.join("");
   lineEl.querySelectorAll(".tl-gap").forEach(btn => {
     btn.addEventListener("click", () => placeTimeline(Number(btn.dataset.gap)));
@@ -2136,8 +2140,12 @@ function dealNextTimelineCard() {
 function placeTimeline(gapIndex) {
   if (!tlRun || tlRun.over || !tlCard || tlPlacing) return;
   const item = tlCard;
+  tlWrongGap = null;
+  tlWrongGapFor = null;
   const correct = gapIndex === trueSlot(tlRun.line, item);
   if (!correct) {
+    tlWrongGap = gapIndex;
+    tlWrongGapFor = item.name;
     // Wrong gap (inc-056): mark the chosen gap with the red ✗
     // first and hold a beat, so "where you put it" registers
     // before the card flies to "where it belongs".
@@ -2155,30 +2163,27 @@ function placeTimeline(gapIndex) {
 }
 
 function settleTimelinePlacement(item, gapIndex) {
-  const dealEl = document.querySelector(".tl-deal-card");
-  const dealRect = dealEl && typeof dealEl.getBoundingClientRect === "function" ? dealEl.getBoundingClientRect() : null;
   const { correct, run } = applyPlacement(tlRun, item, gapIndex);
   tlRun = run;
   tlUsed.add(item.name);
   tlCard = null;
   renderTimelineHud();
   renderTimelineLine(item.name, correct ? "tl-ok" : "tl-no");
-  // The flight (full motion only): the settled card flies from the
-  // deal area to its true slot — a transform-only FLIP measured on
-  // the rendered elements. Skipping it (reduced motion, or no
-  // measurable rects) leaves the settled state, which is complete.
+  // Settle-in (inc-056-fix1): the card arrives at its true slot
+  // with a short fade + settle from a few pixels up — no travel
+  // across the line. The inc-055/056 cross-line flight clipped at
+  // the line's overflow box and slid behind neighbouring cards,
+  // hiding the label mid-flight; a clean flight over a scrolling
+  // line can't be guaranteed, so legibility wins: the chosen gap's
+  // mark says "where you put it", the settle-in says "where it
+  // belongs", and nothing is ever occluded.
   const slotEl = document.querySelector(".tl-slot.is-new");
-  if (slotEl && dealRect && motionSetting === "full" && typeof slotEl.animate === "function") {
-    const r = slotEl.getBoundingClientRect();
-    if (r.width > 0 && dealRect.width > 0) {
-      const dx = dealRect.left + dealRect.width / 2 - (r.left + r.width / 2);
-      const dy = dealRect.top + dealRect.height / 2 - (r.top + r.height / 2);
-      const flight = slotEl.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(${dealRect.width / r.width})`, opacity: 0.4 },
-        { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
-      ], { duration: 380, easing: "cubic-bezier(.25,.8,.25,1)" });
-      if (flight && flight.finished) flight.finished.catch(() => {});
-    }
+  if (slotEl && motionSetting === "full" && typeof slotEl.animate === "function") {
+    const arrive = slotEl.animate([
+      { transform: "translateY(8px)", opacity: 0 },
+      { transform: "translateY(0px)", opacity: 1 },
+    ], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
+    if (arrive && arrive.finished) arrive.finished.catch(() => {});
   }
   // The verdict treatment is held long enough to read (inc-056),
   // then eased back to the normal label — the small permanent
@@ -2189,6 +2194,16 @@ function settleTimelinePlacement(item, gapIndex) {
   setTimeout(() => {
     const el = document.querySelector(".tl-slot.is-new");
     if (el && el.dataset.name === placedName) el.classList.remove("is-new", "tl-ok", "tl-no");
+    if (tlWrongGapFor === placedName) {
+      tlWrongGap = null;
+      tlWrongGapFor = null;
+      const gapEl = document.querySelector(".tl-gap.tl-gap-wrong");
+      if (gapEl) {
+        gapEl.classList.remove("tl-gap-wrong");
+        const m = gapEl.querySelector(".tl-gap-mark");
+        if (m) m.textContent = "+";
+      }
+    }
   }, 1500);
   announce(correct
     ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
@@ -2229,6 +2244,34 @@ function beginTimelineRun(index) {
   document.getElementById("timeline-title").focus();
 }
 
+// Update reloads and the Timeline room (inc-056-fix1, item 5):
+// the page-side controllerchange reload used to fire the moment a
+// new worker took over — including mid-Timeline-run, which reads
+// as the run "reverting home on its own" (Timeline state is
+// session-only, and a reload lands on the start screen). While the
+// Timeline room is on screen the reload is deferred; it fires when
+// the player leaves the room (Change mode) or starts again from
+// the end panel. Everywhere else it reloads immediately, exactly
+// as before. (The worker-side rescue navigate cannot be deferred
+// from the page, but it only targets clients that never ack — a
+// healthy current build acks at once, so the page reload is the
+// operative path.)
+let tlUpdateReloadPending = false;
+function timelineRoomOpen() {
+  const el = document.getElementById("timeline-screen");
+  return !!el && !el.hidden;
+}
+function requestUpdateReload() {
+  if (timelineRoomOpen()) { tlUpdateReloadPending = true; return; }
+  window.location.reload();
+}
+function flushUpdateReload() {
+  if (!tlUpdateReloadPending) return false;
+  tlUpdateReloadPending = false;
+  window.location.reload();
+  return true;
+}
+
 function startTimeline() {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = true;
@@ -2265,7 +2308,7 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
         // an update check on every visit + visibility return.
         const swGuard = makeControllerReloadGuard(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", () =>
-          onControllerChange(swGuard, () => window.location.reload(), navigator.serviceWorker.controller));
+          onControllerChange(swGuard, () => requestUpdateReload(), navigator.serviceWorker.controller));
         // Worker-side rescue handshake (inc-046): a newly activated
         // worker asks open clients to acknowledge the update before
         // it navigates any client that stays silent. A page that
@@ -2302,8 +2345,12 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     showStartScreen(true);
     const sr = document.getElementById("sr-status");
     if (sr) sr.textContent = "";
+    flushUpdateReload();
   });
-  document.getElementById("tl-again-btn").addEventListener("click", () => { if (tlIndexPromise) tlIndexPromise.then(index => beginTimelineRun(index)); });
+  document.getElementById("tl-again-btn").addEventListener("click", () => {
+    if (flushUpdateReload()) return;
+    if (tlIndexPromise) tlIndexPromise.then(index => beginTimelineRun(index));
+  });
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));
