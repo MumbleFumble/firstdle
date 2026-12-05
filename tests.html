@@ -542,7 +542,7 @@
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
       `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v25)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v26)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v24 must end up with exactly the firstdle-v25
-  // shell (plus the precached exhibit photos) and no v24 cache. ---
+  // populated firstdle-v25 must end up with exactly the firstdle-v26
+  // shell (plus the precached exhibit photos) and no v25 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v24": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v25": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v25") ? [...envH.stores.get("firstdle-v25").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v26") ? [...envH.stores.get("firstdle-v26").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v24 is replaced by exactly the firstdle-v25 shell + precached photos, and an offline shell fetch is served from v25",
-      !namesAfter.includes("firstdle-v24") && namesAfter.includes("firstdle-v25") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v25 is replaced by exactly the firstdle-v26 shell + precached photos, and an offline shell fetch is served from v26",
+      !namesAfter.includes("firstdle-v25") && namesAfter.includes("firstdle-v26") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v25 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v25 network copy, not the seeded v24 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v26 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v26 network copy, not the seeded v25 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v24": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v25": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v25") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v26") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1420,6 +1420,73 @@
       !scriptS.includes("puzzles-last") && !scriptS.includes("LAST_") && !scriptS.includes("mode-last") &&
       !scriptS.includes("#last") && typeof getLastDailyPairs === "undefined" && typeof lastPuzzleNumber === "undefined",
       "one daily mode: no switch element, no #last handling, no Last schedule or numbering anywhere in the shipped game");
+  }
+
+  // --- Timeline mode (inc-055): placement grading, the ambiguity
+  // guard, no-repeat dealing, lives/run-end, best persistence. ---
+  {
+    const mk = (name, year) => ({ name, year });
+    const lineT = [mk("A", 1880), mk("B", 1920), mk("C", 1975)];
+    check("Timeline: trueSlot finds the interval (start, middle, end)",
+      trueSlot(lineT, mk("X", 1850)) === 0 && trueSlot(lineT, mk("X", 1900)) === 1 &&
+      trueSlot(lineT, mk("X", 1950)) === 2 && trueSlot(lineT, mk("X", 2001)) === 3,
+      "the slot is the count of line items with an earlier year");
+    const runT = createTimelineRun(lineT[0]);
+    const runT2 = { ...runT, line: lineT };
+    const good = applyPlacement(runT2, mk("X", 1900), 1);
+    check("Timeline grading: the right gap scores, keeps lives, and the line stays sorted",
+      good.correct === true && good.run.score === 1 && good.run.lives === 3 &&
+      good.run.line.map(i => i.year).join(",") === "1880,1900,1920,1975" && good.run.over === false,
+      `score ${good.run.score}, lives ${good.run.lives}`);
+    const bad = applyPlacement(runT2, mk("X", 1900), 3);
+    check("Timeline grading: a wrong gap costs a life and the card still settles at its TRUE slot",
+      bad.correct === false && bad.slot === 1 && bad.run.lives === 2 && bad.run.score === 0 &&
+      bad.run.line.map(i => i.year).join(",") === "1880,1900,1920,1975",
+      "the line always ends up correct; only the life and the score differ");
+    check("Timeline ambiguity guard: within 10 years of a bounding card is ambiguous; 11+ is clean",
+      isAmbiguousPlacement(lineT, mk("X", 1910)) === true && isAmbiguousPlacement(lineT, mk("X", 1909)) === false &&
+      isAmbiguousPlacement(lineT, mk("X", 1965)) === true && isAmbiguousPlacement(lineT, mk("X", 1964)) === false &&
+      isAmbiguousPlacement(lineT, mk("X", 1850)) === false && boundingDistance(lineT, mk("X", 1900)) === 20,
+      "guard is <= 10 years against the nearer bounding card, both sides");
+    const poolT = [mk("Near", 1912), mk("Far", 1830), mk("Mid", 1908)];
+    const scriptRng = (seq) => { let i = 0; return () => seq[Math.min(i++, seq.length - 1)]; };
+    const dealt = dealTimelineCard(lineT, new Set(["A", "B", "C"]), poolT, scriptRng([0.0, 0.5]));
+    check("Timeline dealing: an ambiguous candidate is skipped and the next clean one is dealt",
+      dealt && dealt.name === "Far", `dealt ${dealt && dealt.name} (Near is 8 from 1920 — ambiguous; Far is sampled next and clears the guard)`);
+    const dealtFar = dealTimelineCard([mk("A", 1900)], new Set(["A"]), [mk("N1", 1903), mk("N2", 1908)], scriptRng([0.0, 0.99, 0.0, 0.99]));
+    check("Timeline dealing: when every candidate is ambiguous, the FARTHEST is dealt (bounded retries)",
+      dealtFar && dealtFar.name === "N2", `dealt ${dealtFar && dealtFar.name} (distance 8 beats 3)`);
+    const rngT = mulberry32(42);
+    const poolFull = timelinePool(INVENTIONS, await (await fetch("images.json")).json());
+    check("Timeline pool: the photographed bank plus Email's plate",
+      poolFull.length === 114 && poolFull.some(i => i.name === "Email") && poolFull.every(i => INVENTIONS.includes(i)),
+      `${poolFull.length} items (113 photographed + Email)`);
+    let simRun = createTimelineRun(poolFull[0]);
+    const usedT = new Set([poolFull[0].name]);
+    const dealtNames = [];
+    for (let t = 0; t < 40; t++) {
+      const c = dealTimelineCard(simRun.line, usedT, poolFull, rngT);
+      if (!c) break;
+      dealtNames.push(c.name);
+      usedT.add(c.name);
+      simRun = applyPlacement(simRun, c, trueSlot(simRun.line, c)).run;
+    }
+    check("Timeline dealing: no repeats within a run (40 deals against a growing line)",
+      dealtNames.length === 40 && new Set(dealtNames).size === 40 && !dealtNames.includes(poolFull[0].name),
+      `${dealtNames.length} dealt, all unique, anchor excluded`);
+    let endRun = createTimelineRun(lineT[0]);
+    endRun = { ...endRun, line: lineT };
+    for (let k = 0; k < 3; k++) endRun = applyPlacement(endRun, mk("W" + k, 1900 + k), 0).run;
+    check("Timeline lives: three wrong placements end the run at 0 lives",
+      endRun.lives === 0 && endRun.over === true && endRun.score === 0 && endRun.line.length === 6,
+      "wrong cards still joined the line at their true slots (3 anchor-line + 3 settled)");
+    const storeT = makeStorageStub();
+    storeT.setItem("firstdle.daily.2026-12-04", "5");
+    check("Timeline best: stored under its own key, only improves, First's keys untouched",
+      loadTimelineBest(storeT) === 0 && saveTimelineBest(storeT, 4) === 4 && loadTimelineBest(storeT) === 4 &&
+      saveTimelineBest(storeT, 2) === 4 && storeT.getItem(TIMELINE_BEST_KEY) === "4" &&
+      storeT.getItem("firstdle.daily.2026-12-04") === "5" && TIMELINE_BEST_KEY === "firstdle.timeline.best",
+      "best 4 after runs of 4 then 2; the daily record is read back unchanged");
   }
 
   // --- Summary ---

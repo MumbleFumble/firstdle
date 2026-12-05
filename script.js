@@ -1508,6 +1508,7 @@ function startGame(selectedMode) {
   document.getElementById("start-screen").hidden = true;
   document.getElementById("game").hidden = false;
   document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = true;
   // Difficulty and theme selectors are offered in Free Play and
   // Practice, never in Daily (inc-017/inc-018/inc-019). The End
   // practice control is Practice only.
@@ -1591,6 +1592,7 @@ function showStartScreen(moveFocus) {
   document.getElementById("start-screen").hidden = false;
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = true;
   // Returning via Change Mode: put focus on the title so keyboard/screen-
   // reader users land at the top of the screen they chose. Not done on
   // initial page load (no autofocus).
@@ -1946,8 +1948,217 @@ function buildCardHTML(item, fig) {
   return `<span class="card-inner"><span class="card-face card-front">${front}</span><span class="card-face card-back" aria-hidden="true">${back}</span></span>`;
 }
 
+// --- Timeline mode (inc-055): endless placement play against the
+// photographed bank. Practice only — no daily, no streak, no share;
+// the only thing stored is the local best score under its own key
+// namespace. The line always ends up correct: a card is graded by
+// interval only, and whether the pick was right or wrong it settles
+// into its true slot with its year revealed.
+const TIMELINE_BEST_KEY = "firstdle.timeline.best";
+const TIMELINE_GUARD_YEARS = 10;
+const TIMELINE_DEAL_TRIES = 12;
+
+// The deal pool: every dataset item with a photograph in the
+// sidecar index, plus Email — its typographic plate is a gallery
+// exhibit in its own right (inc-051 call), so it deals too.
+function timelinePool(items, index) {
+  return items.filter(it => (index && index[it.name]) || it.name === "Email");
+}
+
+// The index a card belongs at in a year-sorted line (the count of
+// line items with an earlier year). Dataset years are all distinct,
+// so the slot is never ambiguous as a position.
+function trueSlot(line, item) {
+  let n = 0;
+  while (n < line.length && line[n].year < item.year) n++;
+  return n;
+}
+
+// Distance from the card's year to the nearer of its two bounding
+// cards on the line (Infinity at an open end of an empty stretch).
+function boundingDistance(line, item) {
+  const slot = trueSlot(line, item);
+  let d = Infinity;
+  if (slot > 0) d = Math.min(d, Math.abs(item.year - line[slot - 1].year));
+  if (slot < line.length) d = Math.min(d, Math.abs(item.year - line[slot].year));
+  return d;
+}
+
+// The ambiguity guard (inc-055, required): a placement must never
+// hinge on a near-tie, so a card whose year sits within
+// TIMELINE_GUARD_YEARS of either bounding card is not dealt.
+function isAmbiguousPlacement(line, item) {
+  return boundingDistance(line, item) <= TIMELINE_GUARD_YEARS;
+}
+
+// Deal one card: sample the unused pool; the first candidate that
+// clears the ambiguity guard is dealt. If every sampled candidate
+// is ambiguous, the FARTHEST of them (largest bounding distance) is
+// dealt instead — bounded retries, never an infinite loop. Returns
+// null only when the pool is exhausted.
+function dealTimelineCard(line, usedNames, pool, rng) {
+  const candidates = pool.filter(it => !usedNames.has(it.name));
+  if (!candidates.length) return null;
+  let farthest = null, farthestDist = -1;
+  for (let t = 0; t < TIMELINE_DEAL_TRIES; t++) {
+    const cand = candidates[Math.floor(rng() * candidates.length)];
+    const dist = boundingDistance(line, cand);
+    if (dist > TIMELINE_GUARD_YEARS) return cand;
+    if (dist > farthestDist) { farthest = cand; farthestDist = dist; }
+  }
+  return farthest;
+}
+
+function createTimelineRun(anchor) {
+  return { line: [anchor], lives: 3, score: 0, over: false };
+}
+
+// Grade a placement and settle the card: correct keeps the lives
+// and scores; wrong costs a life. Either way the card joins the
+// line at its TRUE slot, so the line is always correct afterwards.
+function applyPlacement(run, item, gapIndex) {
+  const slot = trueSlot(run.line, item);
+  const correct = gapIndex === slot;
+  const line = [...run.line.slice(0, slot), item, ...run.line.slice(slot)];
+  const lives = correct ? run.lives : run.lives - 1;
+  return { correct, slot, run: { line, lives, score: run.score + (correct ? 1 : 0), over: lives <= 0 } };
+}
+
+function loadTimelineBest(storage) {
+  const n = Number(storage.getItem(TIMELINE_BEST_KEY));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+// Record a finished run's score; returns the best afterwards. Only
+// ever improves — a weaker run leaves the stored best alone.
+function saveTimelineBest(storage, scoreValue) {
+  const best = loadTimelineBest(storage);
+  if (scoreValue > best) {
+    storage.setItem(TIMELINE_BEST_KEY, String(scoreValue));
+    return scoreValue;
+  }
+  return best;
+}
+
+// --- Timeline DOM layer (browser-side) ---
+let tlRun = null;
+let tlCard = null;
+let tlUsed = new Set();
+let tlPool = [];
+let tlIndexPromise = null;
+
+function timelineCardHTML(item, withYear) {
+  const plate = plateInnerHTML(item, 0, false);
+  return `<span class="tl-card${withYear ? " is-placed" : ""}"><span class="photo-window${plate.hasPhoto ? " has-photo" : " is-spec"}"><span class="window-media">${plate.html}</span></span><span class="tl-label"><span class="tl-name">${escapeHTML(item.name)}</span>${withYear ? `<span class="tl-year">${item.year}</span>` : ""}</span></span>`;
+}
+
+function renderTimeline(newName, verdictClass) {
+  document.getElementById("tl-score").textContent = `Placed: ${tlRun.score}`;
+  const livesEl = document.getElementById("tl-lives");
+  livesEl.innerHTML = [0, 1, 2].map(i => `<span class="tl-life${i < tlRun.lives ? " on" : ""}"></span>`).join("");
+  livesEl.setAttribute("aria-label", `${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} remaining`);
+  const best = loadTimelineBest(window.localStorage);
+  document.getElementById("tl-best").textContent = best > 0 ? `Best: ${best}` : "";
+  document.getElementById("tl-deal").innerHTML = tlCard && !tlRun.over
+    ? `<div class="tl-deal-card">${timelineCardHTML(tlCard, false)}</div>` : "";
+  const parts = [];
+  const gapLabel = (i) => i === 0
+    ? `Place at the start, before ${tlRun.line[0].name}`
+    : i === tlRun.line.length
+    ? `Place at the end, after ${tlRun.line[tlRun.line.length - 1].name}`
+    : `Place between ${tlRun.line[i - 1].name} and ${tlRun.line[i].name}`;
+  for (let i = 0; i <= tlRun.line.length; i++) {
+    parts.push(`<button class="tl-gap" type="button" data-gap="${i}" aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">+</span></button>`);
+    if (i < tlRun.line.length) {
+      const it = tlRun.line[i];
+      const isNew = newName === it.name;
+      parts.push(`<span class="tl-slot${isNew ? " is-new " + verdictClass : ""}" data-name="${escapeHTML(it.name)}">${timelineCardHTML(it, true)}</span>`);
+    }
+  }
+  const lineEl = document.getElementById("tl-line");
+  lineEl.innerHTML = parts.join("");
+  lineEl.querySelectorAll(".tl-gap").forEach(btn => {
+    btn.addEventListener("click", () => placeTimeline(Number(btn.dataset.gap)));
+  });
+  const newEl = newName ? lineEl.querySelector(".tl-slot.is-new") : null;
+  if (newEl) newEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function dealNextTimelineCard() {
+  tlCard = dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
+  if (!tlCard) { endTimelineRun(); return; }
+  renderTimeline(null, "");
+}
+
+function placeTimeline(gapIndex) {
+  if (!tlRun || tlRun.over || !tlCard) return;
+  const item = tlCard;
+  const dealEl = document.querySelector(".tl-deal-card");
+  const dealRect = dealEl && typeof dealEl.getBoundingClientRect === "function" ? dealEl.getBoundingClientRect() : null;
+  const { correct, run } = applyPlacement(tlRun, item, gapIndex);
+  tlRun = run;
+  tlUsed.add(item.name);
+  tlCard = null;
+  renderTimeline(item.name, correct ? "tl-ok" : "tl-no");
+  // The flight (full motion only): the settled card flies from the
+  // deal area to its true slot — a transform-only FLIP measured on
+  // the rendered elements. Skipping it (reduced motion, or no
+  // measurable rects) leaves the settled state, which is complete.
+  const slotEl = document.querySelector(".tl-slot.is-new");
+  if (slotEl && dealRect && motionSetting === "full" && typeof slotEl.animate === "function") {
+    const r = slotEl.getBoundingClientRect();
+    if (r.width > 0 && dealRect.width > 0) {
+      const dx = dealRect.left + dealRect.width / 2 - (r.left + r.width / 2);
+      const dy = dealRect.top + dealRect.height / 2 - (r.top + r.height / 2);
+      const flight = slotEl.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${dealRect.width / r.width})`, opacity: 0.4 },
+        { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+      ], { duration: 380, easing: "cubic-bezier(.25,.8,.25,1)" });
+      if (flight && flight.finished) flight.finished.catch(() => {});
+    }
+  }
+  announce(correct
+    ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
+    : `${item.name} belongs at ${item.year}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`);
+  if (tlRun.over) { endTimelineRun(); return; }
+  dealNextTimelineCard();
+}
+
+function endTimelineRun() {
+  const bestBefore = loadTimelineBest(window.localStorage);
+  const best = saveTimelineBest(window.localStorage, tlRun.score);
+  document.getElementById("tl-deal").innerHTML = "";
+  document.getElementById("tl-prompt").hidden = true;
+  document.getElementById("tl-final-score").textContent = `You placed ${tlRun.score} ${tlRun.score === 1 ? "card" : "cards"} correctly.`;
+  document.getElementById("tl-final-best").textContent = tlRun.score > bestBefore ? `Best: ${best} — a new best.` : `Best: ${best}.`;
+  document.getElementById("tl-end").hidden = false;
+  renderTimeline(null, "");
+  document.getElementById("tl-again-btn").focus();
+}
+
+function beginTimelineRun(index) {
+  tlPool = timelinePool(INVENTIONS, index);
+  const anchor = tlPool[Math.floor(Math.random() * tlPool.length)];
+  tlUsed = new Set([anchor.name]);
+  tlRun = createTimelineRun(anchor);
+  document.getElementById("tl-end").hidden = true;
+  document.getElementById("tl-prompt").hidden = false;
+  renderTimeline(null, "");
+  dealNextTimelineCard();
+  document.getElementById("timeline-title").focus();
+}
+
+function startTimeline() {
+  document.getElementById("start-screen").hidden = true;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = false;
+  if (!tlIndexPromise) tlIndexPromise = loadImageIndex(fetch);
+  tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); }).catch(() => beginTimelineRun({}));
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -2005,6 +2216,9 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
       showRound(currentPair.a, currentPair.b);
     }
   }).catch(() => {});
+  document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
+  document.getElementById("tl-quit-btn").addEventListener("click", () => showStartScreen(true));
+  document.getElementById("tl-again-btn").addEventListener("click", () => { if (tlIndexPromise) tlIndexPromise.then(index => beginTimelineRun(index)); });
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
   document.getElementById("free-play-btn").addEventListener("click", () => startGame("free"));
   document.getElementById("practice-btn").addEventListener("click", () => startGame("practice"));

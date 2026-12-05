@@ -37,6 +37,7 @@
       <button id="daily-btn" type="button">Daily Puzzle</button>
       <button id="free-play-btn" type="button">Free Play</button>
       <button id="practice-btn" type="button">Practice</button>
+      <button id="timeline-btn" type="button">Timeline</button>
     </div>
     <p id="daily-date" class="daily-date"></p>
     <p id="day-streak" hidden></p>
@@ -123,6 +124,25 @@
       </div>
       <button id="next-btn" type="button">Next</button>
     </div>
+  </section>
+
+  <section id="timeline-screen" aria-labelledby="timeline-title" hidden>
+    <h2 id="timeline-title" tabindex="-1">Timeline</h2>
+    <div class="hud tl-hud">
+      <span id="tl-score">Placed: 0</span>
+      <span id="tl-lives" role="img" aria-label="3 lives remaining"></span>
+      <span id="tl-best"></span>
+    </div>
+    <div id="tl-deal" class="tl-deal"></div>
+    <p id="tl-prompt" class="tl-prompt">Tap a gap on the line to place it.</p>
+    <div id="tl-line" class="tl-line" role="group" aria-label="The timeline — placed cards in year order, with a tappable gap before, between and after them"></div>
+    <div id="tl-end" class="tl-end" hidden>
+      <h3>The line is complete</h3>
+      <p id="tl-final-score"></p>
+      <p id="tl-final-best"></p>
+      <button id="tl-again-btn" type="button">Play again</button>
+    </div>
+    <p class="motion-row"><button id="tl-quit-btn" type="button">Change mode</button></p>
   </section>
 
   <section id="end-screen" hidden>

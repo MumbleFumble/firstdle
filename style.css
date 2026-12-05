@@ -91,12 +91,12 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Buttons ---------- */
-#daily-btn, #free-play-btn, #practice-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn {
+#daily-btn, #free-play-btn, #practice-btn, #timeline-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn {
   min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer;
 }
 #daily-btn, #next-btn, #play-again-btn, #share-btn { background: var(--btn-bg); color: var(--btn-text); }
 #daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover { background: var(--btn-hover); }
-#free-play-btn, #practice-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
+#free-play-btn, #practice-btn, #timeline-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
 
 /* Locked daily controls (inc-044 fix1): the "Done for today"
    state must read as inactive at a glance — flat and greyed
@@ -109,7 +109,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   opacity: .65; cursor: default;
 }
 #daily-btn:disabled:hover, #play-again-btn:disabled:hover { background: var(--surface); }
-#free-play-btn:hover, #practice-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
+#free-play-btn:hover, #practice-btn:hover, #timeline-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
 #end-practice-btn {
   padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer;
 }
@@ -318,4 +318,42 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
   .card-back .plaque { height: auto; min-height: 48px; }
   .card-back .mat-top { display: none; }
   .spec-name { font-size: 1.3rem; }
+}
+
+/* ---------- Timeline mode (inc-055): a room of its own in the
+   same gallery — a scrolling line of small exhibits with tappable
+   gaps between them, the dealt card waiting above. ---------- */
+#timeline-screen h2 { font-family: var(--serif); font-weight: 400; }
+.tl-hud { justify-content: space-between; max-width: 560px; margin-left: auto; margin-right: auto; }
+#tl-lives { display: inline-flex; gap: 5px; align-items: center; }
+.tl-life { width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--ink-soft); display: inline-block; }
+.tl-life.on { background: var(--accent); border-color: var(--accent); }
+.tl-deal { min-height: 150px; display: flex; justify-content: center; margin: 10px 0 2px; }
+.tl-deal-card { width: 190px; }
+.tl-prompt { color: var(--ink-soft); font-size: 0.92rem; margin: 6px 0 10px; }
+.tl-line { display: flex; align-items: stretch; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); padding: 14px 6px; }
+.tl-slot { flex: none; display: flex; border: 2px solid transparent; }
+.tl-slot.tl-ok { border-color: var(--verdict-green); }
+.tl-slot.tl-no { border-color: var(--accent); }
+.tl-card { flex: none; width: 118px; display: flex; flex-direction: column; }
+.tl-deal-card .tl-card { width: 190px; }
+.tl-card .photo-window { margin-top: 0; }
+.tl-label { display: flex; flex-direction: column; gap: 1px; padding: 6px 4px 2px; border-top: 1px solid var(--line); margin-top: 8px; text-align: center; }
+.tl-name { font-family: var(--serif); font-size: 0.88rem; line-height: 1.2; }
+.tl-deal-card .tl-name { font-size: 1.05rem; }
+.tl-year { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tl-gap { flex: none; width: 36px; min-height: 120px; background: transparent; border: none; border-radius: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.tl-gap-mark { font-family: var(--serif); font-size: 1.15rem; color: var(--ink-soft); border: 1px dashed var(--line); border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+.tl-gap:hover .tl-gap-mark, .tl-gap:focus-visible .tl-gap-mark { color: var(--accent); border-color: var(--accent); }
+.tl-end { background: var(--surface); border: 1px solid var(--line); padding: 18px; margin-top: 16px; }
+.tl-end h3 { font-family: var(--serif); font-weight: 400; margin: 0 0 8px; }
+#tl-again-btn { min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer; background: var(--btn-bg); color: var(--btn-text); }
+#tl-again-btn:hover { background: var(--btn-hover); }
+#tl-quit-btn { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
+#tl-quit-btn:hover { background: var(--surface-2); }
+@media (max-width: 480px) {
+  .tl-card { width: 104px; }
+  .tl-deal-card { width: 168px; }
+  .tl-deal-card .tl-card { width: 168px; }
+  .tl-gap { width: 34px; }
 }
