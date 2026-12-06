@@ -43,6 +43,7 @@
   --green: var(--verdict-green);
   --green-tint: #E7F0E2;
   --accent-tint: #F9E9E2;
+  --sweep: #E8A58F;
   --btn-bg: var(--ink);
   --btn-text: var(--gallery);
   --btn-hover: #403C33;
@@ -63,6 +64,7 @@
   --verdict-green: #63B77F;
   --green-tint: #22301F;
   --accent-tint: #3A241C;
+  --sweep: #8A4230;
   --btn-text: #181510;
   --btn-hover: #CFC7B4;
 }

@@ -2086,6 +2086,22 @@ let tlWrongMark = null;  // the wrong gap, by boundary identity (inc-056-fix2)
 let tlMode = "endless";  // "endless" | "daily" (inc-059)
 let tlDaily = null;      // { date, sequence } while a daily run is open
 let tlDailyIndex = 0;    // next sequence card to deal (daily)
+let tlUpcoming = null;   // the pre-dealt next card (endless, inc-059-fix2)
+let tlDealAnimatedFor = null;  // the deal the entrance last ran for
+
+// Preload a card's photograph during the current turn
+// (inc-059-fix2), so a dealt card never arrives as a blank
+// rectangle with the photo popping in later. A failed preload
+// needs no handling: the card's own image falls back to the
+// typographic plate, as it always has.
+function preloadTimelineImage(item) {
+  if (!item) return;
+  const entry = imageFor(item);
+  if (entry && typeof Image === "function") {
+    const im = new Image();
+    im.src = entry.file;
+  }
+}
 let tlPrevLives = 3;     // for the lost-life pulse
 
 function timelineCardHTML(item, withYear, mark) {
@@ -2114,16 +2130,26 @@ function renderTimelineHud() {
 function renderTimelineDeal() {
   document.getElementById("tl-deal").innerHTML = tlCard && !tlRun.over
     ? `<div class="tl-deal-card">${timelineCardHTML(tlCard, false)}</div>` : "";
-  // Deal-in (inc-059): the new card slides in from the deck side
-  // instead of appearing. Full motion only; the settled state is
-  // complete without it.
+  // Deal-in (inc-059, strengthened inc-059-fix2): the new card
+  // drops in from above the line — 48px of travel over 550ms —
+  // animated on the real element AFTER it is in the DOM and has
+  // painted once (starting in the same frame as the innerHTML
+  // swap left the card first seen already at rest). Only a NEW
+  // deal animates; the settle's re-render of the same card does
+  // not. Full motion only.
   const dealt = document.querySelector(".tl-deal-card");
-  if (dealt && tlCard && motionSetting === "full" && typeof dealt.animate === "function") {
-    const a = dealt.animate([
-      { transform: "translateY(-22px) scale(0.96)", opacity: 0 },
-      { transform: "translateY(0px) scale(1)", opacity: 1 },
-    ], { duration: 380, easing: "cubic-bezier(.2,.7,.25,1)" });
-    if (a && a.finished) a.finished.catch(() => {});
+  const isNewDeal = !!tlCard && tlCard.name !== tlDealAnimatedFor;
+  if (isNewDeal) tlDealAnimatedFor = tlCard.name;
+  if (dealt && isNewDeal && motionSetting === "full" && typeof dealt.animate === "function") {
+    const startEntrance = () => {
+      const a = dealt.animate([
+        { transform: "translateY(-48px) scale(0.94)", opacity: 0 },
+        { transform: "translateY(0px) scale(1)", opacity: 1 },
+      ], { duration: 550, easing: "cubic-bezier(.2,.7,.25,1)" });
+      if (a && a.finished) a.finished.catch(() => {});
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(startEntrance));
+    else setTimeout(startEntrance, 30);
   }
 }
 
@@ -2198,11 +2224,23 @@ function dealNextTimelineCard() {
     if (tlDailyIndex >= tlDaily.sequence.cards.length) { endTimelineRun("complete"); return; }
     tlCard = tlDaily.sequence.cards[tlDailyIndex++];
     renderTimelineDeal();
+    preloadTimelineImage(tlDaily.sequence.cards[tlDailyIndex]);
     return;
   }
-  tlCard = dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
+  // Endless: the next card is pre-dealt one turn ahead — against
+  // the line as it will stand, since the current card always
+  // settles at its true slot — purely so its photograph can
+  // preload during this turn. It is dealt for real next turn.
+  tlCard = tlUpcoming || dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
+  tlUpcoming = null;
   if (!tlCard) { endTimelineRun("complete"); return; }
   renderTimelineDeal();
+  const simLine = [...tlRun.line];
+  simLine.splice(trueSlot(simLine, tlCard), 0, tlCard);
+  const simUsed = new Set(tlUsed);
+  simUsed.add(tlCard.name);
+  tlUpcoming = dealTimelineCard(simLine, simUsed, tlPool, Math.random);
+  preloadTimelineImage(tlUpcoming);
 }
 
 // Persist the daily run after every placement (inc-059): an
@@ -2325,11 +2363,11 @@ function sweepTimelineLine() {
   cards.forEach((card, i) => {
     if (typeof card.animate !== "function") return;
     const a = card.animate([
-      { backgroundColor: "var(--surface)" }, { backgroundColor: "var(--accent-tint)", offset: 0.4 }, { backgroundColor: "var(--surface)" },
-    ], { duration: 450, delay: i * 90, easing: "ease-in-out" });
+      { backgroundColor: "var(--surface)" }, { backgroundColor: "var(--sweep)", offset: 0.4 }, { backgroundColor: "var(--surface)" },
+    ], { duration: 500, delay: i * 120, easing: "ease-in-out" });
     if (a && a.finished) a.finished.catch(() => {});
   });
-  return cards.length ? (cards.length - 1) * 90 + 450 : 0;
+  return cards.length ? (cards.length - 1) * 120 + 500 : 0;
 }
 
 // The daily end panel (inc-059), shared by the run's end and by
@@ -2352,7 +2390,12 @@ function endTimelineRun(reason) {
   if (tlMode === "daily") persistTimelineDaily(true);
   const bestBefore = loadTimelineBest(window.localStorage);
   const best = tlMode === "daily" ? bestBefore : saveTimelineBest(window.localStorage, tlRun.score);
-  document.getElementById("tl-deal").innerHTML = "";
+  // Reserve the dealt area's exact height before clearing it
+  // (inc-059-fix2): the strip no longer jumps up when the panel
+  // arrives. Begin clears the reservation again.
+  const dealEl = document.getElementById("tl-deal");
+  if (dealEl.offsetHeight) dealEl.style.minHeight = `${dealEl.offsetHeight}px`;
+  dealEl.innerHTML = "";
   document.getElementById("tl-prompt").hidden = true;
   const showPanel = () => {
     if (tlMode === "daily") {
@@ -2438,8 +2481,11 @@ function beginTimelineDaily(index) {
   if (!sequence) { showTimelineChoice(); return; }
   tlMode = "daily";
   tlDaily = { date, sequence };
+  tlUpcoming = null;
+  tlDealAnimatedFor = null;
   tlPool = pool;
   const rec = loadTimelineDailyRecord(window.localStorage, date);
+  document.getElementById("tl-deal").style.minHeight = "";
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   showTimelinePlay();
@@ -2482,6 +2528,9 @@ function beginTimelineRun(index) {
   tlWrongMark = null;
   tlPrevLives = 3;
   tlPlacing = false;
+  tlUpcoming = null;
+  tlDealAnimatedFor = null;
+  document.getElementById("tl-deal").style.minHeight = "";
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   renderTimeline(null, "");
@@ -2855,7 +2904,9 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     flushUpdateReload();
   });
   document.getElementById("tl-again-btn").addEventListener("click", () => {
-    if (flushUpdateReload()) return;
+    // Play again always restarts Endless in place (inc-059-fix2);
+    // it no longer flushes a deferred update reload first — that
+    // flush is what made it intermittently return home instead.
     if (tlIndexPromise) tlIndexPromise.then(index => beginTimelineRun(index));
   });
   document.getElementById("daily-btn").addEventListener("click", () => startGame("daily"));
