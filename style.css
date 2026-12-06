@@ -400,3 +400,16 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
   .tl-gap { width: 40px; }
   .tl-gap-mark { width: 34px; height: 34px; }
 }
+
+/* ---------- Player stats (inc-057): the day's distribution on
+   the Daily end screen. A quiet gallery panel; your own bar is
+   the one vermilion object, the rest charcoal. Absent entirely
+   whenever the stats service doesn't answer. ---------- */
+.daily-stats { margin: 18px auto 6px; max-width: 340px; background: var(--surface); border: 1px solid var(--line); padding: 14px 16px 8px; }
+.stats-graph { display: flex; align-items: flex-end; gap: 6px; height: 96px; }
+.stats-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
+.stats-count { font-family: var(--mono); font-size: 0.68rem; color: var(--ink-soft); min-height: 0.8rem; line-height: 1; }
+.stats-bar { display: block; width: 100%; max-width: 30px; background: var(--ink-soft); min-height: 2px; }
+.stats-bar.mine { background: var(--accent); }
+.stats-label { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); line-height: 1; }
+.stats-line { margin: 8px 0 2px; font-size: 0.95rem; }

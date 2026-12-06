@@ -542,7 +542,7 @@
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
       `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v29)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v30)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v28 must end up with exactly the firstdle-v29
-  // shell (plus the precached exhibit photos) and no v28 cache. ---
+  // populated firstdle-v29 must end up with exactly the firstdle-v30
+  // shell (plus the precached exhibit photos) and no v29 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v28": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v29": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v29") ? [...envH.stores.get("firstdle-v29").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v30") ? [...envH.stores.get("firstdle-v30").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v28 is replaced by exactly the firstdle-v29 shell + precached photos, and an offline shell fetch is served from v29",
-      !namesAfter.includes("firstdle-v28") && namesAfter.includes("firstdle-v29") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v29 is replaced by exactly the firstdle-v30 shell + precached photos, and an offline shell fetch is served from v30",
+      !namesAfter.includes("firstdle-v29") && namesAfter.includes("firstdle-v30") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v29 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v29 network copy, not the seeded v28 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v30 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v30 network copy, not the seeded v29 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v28": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v29": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v29") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v30") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1563,6 +1563,55 @@
       placeBody.includes("clearWrongGapMark();") && placeBody.indexOf("clearWrongGapMark();") < placeBody.indexOf("wrongGapMark(") &&
       !dealBody.includes("clearWrongGapMark") && !timerBody.includes("WrongMark") && !timerBody.includes("WrongGap"),
       "a new placement retires the old marker before recording its own; dealing and the verdict timer leave it alone");
+  }
+
+  // --- Player stats (inc-057): percentile maths, the submit-once
+  // guard, failure behaviour, the graph and the share line. All
+  // network here is faked — the suite never calls the live service. ---
+  {
+    check("Stats percentile: tie-halved formula, and suppression below 20 players",
+      betterThanPercent([5, 5, 10, 0, 0, 0, 0], 2) === 75 &&
+      betterThanPercent([5, 5, 9, 0, 0, 0, 0], 2) === null &&
+      betterThanPercent([20, 0, 0, 0, 0, 0, 0], 6) === 100 &&
+      betterThanPercent([0, 0, 0, 0, 0, 0, 20], 0) === 0 &&
+      betterThanPercent([5, 5, 10, 0, 0, 0, 0], 0) === 13,
+      "below + half the ties, over n; n=19 shows nothing; 12.5 rounds to 13");
+    const storeS = makeStorageStub();
+    const callsS = [];
+    let guardAtPost = null;
+    const fetchOk = async (url, opts) => {
+      callsS.push({ url, method: (opts && opts.method) || "GET" });
+      if (opts && opts.method === "POST") guardAtPost = storeS.getItem(statsSubmittedKey("2026-12-05"));
+      return { ok: true, json: async () => ({ date: "2026-12-05", n: 1, counts: [0, 0, 0, 0, 1, 0, 0], average: 4 }) };
+    };
+    const first = await submitDailyStats(storeS, "2026-12-05", 4, fetchOk, STATS_BASE);
+    const second = await submitDailyStats(storeS, "2026-12-05", 4, fetchOk, STATS_BASE);
+    check("Stats submit: once per date — the guard is set BEFORE the POST, later calls only read",
+      first && first.n === 1 && second && second.n === 1 && guardAtPost === "1" &&
+      callsS.filter(c => c.method === "POST").length === 1 && callsS.length === 2 &&
+      callsS[0].url === "https://stats.firstdle.io/submit" && STATS_BASE === "https://stats.firstdle.io",
+      "one POST ever per date; the second call is a GET; the endpoint base is the single named constant");
+    const failThrow = await submitDailyStats(makeStorageStub(), "2026-12-05", 4, async () => { throw new Error("down"); }, STATS_BASE);
+    const failHttp = await submitDailyStats(makeStorageStub(), "2026-12-05", 4, async () => ({ ok: false, json: async () => ({}) }), STATS_BASE);
+    const failShape = await submitDailyStats(makeStorageStub(), "2026-12-05", 4, async () => ({ ok: true, json: async () => ({ counts: [1, 2] }) }), STATS_BASE);
+    check("Stats failure: a dead, erroring or malformed service resolves to null (the end screen stays as it was)",
+      failThrow === null && failHttp === null && failShape === null,
+      "no throw escapes; the caller renders nothing");
+    const graph = buildStatsGraphHTML({ counts: [0, 2, 9, 2, 0, 0, 0], n: 13, average: 2.2 }, 2);
+    check("Stats graph: seven bars, heights by share, your bar alone in vermilion",
+      (graph.match(/stats-col/g) || []).length === 7 && (graph.match(/stats-bar mine/g) || []).length === 1 &&
+      graph.includes('style="height:100%"') && graph.includes('style="height:22%"') &&
+      graph.includes('<span class="stats-label">6</span>'),
+      "the largest bucket is full height; the rest scale; labels run 0-6");
+    check("Stats lines: average + count always; the percentile line only at n >= 20",
+      JSON.stringify(buildStatsLines({ counts: [0, 2, 9, 2, 0, 0, 0], n: 13, average: 2.2 }, 2)) === JSON.stringify(["Average today: 2.2 / 6 · 13 players today"]) &&
+      JSON.stringify(buildStatsLines({ counts: [5, 5, 10, 0, 0, 0, 0], n: 20, average: 1.3 }, 2)) === JSON.stringify(["Average today: 1.3 / 6 · 20 players today", "You scored better than 75% of players today"]),
+      "exact wording, both cases");
+    const baseShare = "Firstdle 2026-12-05\nScore: 4/6";
+    check("Stats share: the percentile line joins only when available; otherwise byte-for-byte unchanged",
+      shareTextWithPercentile(baseShare, null) === baseShare &&
+      shareTextWithPercentile(baseShare, 87) === baseShare + "\nBetter than 87% of players today",
+      "no percentile -> the identical string object content");
   }
 
   // --- Summary ---

@@ -1,0 +1,15 @@
+# firstdle-stats — deploy shape (see README.md).
+# The KV namespace id is created by the manager at deploy time and
+# filled in below; everything else is fixed by the inc-057 brief.
+name = "firstdle-stats"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+workers_dev = false
+
+[[routes]]
+pattern = "stats.firstdle.io"
+custom_domain = true
+
+[[kv_namespaces]]
+binding = "STATS"
+id = "<KV_NAMESPACE_ID — created at deploy time>"

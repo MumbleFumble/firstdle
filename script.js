@@ -1385,6 +1385,7 @@ function handlePick(pickedIndex) {
 function endPractice() {
   if (mode !== "practice") return;
   document.getElementById("game").hidden = true;
+  resetDailyStats();
   document.getElementById("end-screen").hidden = false;
   document.getElementById("end-title").textContent = "Practice over";
   document.getElementById("final-mode").textContent = "Practice · not saved";
@@ -1456,11 +1457,13 @@ function nextRound() {
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
       celebrateStreak(!hadToday && endDayStreak > streakBefore, endDayStreak);
+      loadDailyStats(dailyDate, score); // fire-and-forget (inc-057)
     } else {
       endDayStreak = 0;
       document.getElementById("final-day-streak").textContent = "";
       document.getElementById("streak-flame").hidden = true;
       document.getElementById("share-btn").hidden = true;
+      resetDailyStats();
     }
     document.getElementById("share-status").textContent = "";
     document.getElementById("share-text").hidden = true;
@@ -1538,7 +1541,7 @@ async function handleShare() {
   if (shareInProgress) return;
   shareInProgress = true;
   try {
-    const text = buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes);
+    const text = shareTextWithPercentile(buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes), dailyPercentile);
     const shareTextEl = document.getElementById("share-text");
     shareTextEl.value = text;
     // navigator.share must be called bound: unbound it throws
@@ -2300,8 +2303,116 @@ function startTimeline() {
   tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); }).catch(() => beginTimelineRun({}));
 }
 
+// --- Player stats (inc-057): the anonymous per-day score counter.
+// A tiny Worker (source: stats-worker/ in the repo) keeps one score
+// histogram per date. The game NEVER depends on it: every failure
+// path below resolves to null and the end screen stays exactly as
+// it was. Daily only — Free Play and Timeline never submit.
+const STATS_BASE = "https://stats.firstdle.io";
+const STATS_MIN_N = 20; // below this many players, no percentile is shown anywhere
+
+function statsSubmittedKey(dateString) {
+  return `firstdle.stats.submitted.${dateString}`;
+}
+
+// "Better than P%": players strictly below your score plus half of
+// those tied at it, over everyone — suppressed entirely below
+// STATS_MIN_N players, when a percentage would be noise.
+function betterThanPercent(counts, scoreValue) {
+  const n = counts.reduce((a, b) => a + b, 0);
+  if (n < STATS_MIN_N) return null;
+  const below = counts.slice(0, scoreValue).reduce((a, b) => a + b, 0);
+  return Math.round(100 * (below + 0.5 * counts[scoreValue]) / n);
+}
+
+function validDayStats(data) {
+  return data && Array.isArray(data.counts) && data.counts.length === 7 &&
+    data.counts.every(c => Number.isFinite(c) && c >= 0) && Number.isFinite(data.n) &&
+    Number.isFinite(data.average) ? data : null;
+}
+
+// Submit today's score once per date and return the day's stats
+// (or null on any failure). The guard key is set BEFORE the fetch,
+// so a reload mid-flight never double-counts; a later call for the
+// same date only reads (GET), never re-submits.
+async function submitDailyStats(storage, dateString, scoreValue, fetchFn, base) {
+  try {
+    let res;
+    if (storage.getItem(statsSubmittedKey(dateString))) {
+      res = await fetchFn(`${base}/stats?date=${encodeURIComponent(dateString)}`);
+    } else {
+      storage.setItem(statsSubmittedKey(dateString), "1");
+      res = await fetchFn(`${base}/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: dateString, score: scoreValue }),
+      });
+    }
+    if (!res || !res.ok) return null;
+    return validDayStats(await res.json());
+  } catch (_) { return null; }
+}
+
+// The distribution graph: seven bars (scores 0-6), heights by share
+// of the day's players normalised to the largest bucket, your own
+// bar in vermilion, the rest charcoal.
+function buildStatsGraphHTML(stats, myScore) {
+  const max = Math.max(...stats.counts, 1);
+  const cols = stats.counts.map((c, i) => {
+    const h = c === 0 ? 0 : Math.max(6, Math.round(100 * c / max));
+    return `<span class="stats-col"><span class="stats-count">${c > 0 ? c : ""}</span><span class="stats-bar${i === myScore ? " mine" : ""}" style="height:${h}%"></span><span class="stats-label">${i}</span></span>`;
+  }).join("");
+  return `<div class="stats-graph" role="img" aria-label="Today's score distribution">${cols}</div>`;
+}
+
+function buildStatsLines(stats, myScore) {
+  const lines = [`Average today: ${stats.average.toFixed(1)} / 6 · ${stats.n} players today`];
+  const p = betterThanPercent(stats.counts, myScore);
+  if (p !== null) lines.push(`You scored better than ${p}% of players today`);
+  return lines;
+}
+
+// The share text gains the percentile line only when one is
+// available at share time; otherwise it is byte-for-byte the
+// existing text.
+function shareTextWithPercentile(text, p) {
+  return p === null || p === undefined ? text : `${text}\nBetter than ${p}% of players today`;
+}
+
+// --- Player stats DOM layer (browser-side) ---
+let dailyPercentile = null;
+
+function fetchWithTimeout(url, options) {
+  if (typeof AbortController === "undefined") return fetch(url, options);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  return fetch(url, { ...(options || {}), signal: ctl.signal }).finally(() => clearTimeout(timer));
+}
+
+function resetDailyStats() {
+  dailyPercentile = null;
+  const box = document.getElementById("daily-stats");
+  if (box) { box.hidden = true; box.innerHTML = ""; }
+}
+
+// Fire-and-forget from the Daily end screen: submit, then render
+// the graph when the stats arrive. Any failure leaves the end
+// screen exactly as it was (the box stays hidden and empty).
+async function loadDailyStats(dateString, scoreValue) {
+  resetDailyStats();
+  const stats = await submitDailyStats(window.localStorage, dateString, scoreValue,
+    (u, o) => fetchWithTimeout(u, o), STATS_BASE);
+  if (!stats) return;
+  dailyPercentile = betterThanPercent(stats.counts, scoreValue);
+  const box = document.getElementById("daily-stats");
+  if (!box) return;
+  box.innerHTML = buildStatsGraphHTML(stats, scoreValue) +
+    buildStatsLines(stats, scoreValue).map(t => `<p class="stats-line">${t}</p>`).join("");
+  box.hidden = false;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
