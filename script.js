@@ -2083,6 +2083,9 @@ let tlPool = [];
 let tlIndexPromise = null;
 let tlPlacing = false;   // a wrong-gap pause is in flight
 let tlWrongMark = null;  // the wrong gap, by boundary identity (inc-056-fix2)
+let tlMode = "endless";  // "endless" | "daily" (inc-059)
+let tlDaily = null;      // { date, sequence } while a daily run is open
+let tlDailyIndex = 0;    // next sequence card to deal (daily)
 let tlPrevLives = 3;     // for the lost-life pulse
 
 function timelineCardHTML(item, withYear, mark) {
@@ -2102,13 +2105,26 @@ function renderTimelineHud() {
   }
   tlPrevLives = tlRun.lives;
   const best = loadTimelineBest(window.localStorage);
-  document.getElementById("tl-best").textContent = best > 0 ? `Best: ${best}` : "";
+  document.getElementById("tl-best").textContent = tlMode === "daily" && tlDaily
+    ? `Puzzle #${timelineDailyPuzzleNumber(tlDaily.date)}`
+    : best > 0 ? `Best: ${best}` : "";
   document.getElementById("tl-tally").innerHTML = timelineTallyHTML(tlRun.history);
 }
 
 function renderTimelineDeal() {
   document.getElementById("tl-deal").innerHTML = tlCard && !tlRun.over
     ? `<div class="tl-deal-card">${timelineCardHTML(tlCard, false)}</div>` : "";
+  // Deal-in (inc-059): the new card slides in from the deck side
+  // instead of appearing. Full motion only; the settled state is
+  // complete without it.
+  const dealt = document.querySelector(".tl-deal-card");
+  if (dealt && tlCard && motionSetting === "full" && typeof dealt.animate === "function") {
+    const a = dealt.animate([
+      { transform: "translateX(26px)", opacity: 0 },
+      { transform: "translateX(0px)", opacity: 1 },
+    ], { duration: 280, easing: "cubic-bezier(.25,.8,.25,1)" });
+    if (a && a.finished) a.finished.catch(() => {});
+  }
 }
 
 // The line only (inc-056 split): a placement re-renders the line
@@ -2178,9 +2194,29 @@ function clearWrongGapMark() {
 }
 
 function dealNextTimelineCard() {
+  if (tlMode === "daily" && tlDaily) {
+    if (tlDailyIndex >= tlDaily.sequence.cards.length) { endTimelineRun("complete"); return; }
+    tlCard = tlDaily.sequence.cards[tlDailyIndex++];
+    renderTimelineDeal();
+    return;
+  }
   tlCard = dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
   if (!tlCard) { endTimelineRun("complete"); return; }
   renderTimelineDeal();
+}
+
+// Persist the daily run after every placement (inc-059): an
+// unfinished run resumes the same day; a finished one locks.
+function persistTimelineDaily(done) {
+  if (tlMode !== "daily" || !tlDaily) return;
+  saveTimelineDailyRecord(window.localStorage, tlDaily.date, {
+    done: !!done,
+    score: tlRun.score,
+    lives: tlRun.lives,
+    line: tlRun.line.map(i => i.name),
+    marks: tlRun.marks,
+    history: tlRun.history,
+  });
 }
 
 function placeTimeline(gapIndex) {
@@ -2199,6 +2235,10 @@ function placeTimeline(gapIndex) {
       gapBtn.classList.add("tl-gap-wrong");
       const m = gapBtn.querySelector(".tl-gap-mark");
       if (m) m.textContent = "✗";
+      const ghost = document.createElement("span");
+      ghost.className = "tl-ghost";
+      ghost.innerHTML = timelineCardHTML(item, false) + '<span class="tl-verdict mark-no" aria-hidden="true">✗</span>';
+      gapBtn.appendChild(ghost);
     }
     setTimeout(() => { tlPlacing = false; settleTimelinePlacement(item, gapIndex); }, 500);
     return;
@@ -2206,7 +2246,14 @@ function placeTimeline(gapIndex) {
   settleTimelinePlacement(item, gapIndex);
 }
 
+function timelineRowCount() {
+  const tops = new Set();
+  document.querySelectorAll(".tl-unit").forEach(u => { if (typeof u.offsetTop === "number") tops.add(u.offsetTop); });
+  return tops.size;
+}
+
 function settleTimelinePlacement(item, gapIndex) {
+  const rowsBefore = timelineRowCount();
   const { correct, run } = applyPlacement(tlRun, item, gapIndex);
   tlRun = run;
   tlUsed.add(item.name);
@@ -2239,33 +2286,194 @@ function settleTimelinePlacement(item, gapIndex) {
     const el = document.querySelector(".tl-slot.is-new");
     if (el && el.dataset.name === placedName) el.classList.remove("is-new", "tl-ok", "tl-no");
   }, 1500);
+  // Verdict pop (inc-059): the badge lands with a small stamp.
+  const badge = document.querySelector(".tl-slot.is-new .tl-verdict");
+  if (badge && motionSetting === "full" && typeof badge.animate === "function") {
+    const pop = badge.animate([
+      { transform: "scale(0.4)" }, { transform: "scale(1.18)", offset: 0.6 }, { transform: "scale(1)" },
+    ], { duration: 260, easing: "ease-out" });
+    if (pop && pop.finished) pop.finished.catch(() => {});
+  }
+  // Line growth (inc-059): if this placement wrapped the line to
+  // a new row, the new row reveals instead of jumping in.
+  if (motionSetting === "full" && timelineRowCount() > rowsBefore) {
+    const units = [...document.querySelectorAll(".tl-unit")];
+    const maxTop = Math.max(...units.map(u => u.offsetTop || 0));
+    units.filter(u => (u.offsetTop || 0) === maxTop).forEach((u, i) => {
+      if (typeof u.animate !== "function") return;
+      const a = u.animate([
+        { opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "translateY(0px)" },
+      ], { duration: 300, delay: 60 * i, easing: "ease-out" });
+      if (a && a.finished) a.finished.catch(() => {});
+    });
+  }
   announce(correct
     ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
     : `${item.name} belongs at ${item.year}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`);
+  persistTimelineDaily(false);
   if (tlRun.over) { endTimelineRun("lives"); return; }
+  if (tlMode === "daily" && tlRun.history.length >= TIMELINE_DAILY_CARDS) { endTimelineRun("complete"); return; }
   dealNextTimelineCard();
+}
+
+// The end-of-run sweep (inc-059): one highlight pass travels the
+// finished line left to right before the end panel arrives.
+// Returns how many units were swept (0 under reduced motion).
+function sweepTimelineLine() {
+  if (motionSetting !== "full") return 0;
+  let n = 0;
+  document.querySelectorAll(".tl-unit").forEach((u, i) => {
+    if (typeof u.animate !== "function") return;
+    const a = u.animate([
+      { backgroundColor: "transparent" }, { backgroundColor: "var(--surface-2)", offset: 0.35 }, { backgroundColor: "transparent" },
+    ], { duration: 520, delay: i * 70, easing: "ease-in-out" });
+    if (a && a.finished) a.finished.catch(() => {});
+    n++;
+  });
+  return n;
+}
+
+// The daily end panel (inc-059), shared by the run's end and by
+// re-entering a finished (locked) daily.
+function showDailyEndPanel(rec, reason) {
+  const stats = timelineDailyStats(window.localStorage, tlDaily ? tlDaily.date : getTodayDateString());
+  document.getElementById("tl-end-title").textContent = timelineEndHeading(reason);
+  document.getElementById("tl-final-score").textContent = `You placed ${rec.score} of ${TIMELINE_DAILY_CARDS} correctly.`;
+  document.getElementById("tl-final-best").textContent = `Daily best: ${stats.best}/${TIMELINE_DAILY_CARDS} · Day streak: ${stats.currentStreak}`;
+  document.getElementById("tl-share-btn").hidden = false;
+  document.getElementById("tl-share-status").textContent = "";
+  document.getElementById("tl-share-text").hidden = true;
+  document.getElementById("tl-again-btn").hidden = true;
+  document.getElementById("tl-end").hidden = false;
 }
 
 function endTimelineRun(reason) {
   clearWrongGapMark();
+  if (tlMode === "daily") persistTimelineDaily(true);
   const bestBefore = loadTimelineBest(window.localStorage);
-  const best = saveTimelineBest(window.localStorage, tlRun.score);
+  const best = tlMode === "daily" ? bestBefore : saveTimelineBest(window.localStorage, tlRun.score);
   document.getElementById("tl-deal").innerHTML = "";
   document.getElementById("tl-prompt").hidden = true;
-  document.getElementById("tl-end-title").textContent = timelineEndHeading(reason);
-  document.getElementById("tl-final-score").textContent = `You placed ${tlRun.score} ${tlRun.score === 1 ? "card" : "cards"} correctly.`;
-  document.getElementById("tl-final-best").textContent = tlRun.score > bestBefore ? `Best: ${best} — a new best.` : `Best: ${best}.`;
-  document.getElementById("tl-end").hidden = false;
-  renderTimelineHud();
-  // The end summary replaces the last placement's status in the
-  // live region (inc-056 stale-status fix) — it never lingers.
-  announce(reason === "complete"
-    ? `Timeline complete. You placed ${tlRun.score} cards correctly. Best: ${best}.`
-    : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${best}.`);
-  document.getElementById("tl-again-btn").focus();
+  const showPanel = () => {
+    if (tlMode === "daily") {
+      showDailyEndPanel({ score: tlRun.score, lives: tlRun.lives }, reason);
+    } else {
+      document.getElementById("tl-end-title").textContent = timelineEndHeading(reason);
+      document.getElementById("tl-final-score").textContent = `You placed ${tlRun.score} ${tlRun.score === 1 ? "card" : "cards"} correctly.`;
+      document.getElementById("tl-final-best").textContent = tlRun.score > bestBefore ? `Best: ${best} — a new best.` : `Best: ${best}.`;
+      document.getElementById("tl-share-btn").hidden = true;
+      document.getElementById("tl-again-btn").hidden = false;
+      document.getElementById("tl-end").hidden = false;
+    }
+    renderTimelineHud();
+    // The end summary replaces the last placement's status in the
+    // live region (inc-056 stale-status fix) — it never lingers.
+    announce(reason === "complete"
+      ? `Timeline complete. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(window.localStorage, tlDaily.date).best : best}.`
+      : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(window.localStorage, tlDaily.date).best : best}.`);
+    document.getElementById(tlMode === "daily" ? "tl-share-btn" : "tl-again-btn").focus();
+  };
+  const swept = sweepTimelineLine();
+  if (swept > 0) setTimeout(showPanel, 500);
+  else showPanel();
+}
+
+function showTimelineChoice() {
+  document.getElementById("tl-play").hidden = true;
+  document.getElementById("tl-choice").hidden = false;
+  renderTimelineChoice();
+}
+
+function showTimelinePlay() {
+  document.getElementById("tl-choice").hidden = true;
+  document.getElementById("tl-play").hidden = false;
+}
+
+// The room's front desk (inc-059): the daily's state for today —
+// ready, in progress, or done with its score — and the daily
+// record line, in the gallery manner.
+function renderTimelineChoice() {
+  const date = getTodayDateString();
+  const rec = loadTimelineDailyRecord(window.localStorage, date);
+  const btn = document.getElementById("tl-daily-btn");
+  const state = document.getElementById("tl-daily-state");
+  const num = timelineDailyPuzzleNumber(date);
+  if (num === null) {
+    btn.disabled = true;
+    state.textContent = "The daily Timeline begins on 6 December 2026.";
+  } else if (rec && rec.done) {
+    btn.disabled = true;
+    state.textContent = `Done for today — you scored ${rec.score}/${TIMELINE_DAILY_CARDS}. Next puzzle tomorrow.`;
+  } else if (rec) {
+    btn.disabled = false;
+    state.textContent = `In progress — ${rec.history.length} of ${TIMELINE_DAILY_CARDS} placed, ${rec.lives} ${rec.lives === 1 ? "life" : "lives"} left.`;
+  } else {
+    btn.disabled = false;
+    state.textContent = `Puzzle #${num} is ready.`;
+  }
+  const stats = timelineDailyStats(window.localStorage, date);
+  document.getElementById("tl-records").textContent = stats.played > 0
+    ? `Daily record — played ${stats.played} · best ${stats.best}/${TIMELINE_DAILY_CARDS} · streak ${stats.currentStreak} (best ${stats.bestStreak})`
+    : "";
+}
+
+function timelineRunFromRecord(rec, pool) {
+  const byName = new Map(pool.map(it => [it.name, it]));
+  const line = rec.line.map(n => byName.get(n)).filter(Boolean);
+  return { line, lives: rec.lives, score: rec.score, over: false, marks: rec.marks, history: rec.history };
+}
+
+function beginTimelineDaily(index) {
+  const date = getTodayDateString();
+  const pool = timelinePool(INVENTIONS, index);
+  let avoid = null;
+  try {
+    if (frozenSchedule) {
+      avoid = new Set();
+      for (const pair of getDailyPairs(date, frozenSchedule)) { avoid.add(pair.a.name); avoid.add(pair.b.name); }
+    }
+  } catch (_) { avoid = null; }
+  const sequence = timelineDailySequence(date, pool, avoid);
+  if (!sequence) { showTimelineChoice(); return; }
+  tlMode = "daily";
+  tlDaily = { date, sequence };
+  tlPool = pool;
+  const rec = loadTimelineDailyRecord(window.localStorage, date);
+  document.getElementById("tl-end").hidden = true;
+  document.getElementById("tl-prompt").hidden = false;
+  showTimelinePlay();
+  if (rec && rec.done) {
+    // Locked: the finished line stands as the record, with its
+    // end panel — no replay until tomorrow.
+    tlRun = timelineRunFromRecord(rec, pool);
+    tlUsed = new Set(tlRun.line.map(i => i.name));
+    tlWrongMark = null;
+    tlCard = null;
+    renderTimeline(null, "");
+    document.getElementById("tl-prompt").hidden = true;
+    showDailyEndPanel(rec, rec.lives <= 0 ? "lives" : "complete");
+    return;
+  }
+  if (rec) {
+    tlRun = timelineRunFromRecord(rec, pool);
+    tlDailyIndex = rec.history.length;
+  } else {
+    tlRun = createTimelineRun(sequence.anchor);
+    tlDailyIndex = 0;
+  }
+  tlUsed = new Set(tlRun.line.map(i => i.name));
+  tlWrongMark = null;
+  tlPrevLives = tlRun.lives;
+  tlPlacing = false;
+  renderTimeline(null, "");
+  dealNextTimelineCard();
+  document.getElementById("timeline-title").focus();
 }
 
 function beginTimelineRun(index) {
+  tlMode = "endless";
+  tlDaily = null;
+  showTimelinePlay();
   tlPool = timelinePool(INVENTIONS, index);
   const anchor = tlPool[Math.floor(Math.random() * tlPool.length)];
   tlUsed = new Set([anchor.name]);
@@ -2314,7 +2522,43 @@ function startTimeline() {
   document.getElementById("end-screen").hidden = true;
   document.getElementById("timeline-screen").hidden = false;
   if (!tlIndexPromise) tlIndexPromise = loadImageIndex(fetch);
-  tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); }).catch(() => beginTimelineRun({}));
+  tlIndexPromise.then(index => setImageIndex(index)).catch(() => {});
+  showTimelineChoice();
+  document.getElementById("timeline-title").focus();
+}
+
+// The daily share (inc-059), mirroring First's share flow.
+let tlShareInProgress = false;
+async function handleTimelineShare() {
+  if (tlShareInProgress || tlMode !== "daily" || !tlDaily || !tlRun) return;
+  tlShareInProgress = true;
+  try {
+    const text = buildTimelineShareText(tlDaily.date, tlRun.score, tlRun.history);
+    const shareTextEl = document.getElementById("tl-share-text");
+    shareTextEl.value = text;
+    const shareFn = typeof navigator !== "undefined" && typeof navigator.share === "function"
+      ? navigator.share.bind(navigator) : undefined;
+    const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    const outcome = await shareText(text, shareFn, clipboard);
+    if (outcome === "shared") {
+      shareTextEl.hidden = true;
+      document.getElementById("tl-share-status").textContent = "Shared!";
+      announce("Results shared.");
+    } else if (outcome === "cancelled") {
+      shareTextEl.hidden = true;
+      document.getElementById("tl-share-status").textContent = "Share cancelled";
+      announce("Share cancelled.");
+    } else if (outcome === "copied") {
+      shareTextEl.hidden = true;
+      document.getElementById("tl-share-status").textContent = "Copied to clipboard!";
+      announce("Results copied to clipboard.");
+    } else {
+      shareTextEl.hidden = false;
+      shareTextEl.select();
+      document.getElementById("tl-share-status").textContent = "Clipboard unavailable — copy the text below:";
+      announce("Clipboard unavailable. The share text is shown for manual copying.");
+    }
+  } finally { tlShareInProgress = false; }
 }
 
 // --- Player stats (inc-057): the anonymous per-day score counter.
@@ -2425,8 +2669,115 @@ async function loadDailyStats(dateString, scoreValue) {
   box.hidden = false;
 }
 
+// --- Daily Timeline (inc-059): one deterministic run per day.
+// The whole run — anchor + 10 cards in deal order — is precomputed
+// from the date seed by simulating correct play, with the SAME
+// ambiguity guard as endless dealing (a candidate within
+// TIMELINE_GUARD_YEARS of a bounding card in the simulated line is
+// skipped). Everyone gets the same sequence. The daily exists from
+// TIMELINE_DAILY_START forward; earlier dates serve no daily.
+const TIMELINE_DAILY_START = "2026-12-06";
+const TIMELINE_DAILY_CARDS = 10;
+const TIMELINE_DAILY_PREFIX = "firstdle.timeline.daily.";
+
+function timelineDailyKey(dateString) {
+  return TIMELINE_DAILY_PREFIX + dateString;
+}
+
+// Puzzle number: 1 on the start date, +1 per day after. null
+// before the start date.
+function timelineDailyPuzzleNumber(dateString) {
+  if (typeof dateString !== "string" || dateString < TIMELINE_DAILY_START) return null;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.floor((parse(dateString) - parse(TIMELINE_DAILY_START)) / 86400000) + 1;
+}
+
+function timelineDailySequence(dateString, pool, avoidNames) {
+  if (timelineDailyPuzzleNumber(dateString) === null || !Array.isArray(pool) || pool.length < TIMELINE_DAILY_CARDS + 1) return null;
+  let effective = pool;
+  if (avoidNames && avoidNames.size) {
+    const filtered = pool.filter(it => !avoidNames.has(it.name));
+    if (filtered.length >= TIMELINE_DAILY_CARDS + 1) effective = filtered;
+  }
+  const rng = mulberry32(seedFromDate(dateString + ":timeline-daily"));
+  const anchor = effective[Math.floor(rng() * effective.length)];
+  const line = [anchor];
+  const used = new Set([anchor.name]);
+  const cards = [];
+  while (cards.length < TIMELINE_DAILY_CARDS) {
+    let chosen = null, farthest = null, farthestDist = -1;
+    for (let t = 0; t < 400 && !chosen; t++) {
+      const cand = effective[Math.floor(rng() * effective.length)];
+      if (used.has(cand.name)) continue;
+      const d = boundingDistance(line, cand);
+      if (d > TIMELINE_GUARD_YEARS) chosen = cand;
+      else if (d > farthestDist) { farthest = cand; farthestDist = d; }
+    }
+    const card = chosen || farthest;
+    if (!card) return null;
+    cards.push(card);
+    used.add(card.name);
+    line.splice(trueSlot(line, card), 0, card);
+  }
+  return { anchor, cards };
+}
+
+// Records: one JSON record per date in the daily namespace —
+// { done, score, lives, line: [names], marks, history } — written
+// on every placement, so an unfinished run resumes where it left
+// off and a finished one locks. First's keys and the endless best
+// live elsewhere and are never touched.
+function saveTimelineDailyRecord(storage, dateString, record) {
+  storage.setItem(timelineDailyKey(dateString), JSON.stringify(record));
+}
+function loadTimelineDailyRecord(storage, dateString) {
+  try {
+    const rec = JSON.parse(storage.getItem(timelineDailyKey(dateString)));
+    return rec && Array.isArray(rec.line) && Array.isArray(rec.history) && rec.marks && typeof rec.marks === "object" ? rec : null;
+  } catch (_) { return null; }
+}
+function getTimelineDailyDates(storage) {
+  const dates = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (k && k.startsWith(TIMELINE_DAILY_PREFIX)) {
+      const dateString = k.slice(TIMELINE_DAILY_PREFIX.length);
+      const rec = loadTimelineDailyRecord(storage, dateString);
+      if (rec && rec.done) dates.push(dateString);
+    }
+  }
+  return dates.sort();
+}
+function timelineDailyStats(storage, todayStr) {
+  const dates = getTimelineDailyDates(storage);
+  const done = new Set(dates);
+  let best = 0;
+  for (const d of dates) {
+    const rec = loadTimelineDailyRecord(storage, d);
+    if (rec && rec.score > best) best = rec.score;
+  }
+  const prev = (s) => previousDateString(s);
+  let current = 0;
+  let cursor = done.has(todayStr) ? todayStr : prev(todayStr);
+  while (done.has(cursor)) { current++; cursor = prev(cursor); }
+  let bestStreak = 0, runLen = 0;
+  for (let i = 0; i < dates.length; i++) {
+    runLen = i > 0 && prev(dates[i]) === dates[i - 1] ? runLen + 1 : 1;
+    if (runLen > bestStreak) bestStreak = runLen;
+  }
+  return { played: dates.length, best, currentStreak: current, bestStreak };
+}
+
+// The daily share text, in First's share style.
+function buildTimelineShareText(dateString, scoreValue, history) {
+  const n = timelineDailyPuzzleNumber(dateString);
+  if (n === null) return "";
+  const row = buildOutcomeRow(history, scoreValue, TIMELINE_DAILY_CARDS);
+  return `Firstdle Timeline #${n} · ${scoreValue}/${TIMELINE_DAILY_CARDS}` + (row ? `\n${row}` : "") + `\nfirstdle.io`;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -2485,6 +2836,14 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     }
   }).catch(() => {});
   document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
+  document.getElementById("tl-endless-btn").addEventListener("click", () => {
+    if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
+  });
+  document.getElementById("tl-daily-btn").addEventListener("click", () => {
+    if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineDaily(index); });
+  });
+  document.getElementById("tl-menu-btn").addEventListener("click", () => showTimelineChoice());
+  document.getElementById("tl-share-btn").addEventListener("click", () => handleTimelineShare());
   document.getElementById("tl-quit-btn").addEventListener("click", () => {
     showStartScreen(true);
     const sr = document.getElementById("sr-status");

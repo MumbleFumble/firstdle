@@ -91,12 +91,12 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Buttons ---------- */
-#daily-btn, #free-play-btn, #practice-btn, #timeline-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn {
+#daily-btn, #free-play-btn, #practice-btn, #timeline-btn, #tl-daily-btn, #tl-endless-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn, #tl-share-btn {
   min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer;
 }
-#daily-btn, #next-btn, #play-again-btn, #share-btn { background: var(--btn-bg); color: var(--btn-text); }
-#daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover { background: var(--btn-hover); }
-#free-play-btn, #practice-btn, #timeline-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
+#daily-btn, #next-btn, #play-again-btn, #share-btn, #tl-share-btn { background: var(--btn-bg); color: var(--btn-text); }
+#daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover, #tl-share-btn:hover { background: var(--btn-hover); }
+#free-play-btn, #practice-btn, #timeline-btn, #tl-daily-btn, #tl-endless-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
 
 /* Locked daily controls (inc-044 fix1): the "Done for today"
    state must read as inactive at a glance — flat and greyed
@@ -104,12 +104,12 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
    hover response, and a cursor that does not invite clicking.
    Scoped to the two daily controls so no other button's
    disabled states (the choice cards during a reveal) change. */
-#daily-btn:disabled, #play-again-btn:disabled {
+#daily-btn:disabled, #play-again-btn:disabled, #tl-daily-btn:disabled {
   background: var(--surface); color: var(--ink-soft); border-color: var(--ink-soft);
   opacity: .65; cursor: default;
 }
 #daily-btn:disabled:hover, #play-again-btn:disabled:hover { background: var(--surface); }
-#free-play-btn:hover, #practice-btn:hover, #timeline-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
+#free-play-btn:hover, #practice-btn:hover, #timeline-btn:hover, #tl-daily-btn:hover, #tl-endless-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
 #end-practice-btn {
   padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer;
 }
@@ -365,10 +365,17 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
    hollow. Transform/opacity/background only. */
 @keyframes tl-life-lost {
   0% { transform: scale(1); background: var(--accent); }
-  40% { transform: scale(1.5); background: var(--accent); }
+  35% { transform: scale(1.65); background: var(--accent); }
   100% { transform: scale(1); background: transparent; }
 }
-.tl-life.just-lost { animation: tl-life-lost .7s ease-out; }
+.tl-life.just-lost { animation: tl-life-lost .8s ease-out; }
+/* Reduced motion (inc-059): the OS preference collapses the
+   keyframe motion; every WAAPI motion in the mode is separately
+   gated on the game's own motion setting. */
+@media (prefers-reduced-motion: reduce) {
+  .tl-life.just-lost { animation: none; }
+  .tl-slot { transition: none; }
+}
 .tl-card { flex: none; width: 118px; display: flex; flex-direction: column; }
 .tl-deal-card .tl-card { width: 190px; }
 .tl-card .photo-window { margin-top: 0; }
@@ -418,3 +425,20 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .stats-bar.mine { background: var(--accent); }
 .stats-label { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); line-height: 1; }
 .stats-line { margin: 8px 0 2px; font-size: 0.95rem; }
+
+/* ---------- Daily Timeline + presentation lift (inc-059) ---------- */
+.tl-mode-choices { margin-top: 6px; }
+.tl-daily-state { color: var(--ink-soft); font-size: 0.95rem; margin: 10px 0 2px; }
+.tl-records { color: var(--ink-soft); font-size: 0.88rem; margin: 2px 0 0; }
+#tl-menu-btn { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
+#tl-menu-btn:hover { background: var(--surface-2); }
+/* The tapped gap needs positioning for the ghost card that pauses
+   on it during a wrong placement. */
+.tl-gap { position: relative; }
+/* The ghost (inc-059): the dealt card itself, paused at the tapped
+   gap with its ✗ for the wrong-placement beat — a temporary
+   overlay, never part of the line's layout. */
+.tl-ghost { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 118px; z-index: 7; pointer-events: none; background: var(--surface); border: 1px solid var(--line); padding: 6px; }
+.tl-ghost .tl-card { width: 100%; }
+.tl-ghost .tl-verdict { position: absolute; top: -9px; right: -9px; }
+#tl-share-text { margin-top: 8px; }

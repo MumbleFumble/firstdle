@@ -128,6 +128,15 @@
 
   <section id="timeline-screen" aria-labelledby="timeline-title" hidden>
     <h2 id="timeline-title" tabindex="-1">Timeline</h2>
+    <div id="tl-choice">
+      <div class="mode-choices tl-mode-choices">
+        <button id="tl-daily-btn" type="button">Daily Timeline</button>
+        <button id="tl-endless-btn" type="button">Endless Timeline</button>
+      </div>
+      <p id="tl-daily-state" class="tl-daily-state"></p>
+      <p id="tl-records" class="tl-records"></p>
+    </div>
+    <div id="tl-play" hidden>
     <div class="hud tl-hud">
       <span id="tl-score">Placed: 0</span>
       <span id="tl-lives" role="img" aria-label="3 lives remaining"></span>
@@ -141,7 +150,13 @@
       <h3 id="tl-end-title">The line is complete</h3>
       <p id="tl-final-score"></p>
       <p id="tl-final-best"></p>
+      <button id="tl-share-btn" type="button" hidden>Share result</button>
+      <p id="tl-share-status"></p>
+      <textarea id="tl-share-text" readonly hidden rows="4" cols="40"></textarea>
+      <br>
       <button id="tl-again-btn" type="button">Play again</button>
+    </div>
+    <p class="motion-row"><button id="tl-menu-btn" type="button">Timeline menu</button></p>
     </div>
     <p class="motion-row"><button id="tl-quit-btn" type="button">Change mode</button></p>
   </section>
