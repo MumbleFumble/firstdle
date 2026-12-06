@@ -2120,9 +2120,9 @@ function renderTimelineDeal() {
   const dealt = document.querySelector(".tl-deal-card");
   if (dealt && tlCard && motionSetting === "full" && typeof dealt.animate === "function") {
     const a = dealt.animate([
-      { transform: "translateX(26px)", opacity: 0 },
-      { transform: "translateX(0px)", opacity: 1 },
-    ], { duration: 280, easing: "cubic-bezier(.25,.8,.25,1)" });
+      { transform: "translateY(-22px) scale(0.96)", opacity: 0 },
+      { transform: "translateY(0px) scale(1)", opacity: 1 },
+    ], { duration: 380, easing: "cubic-bezier(.2,.7,.25,1)" });
     if (a && a.finished) a.finished.catch(() => {});
   }
 }
@@ -2321,16 +2321,15 @@ function settleTimelinePlacement(item, gapIndex) {
 // Returns how many units were swept (0 under reduced motion).
 function sweepTimelineLine() {
   if (motionSetting !== "full") return 0;
-  let n = 0;
-  document.querySelectorAll(".tl-unit").forEach((u, i) => {
-    if (typeof u.animate !== "function") return;
-    const a = u.animate([
-      { backgroundColor: "transparent" }, { backgroundColor: "var(--surface-2)", offset: 0.35 }, { backgroundColor: "transparent" },
-    ], { duration: 520, delay: i * 70, easing: "ease-in-out" });
+  const cards = [...document.querySelectorAll(".tl-line .tl-card")];
+  cards.forEach((card, i) => {
+    if (typeof card.animate !== "function") return;
+    const a = card.animate([
+      { backgroundColor: "var(--surface)" }, { backgroundColor: "var(--accent-tint)", offset: 0.4 }, { backgroundColor: "var(--surface)" },
+    ], { duration: 450, delay: i * 90, easing: "ease-in-out" });
     if (a && a.finished) a.finished.catch(() => {});
-    n++;
   });
-  return n;
+  return cards.length ? (cards.length - 1) * 90 + 450 : 0;
 }
 
 // The daily end panel (inc-059), shared by the run's end and by
@@ -2344,6 +2343,7 @@ function showDailyEndPanel(rec, reason) {
   document.getElementById("tl-share-status").textContent = "";
   document.getElementById("tl-share-text").hidden = true;
   document.getElementById("tl-again-btn").hidden = true;
+  document.getElementById("tl-play-endless-btn").hidden = false;
   document.getElementById("tl-end").hidden = false;
 }
 
@@ -2363,6 +2363,7 @@ function endTimelineRun(reason) {
       document.getElementById("tl-final-best").textContent = tlRun.score > bestBefore ? `Best: ${best} — a new best.` : `Best: ${best}.`;
       document.getElementById("tl-share-btn").hidden = true;
       document.getElementById("tl-again-btn").hidden = false;
+      document.getElementById("tl-play-endless-btn").hidden = true;
       document.getElementById("tl-end").hidden = false;
     }
     renderTimelineHud();
@@ -2373,8 +2374,8 @@ function endTimelineRun(reason) {
       : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(window.localStorage, tlDaily.date).best : best}.`);
     document.getElementById(tlMode === "daily" ? "tl-share-btn" : "tl-again-btn").focus();
   };
-  const swept = sweepTimelineLine();
-  if (swept > 0) setTimeout(showPanel, 500);
+  const sweepMs = sweepTimelineLine();
+  if (sweepMs > 0) setTimeout(showPanel, sweepMs);
   else showPanel();
 }
 
@@ -2844,6 +2845,9 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   });
   document.getElementById("tl-menu-btn").addEventListener("click", () => showTimelineChoice());
   document.getElementById("tl-share-btn").addEventListener("click", () => handleTimelineShare());
+  document.getElementById("tl-play-endless-btn").addEventListener("click", () => {
+    if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
+  });
   document.getElementById("tl-quit-btn").addEventListener("click", () => {
     showStartScreen(true);
     const sr = document.getElementById("sr-status");

@@ -401,8 +401,8 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 :root[data-theme="dark"] .tl-gap.tl-gap-wrong .tl-gap-mark { color: #181510; }
 .tl-end { background: var(--surface); border: 1px solid var(--line); padding: 18px; margin-top: 16px; }
 .tl-end h3 { font-family: var(--serif); font-weight: 400; margin: 0 0 8px; }
-#tl-again-btn { min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer; background: var(--btn-bg); color: var(--btn-text); }
-#tl-again-btn:hover { background: var(--btn-hover); }
+#tl-again-btn, #tl-play-endless-btn { min-height: 44px; padding: 10px 22px; font-size: 1rem; font-weight: 700; border: 1px solid var(--ink); border-radius: 0; cursor: pointer; background: var(--btn-bg); color: var(--btn-text); }
+#tl-again-btn:hover, #tl-play-endless-btn:hover { background: var(--btn-hover); }
 #tl-quit-btn { padding: 4px 12px; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--ink-soft); border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; }
 #tl-quit-btn:hover { background: var(--surface-2); }
 @media (max-width: 480px) {
