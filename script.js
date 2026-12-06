@@ -2009,6 +2009,21 @@ function dealTimelineCard(line, usedNames, pool, rng) {
   return farthest;
 }
 
+// The wrong-gap marker's identity (inc-056-fix2): a gap is named
+// by the card it FOLLOWS (or the start of the line), never by its
+// numeric index — inserting the placed card at its true slot
+// renumbers every gap after it, which is how the inc-056-fix1
+// index-based marker landed one gap left of the tap whenever the
+// true slot was left of the tapped gap.
+function wrongGapMark(line, gapIndex) {
+  return { after: gapIndex === 0 ? null : line[gapIndex - 1].name };
+}
+function gapIsMarked(mark, line, gapIndex) {
+  if (!mark) return false;
+  if (mark.after === null) return gapIndex === 0;
+  return gapIndex > 0 && line[gapIndex - 1].name === mark.after;
+}
+
 function createTimelineRun(anchor) {
   return { line: [anchor], lives: 3, score: 0, over: false, marks: {}, history: [] };
 }
@@ -2064,8 +2079,7 @@ let tlUsed = new Set();
 let tlPool = [];
 let tlIndexPromise = null;
 let tlPlacing = false;   // a wrong-gap pause is in flight
-let tlWrongGap = null;   // the gap index marked wrong (inc-056-fix1)
-let tlWrongGapFor = null; // the card name that mark belongs to
+let tlWrongMark = null;  // the wrong gap, by boundary identity (inc-056-fix2)
 let tlPrevLives = 3;     // for the lost-life pulse
 
 function timelineCardHTML(item, withYear, mark) {
@@ -2106,7 +2120,7 @@ function renderTimelineLine(newName, verdictClass) {
     ? `Place at the end, after ${tlRun.line[tlRun.line.length - 1].name}`
     : `Place between ${tlRun.line[i - 1].name} and ${tlRun.line[i].name}`;
   for (let i = 0; i <= tlRun.line.length; i++) {
-    const wrong = tlWrongGap === i;
+    const wrong = gapIsMarked(tlWrongMark, tlRun.line, i);
     parts.push(`<button class="tl-gap${wrong ? " tl-gap-wrong" : ""}" type="button" data-gap="${i}"${tlRun.over ? " disabled" : ""} aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">${wrong ? "✗" : "+"}</span></button>`);
     if (i < tlRun.line.length) {
       const it = tlRun.line[i];
@@ -2131,6 +2145,21 @@ function renderTimeline(newName, verdictClass) {
   renderTimelineLine(newName, verdictClass);
 }
 
+// Retire the wrong-gap marker: state cleared, and the rendered
+// gap patched back to its resting disc without a line re-render
+// (a re-render would cut the settled card's verdict treatment).
+// Called when the next placement is made — the marker holds from
+// its tap until then — and as hygiene when a run ends or begins.
+function clearWrongGapMark() {
+  tlWrongMark = null;
+  const gapEl = document.querySelector(".tl-gap.tl-gap-wrong");
+  if (gapEl) {
+    gapEl.classList.remove("tl-gap-wrong");
+    const m = gapEl.querySelector(".tl-gap-mark");
+    if (m) m.textContent = "+";
+  }
+}
+
 function dealNextTimelineCard() {
   tlCard = dealTimelineCard(tlRun.line, tlUsed, tlPool, Math.random);
   if (!tlCard) { endTimelineRun("complete"); return; }
@@ -2140,12 +2169,10 @@ function dealNextTimelineCard() {
 function placeTimeline(gapIndex) {
   if (!tlRun || tlRun.over || !tlCard || tlPlacing) return;
   const item = tlCard;
-  tlWrongGap = null;
-  tlWrongGapFor = null;
+  clearWrongGapMark();
   const correct = gapIndex === trueSlot(tlRun.line, item);
   if (!correct) {
-    tlWrongGap = gapIndex;
-    tlWrongGapFor = item.name;
+    tlWrongMark = wrongGapMark(tlRun.line, gapIndex);
     // Wrong gap (inc-056): mark the chosen gap with the red ✗
     // first and hold a beat, so "where you put it" registers
     // before the card flies to "where it belongs".
@@ -2194,16 +2221,6 @@ function settleTimelinePlacement(item, gapIndex) {
   setTimeout(() => {
     const el = document.querySelector(".tl-slot.is-new");
     if (el && el.dataset.name === placedName) el.classList.remove("is-new", "tl-ok", "tl-no");
-    if (tlWrongGapFor === placedName) {
-      tlWrongGap = null;
-      tlWrongGapFor = null;
-      const gapEl = document.querySelector(".tl-gap.tl-gap-wrong");
-      if (gapEl) {
-        gapEl.classList.remove("tl-gap-wrong");
-        const m = gapEl.querySelector(".tl-gap-mark");
-        if (m) m.textContent = "+";
-      }
-    }
   }, 1500);
   announce(correct
     ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
@@ -2213,6 +2230,7 @@ function settleTimelinePlacement(item, gapIndex) {
 }
 
 function endTimelineRun(reason) {
+  clearWrongGapMark();
   const bestBefore = loadTimelineBest(window.localStorage);
   const best = saveTimelineBest(window.localStorage, tlRun.score);
   document.getElementById("tl-deal").innerHTML = "";
@@ -2235,6 +2253,7 @@ function beginTimelineRun(index) {
   const anchor = tlPool[Math.floor(Math.random() * tlPool.length)];
   tlUsed = new Set([anchor.name]);
   tlRun = createTimelineRun(anchor);
+  tlWrongMark = null;
   tlPrevLives = 3;
   tlPlacing = false;
   document.getElementById("tl-end").hidden = true;
@@ -2282,7 +2301,7 @@ function startTimeline() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

@@ -542,7 +542,7 @@
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
       `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v28)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v29)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,8 +644,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v27 must end up with exactly the firstdle-v28
-  // shell (plus the precached exhibit photos) and no v27 cache. ---
+  // populated firstdle-v28 must end up with exactly the firstdle-v29
+  // shell (plus the precached exhibit photos) and no v28 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v27": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v28": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v28") ? [...envH.stores.get("firstdle-v28").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v29") ? [...envH.stores.get("firstdle-v29").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v27 is replaced by exactly the firstdle-v28 shell + precached photos, and an offline shell fetch is served from v28",
-      !namesAfter.includes("firstdle-v27") && namesAfter.includes("firstdle-v28") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v28 is replaced by exactly the firstdle-v29 shell + precached photos, and an offline shell fetch is served from v29",
+      !namesAfter.includes("firstdle-v28") && namesAfter.includes("firstdle-v29") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v28 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v28 network copy, not the seeded v27 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v29 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v29 network copy, not the seeded v28 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v27": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v28": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v28") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v29") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -1514,7 +1514,7 @@
       "the full treatment eases back to the marker; the chosen gap takes the red ✗; the lost pip pulses; gaps rest at 38px marks");
     const tlScript = await (await fetch("script.js")).text();
     check("Timeline wrong-gap mark: rendered from state, so it survives settlement for the whole verdict beat (inc-056-fix1)",
-      tlScript.includes("tlWrongGap === i") && tlScript.includes('tlWrongGapFor === placedName') &&
+      tlScript.includes("gapIsMarked(tlWrongMark, tlRun.line, i)") && tlScript.includes("wrongGapMark(tlRun.line, gapIndex)") &&
       cssTl.includes(".tl-gap.tl-gap-wrong { background: var(--accent-tint); }") &&
       cssTl.includes(".tl-gap.tl-gap-wrong .tl-gap-mark { background: var(--accent);"),
       "the chosen gap (whole column tinted, disc vermilion with ✗) stays marked through the flight and settlement, then retires with the treatment");
@@ -1533,6 +1533,36 @@
       tlScript.includes("if (timelineRoomOpen()) { tlUpdateReloadPending = true; return; }") &&
       (tlScript.match(/flushUpdateReload\(\)/g) || []).length >= 3,
       "a service-worker takeover no longer reloads a Timeline run out from under the player");
+    // inc-056-fix2: the marker is identified by boundary, so an
+    // insertion at the true slot can never shift it off the tap.
+    const markedGaps = (mark, newLine) => {
+      const out = [];
+      for (let gi = 0; gi <= newLine.length; gi++) if (gapIsMarked(mark, newLine, gi)) out.push(gi);
+      return out;
+    };
+    const runFrom = (ln) => ({ ...createTimelineRun(ln[0]), line: ln });
+    const lineEnd = [mk("A", 1880), mk("B", 1920), mk("Television", 1950)];
+    const caseEnd = applyPlacement(runFrom(lineEnd), mk("X", 1900), 3).run;
+    const markEnd = wrongGapMark(lineEnd, 3);
+    const caseStart = applyPlacement(runFrom(lineT), mk("X", 2001), 0).run;
+    const markStart = wrongGapMark(lineT, 0);
+    const caseMidL = applyPlacement(runFrom(lineT), mk("X", 1890), 2).run;
+    const markMidL = wrongGapMark(lineT, 2);
+    const caseMidR = applyPlacement(runFrom(lineT), mk("X", 1950), 1).run;
+    const markMidR = wrongGapMark(lineT, 1);
+    check("Timeline wrong-gap marker: the TAPPED gap is marked in every geometry (inc-056-fix2)",
+      JSON.stringify(markedGaps(markEnd, caseEnd.line)) === "[4]" &&
+      JSON.stringify(markedGaps(markStart, caseStart.line)) === "[0]" &&
+      JSON.stringify(markedGaps(markMidL, caseMidL.line)) === "[3]" &&
+      JSON.stringify(markedGaps(markMidR, caseMidR.line)) === "[1]",
+      "end gap with the true slot left (the live-pass case: the mark follows Television), start gap, middle gap with the slot left, middle gap with the slot right — exactly one marked gap each, always the tapped boundary");
+    const placeBody = tlScript.slice(tlScript.indexOf("function placeTimeline"), tlScript.indexOf("function settleTimelinePlacement"));
+    const dealBody = tlScript.slice(tlScript.indexOf("function dealNextTimelineCard"), tlScript.indexOf("function placeTimeline"));
+    const timerBody = tlScript.slice(tlScript.indexOf("const placedName = item.name;"), tlScript.indexOf("announce(correct", tlScript.indexOf("const placedName = item.name;")));
+    check("Timeline wrong-gap marker lifetime: from the tap until the next placement, never timer-cleared (inc-056-fix2)",
+      placeBody.includes("clearWrongGapMark();") && placeBody.indexOf("clearWrongGapMark();") < placeBody.indexOf("wrongGapMark(") &&
+      !dealBody.includes("clearWrongGapMark") && !timerBody.includes("WrongMark") && !timerBody.includes("WrongGap"),
+      "a new placement retires the old marker before recording its own; dealing and the verdict timer leave it alone");
   }
 
   // --- Summary ---
