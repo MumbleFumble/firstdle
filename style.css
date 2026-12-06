@@ -331,7 +331,12 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 .tl-deal { min-height: 150px; display: flex; justify-content: center; margin: 10px 0 2px; }
 .tl-deal-card { width: 190px; }
 .tl-prompt { color: var(--ink-soft); font-size: 0.92rem; margin: 6px 0 10px; }
-.tl-line { display: flex; align-items: stretch; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); padding: 14px 6px; }
+.tl-line { display: flex; flex-wrap: wrap; align-items: stretch; row-gap: 14px; background: var(--surface); border: 1px solid var(--line); padding: 14px 6px; }
+/* Wrapped line (inc-058): the line flows in units — a gap grouped
+   with the card it precedes, the end gap alone — so wrapping only
+   ever breaks between units and no card or gap is ever orphaned
+   at a row edge. The panel grows taller in rows, never wider. */
+.tl-unit { flex: none; display: flex; align-items: stretch; }
 .tl-slot { flex: none; display: flex; position: relative; border: 2px solid transparent; transition: background-color .6s ease, border-color .6s ease; }
 .tl-slot.is-new { z-index: 5; }
 .tl-slot.tl-ok { border-color: var(--verdict-green); }

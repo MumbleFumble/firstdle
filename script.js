@@ -2115,26 +2115,40 @@ function renderTimelineDeal() {
 // once with the settled card's verdict treatment, and dealing the
 // next card must not rebuild it — the treatment is held for a
 // readable beat, then eased back, leaving the permanent marker.
-function renderTimelineLine(newName, verdictClass) {
-  const parts = [];
+// The line's markup (inc-058 factored it out of the renderer so
+// the wrapped structure is pinnable): the line flows as UNITS —
+// each gap is grouped with the card it PRECEDES, and the end gap
+// stands alone as the final unit. Flex-wrap can therefore only
+// ever break BETWEEN units: a gap always renders immediately
+// left of its own card, never orphaned at a row's end or start,
+// and reading order is simply the DOM order, row after row.
+function buildTimelineLineHTML(line, marks, over, wrongMark, newName, verdictClass) {
   const gapLabel = (i) => i === 0
-    ? `Place at the start, before ${tlRun.line[0].name}`
-    : i === tlRun.line.length
-    ? `Place at the end, after ${tlRun.line[tlRun.line.length - 1].name}`
-    : `Place between ${tlRun.line[i - 1].name} and ${tlRun.line[i].name}`;
-  for (let i = 0; i <= tlRun.line.length; i++) {
-    const wrong = gapIsMarked(tlWrongMark, tlRun.line, i);
-    parts.push(`<button class="tl-gap${wrong ? " tl-gap-wrong" : ""}" type="button" data-gap="${i}"${tlRun.over ? " disabled" : ""} aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">${wrong ? "✗" : "+"}</span></button>`);
-    if (i < tlRun.line.length) {
-      const it = tlRun.line[i];
-      const isNew = newName === it.name;
-      const badge = isNew ? `<span class="tl-verdict ${verdictClass === "tl-ok" ? "mark-ok" : "mark-no"}" aria-hidden="true">${verdictClass === "tl-ok" ? "✓" : "✗"}</span>` : "";
-      parts.push(`<span class="tl-slot${isNew ? " is-new " + verdictClass : ""}" data-name="${escapeHTML(it.name)}">${badge}${timelineCardHTML(it, true, tlRun.marks[it.name])}</span>`);
-    }
+    ? `Place at the start, before ${line[0].name}`
+    : i === line.length
+    ? `Place at the end, after ${line[line.length - 1].name}`
+    : `Place between ${line[i - 1].name} and ${line[i].name}`;
+  const gapHTML = (i) => {
+    const wrong = gapIsMarked(wrongMark, line, i);
+    return `<button class="tl-gap${wrong ? " tl-gap-wrong" : ""}" type="button" data-gap="${i}"${over ? " disabled" : ""} aria-label="${escapeHTML(gapLabel(i))}"><span class="tl-gap-mark" aria-hidden="true">${wrong ? "✗" : "+"}</span></button>`;
+  };
+  const slotHTML = (it) => {
+    const isNew = newName === it.name;
+    const badge = isNew ? `<span class="tl-verdict ${verdictClass === "tl-ok" ? "mark-ok" : "mark-no"}" aria-hidden="true">${verdictClass === "tl-ok" ? "✓" : "✗"}</span>` : "";
+    return `<span class="tl-slot${isNew ? " is-new " + verdictClass : ""}" data-name="${escapeHTML(it.name)}">${badge}${timelineCardHTML(it, true, marks[it.name])}</span>`;
+  };
+  const parts = [];
+  for (let i = 0; i < line.length; i++) {
+    parts.push(`<span class="tl-unit">${gapHTML(i)}${slotHTML(line[i])}</span>`);
   }
+  parts.push(`<span class="tl-unit tl-unit-end">${gapHTML(line.length)}</span>`);
+  return parts.join("");
+}
+
+function renderTimelineLine(newName, verdictClass) {
   const lineEl = document.getElementById("tl-line");
   lineEl.classList.toggle("is-over", !!tlRun.over);
-  lineEl.innerHTML = parts.join("");
+  lineEl.innerHTML = buildTimelineLineHTML(tlRun.line, tlRun.marks, tlRun.over, tlWrongMark, newName, verdictClass);
   lineEl.querySelectorAll(".tl-gap").forEach(btn => {
     btn.addEventListener("click", () => placeTimeline(Number(btn.dataset.gap)));
   });
@@ -2412,7 +2426,7 @@ async function loadDailyStats(dateString, scoreValue) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
