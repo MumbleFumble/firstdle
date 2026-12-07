@@ -2359,15 +2359,20 @@ function settleTimelinePlacement(item, gapIndex) {
 // Returns how many units were swept (0 under reduced motion).
 function sweepTimelineLine() {
   if (motionSetting !== "full") return 0;
-  const cards = [...document.querySelectorAll(".tl-line .tl-card")];
-  cards.forEach((card, i) => {
-    if (typeof card.animate !== "function") return;
-    const a = card.animate([
-      { backgroundColor: "var(--surface)" }, { backgroundColor: "var(--sweep)", offset: 0.4 }, { backgroundColor: "var(--surface)" },
-    ], { duration: 500, delay: i * 120, easing: "ease-in-out" });
-    if (a && a.finished) a.finished.catch(() => {});
+  // The wash is a CSS animation on the placed slots, staggered by
+  // timers (inc-059-fix3): the stagger and the end panel's delay
+  // now run on ONE clock, and the tint is painted by the CSS
+  // engine — the surface and the mechanism the verdict tints
+  // already proved visible — instead of WAAPI keyframes carrying
+  // CSS variables, which engines resolve inconsistently.
+  const slots = [...document.querySelectorAll(".tl-line .tl-slot")];
+  slots.forEach((slot, i) => {
+    setTimeout(() => {
+      slot.classList.add("sweeping");
+      setTimeout(() => slot.classList.remove("sweeping"), 550);
+    }, i * 120);
   });
-  return cards.length ? (cards.length - 1) * 120 + 500 : 0;
+  return slots.length ? (slots.length - 1) * 120 + 500 : 0;
 }
 
 // The daily end panel (inc-059), shared by the run's end and by
@@ -2396,7 +2401,15 @@ function endTimelineRun(reason) {
   const dealEl = document.getElementById("tl-deal");
   if (dealEl.offsetHeight) dealEl.style.minHeight = `${dealEl.offsetHeight}px`;
   dealEl.innerHTML = "";
-  document.getElementById("tl-prompt").hidden = true;
+  // The prompt reserves its height the same way (inc-059-fix3):
+  // it sits between the dealt area and the line, and hiding it
+  // outright collapsed ~33px and jumped the strip — in one live
+  // run shrinking the page enough to drop the scrollbar and
+  // rewrap the line. With both heights held, the page is stable
+  // until the panel adds its own height below the line.
+  const promptEl = document.getElementById("tl-prompt");
+  if (promptEl.offsetHeight) promptEl.style.minHeight = `${promptEl.offsetHeight}px`;
+  promptEl.hidden = true;
   const showPanel = () => {
     if (tlMode === "daily") {
       showDailyEndPanel({ score: tlRun.score, lives: tlRun.lives }, reason);
@@ -2423,6 +2436,7 @@ function endTimelineRun(reason) {
 }
 
 function showTimelineChoice() {
+  if (flushUpdateReload()) return;
   document.getElementById("tl-play").hidden = true;
   document.getElementById("tl-choice").hidden = false;
   renderTimelineChoice();
@@ -2486,6 +2500,7 @@ function beginTimelineDaily(index) {
   tlPool = pool;
   const rec = loadTimelineDailyRecord(window.localStorage, date);
   document.getElementById("tl-deal").style.minHeight = "";
+  document.getElementById("tl-prompt").style.minHeight = "";
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   showTimelinePlay();
@@ -2531,6 +2546,7 @@ function beginTimelineRun(index) {
   tlUpcoming = null;
   tlDealAnimatedFor = null;
   document.getElementById("tl-deal").style.minHeight = "";
+  document.getElementById("tl-prompt").style.minHeight = "";
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   renderTimeline(null, "");

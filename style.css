@@ -377,6 +377,7 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 @media (prefers-reduced-motion: reduce) {
   .tl-life.just-lost { animation: none; }
   .tl-slot { transition: none; }
+  .tl-slot.sweeping { animation: none; }
 }
 .tl-card { flex: none; width: 118px; display: flex; flex-direction: column; }
 .tl-deal-card .tl-card { width: 190px; }
@@ -437,6 +438,17 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 /* The tapped gap needs positioning for the ghost card that pauses
    on it during a wrong placement. */
 .tl-gap { position: relative; }
+/* The end-of-run sweep (inc-059-fix3): a CSS-animation wash on
+   each placed slot, staggered by timers in script.js — the same
+   surface the verdict tints use, animated where CSS variables
+   always resolve. */
+@keyframes tl-sweep-wash {
+  0% { background-color: transparent; }
+  40% { background-color: var(--sweep); }
+  100% { background-color: transparent; }
+}
+.tl-slot.sweeping { animation: tl-sweep-wash 500ms ease-in-out; }
+
 /* The ghost (inc-059): the dealt card itself, paused at the tapped
    gap with its ✗ for the wrong-placement beat — a temporary
    overlay, never part of the line's layout. */
