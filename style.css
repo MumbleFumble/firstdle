@@ -395,7 +395,7 @@ fieldset.difficulty { border: 1px solid var(--line); margin: 14px 0; padding: 10
 :root[data-theme="dark"] .tl-gap:hover .tl-gap-mark, :root[data-theme="dark"] .tl-gap:focus-visible .tl-gap-mark { color: #181510; }
 /* Game over (inc-056-fix1): no dealt card, no gaps — the finished
    line stands on its own as the run's record. */
-.tl-line.is-over .tl-gap { display: none; }
+.tl-line.is-over .tl-gap { opacity: .35; pointer-events: none; }
 /* The chosen gap, marked wrong (inc-056): the vermilion ✗ sits on
    the gap for the beat before the card flies to its true slot, so
    "where you put it" and "where it belongs" are both on screen. */
