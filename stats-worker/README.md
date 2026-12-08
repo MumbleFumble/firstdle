@@ -26,11 +26,13 @@ end screen simply shows no graph.
    DNS gets the proxied record from the custom-domain flow.
 3. Deploy the Pages build as usual (the client ships in the same
    commit).
-4. Verify end to end on the throwaway date **1999-01-01** (a real
-   calendar date the validator accepts, never a real puzzle day):
-   `POST https://stats.firstdle.io/submit {"date":"1999-01-01","score":4}`
-   then `GET https://stats.firstdle.io/stats?date=1999-01-01` should
-   show `n: 1` with `counts[4] = 1`. No real day is polluted.
+4. Verify end to end with **today's date** (the date window below
+   rejects anything else):
+   `POST https://stats.firstdle.io/submit {"date":"<today>","score":4}`
+   then `GET https://stats.firstdle.io/stats?date=<today>` should
+   show the count for score 4 one higher than before. (Pre-inc-061
+   this step used the throwaway date 1999-01-01; the window closed
+   that route on purpose.)
 
 ## Behaviour notes
 
@@ -39,6 +41,11 @@ end screen simply shows no graph.
   identifiers, IPs, user agents or timestamps.
 - Validation is strict: a real calendar date in `YYYY-MM-DD` form
   and an integer score 0–6, or the request is a 400 with no write.
+- Date window (review-035, inc-061): submissions and reads are
+  accepted only for dates from the stats launch (2026-12-05)
+  through tomorrow (UTC); anything outside is a 400 with no
+  write. The game only ever uses a player's local today, which
+  always falls inside the window.
 - CORS: `https://firstdle.io` only, plus `http://localhost` /
   `http://127.0.0.1` (any port) for local testing. Other origins get
   a 403 and no CORS headers.

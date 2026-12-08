@@ -18,6 +18,29 @@
 // increment in a simultaneous-submit race changes nothing that
 // matters); there is deliberately no locking. See README.md.
 
+// Date window (review-035): stats went live on the launch date
+// below, and the game only ever submits a player's local "today"
+// — which in UTC terms is never earlier than the launch and
+// never later than tomorrow (UTC+ zones run ahead of UTC).
+// Without the window, any valid calendar date could be submitted
+// to: its counts pre-poisoned permanently, the 20-player
+// percentile gate faked, KV write quota burned. Out-of-window
+// dates are a 400 with no write on /submit, and a 400 on
+// /stats reads too (the game only reads its own today, which
+// is always in-window; an out-of-window read can only be
+// probing data that could never legitimately exist).
+const STATS_LAUNCH_DATE = "2026-12-05";
+
+function utcDateString(offsetDays) {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays))
+    .toISOString().slice(0, 10);
+}
+
+export function isInStatsWindow(date) {
+  return date >= STATS_LAUNCH_DATE && date <= utcDateString(1);
+}
+
 const ALLOWED_ORIGIN = "https://firstdle.io";
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -86,6 +109,7 @@ export async function handleRequest(request, env) {
     try { body = await request.json(); } catch (_) { return json({ error: "invalid json" }, 400, origin); }
     const sub = validateSubmission(body);
     if (!sub) return json({ error: "invalid submission" }, 400, origin);
+    if (!isInStatsWindow(sub.date)) return json({ error: "date out of window" }, 400, origin);
     const key = `day:${sub.date}`;
     const counts = readCounts(await env.STATS.get(key, "json"));
     counts[sub.score] += 1;
@@ -96,6 +120,7 @@ export async function handleRequest(request, env) {
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405, origin);
     const date = url.searchParams.get("date");
     if (!isValidDateString(date)) return json({ error: "invalid date" }, 400, origin);
+    if (!isInStatsWindow(date)) return json({ error: "date out of window" }, 400, origin);
     const counts = readCounts(await env.STATS.get(`day:${date}`, "json"));
     return json(summarise(date, counts), 200, origin);
   }

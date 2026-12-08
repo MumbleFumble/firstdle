@@ -31,6 +31,13 @@ const env = {
     async put(key, value) { store.set(key, value); },
   },
 };
+const utcDay = (offset) => {
+  const n = new Date();
+  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + offset)).toISOString().slice(0, 10);
+};
+const todayStr = utcDay(0);
+const tomorrowStr = utcDay(1);
+const futureStr = utcDay(30);
 const req = (path, { method = "GET", origin = "https://firstdle.io", body } = {}) =>
   new Request(`https://stats.firstdle.io${path}`, {
     method,
@@ -60,28 +67,44 @@ for (const [name, body] of [
   check("GET /stats rejects an invalid date", res2.status === 400, `status ${res2.status}`);
 }
 
+// --- Date window (review-035, inc-061): out-of-window is a 400, no write ---
+{
+  const pre = await worker.handleRequest(req("/submit", { method: "POST", body: { date: "2026-12-04", score: 3 } }), env);
+  check("POST /submit rejects a pre-launch date (2026-12-04)", pre.status === 400 && store.size === 0, `status ${pre.status}, store ${store.size}`);
+  const pre2 = await worker.handleRequest(req("/submit", { method: "POST", body: { date: "1999-01-01", score: 3 } }), env);
+  check("POST /submit rejects the old throwaway date (1999-01-01)", pre2.status === 400 && store.size === 0, `status ${pre2.status}`);
+  const fut = await worker.handleRequest(req("/submit", { method: "POST", body: { date: futureStr, score: 3 } }), env);
+  check("POST /submit rejects a far-future date (today + 30)", fut.status === 400 && store.size === 0, `status ${fut.status}, store ${store.size}`);
+  const readPre = await worker.handleRequest(req("/stats?date=2026-12-04"), env);
+  check("GET /stats rejects a pre-launch date", readPre.status === 400, `status ${readPre.status}`);
+  const readFut = await worker.handleRequest(req(`/stats?date=${futureStr}`), env);
+  check("GET /stats rejects a far-future date", readFut.status === 400, `status ${readFut.status}`);
+}
+
 // --- Submit increments the right bucket; stats maths ---
 {
   let last;
   for (const score of [6, 6, 3, 0, 6]) {
-    last = await (await worker.handleRequest(req("/submit", { method: "POST", body: { date: "1999-01-01", score } }), env)).json();
+    last = await (await worker.handleRequest(req("/submit", { method: "POST", body: { date: todayStr, score } }), env)).json();
   }
-  check("submit increments the right buckets (throwaway date 1999-01-01)",
+  check("submit increments the right buckets (today, in-window)",
     JSON.stringify(last.counts) === "[1,0,0,1,0,0,3]" && last.n === 5, JSON.stringify(last));
   check("stats maths: n and average to 1 decimal",
-    last.average === 4.2 && last.date === "1999-01-01", `average ${last.average}`);
-  const got = await (await worker.handleRequest(req("/stats?date=1999-01-01"), env)).json();
+    last.average === 4.2 && last.date === todayStr, `average ${last.average}`);
+  const got = await (await worker.handleRequest(req(`/stats?date=${todayStr}`), env)).json();
   check("GET /stats returns the same summary", JSON.stringify(got) === JSON.stringify(last), JSON.stringify(got));
-  const empty = await (await worker.handleRequest(req("/stats?date=1999-01-02"), env)).json();
-  check("an unsubmitted day returns n=0 with zeroed counts",
+  const empty = await (await worker.handleRequest(req(`/stats?date=${tomorrowStr}`), env)).json();
+  check("an unsubmitted in-window day (tomorrow) returns n=0 with zeroed counts",
     empty.n === 0 && empty.average === 0 && JSON.stringify(empty.counts) === "[0,0,0,0,0,0,0]", JSON.stringify(empty));
+  const boundary = await worker.handleRequest(req("/submit", { method: "POST", body: { date: tomorrowStr, score: 5 } }), env);
+  check("the window boundary: tomorrow (UTC) is accepted", boundary.status === 200, `status ${boundary.status}`);
 }
 
 // --- CORS and routing ---
 {
-  const okRes = await worker.handleRequest(req("/stats?date=1999-01-01"), env);
+  const okRes = await worker.handleRequest(req(`/stats?date=${todayStr}`), env);
   check("CORS: the firstdle.io origin is reflected", okRes.headers.get("Access-Control-Allow-Origin") === "https://firstdle.io", okRes.headers.get("Access-Control-Allow-Origin"));
-  const local = await worker.handleRequest(req("/stats?date=1999-01-01", { origin: "http://localhost:8000" }), env);
+  const local = await worker.handleRequest(req(`/stats?date=${todayStr}`, { origin: "http://localhost:8000" }), env);
   check("CORS: a localhost origin is allowed for local testing", local.status === 200 && local.headers.get("Access-Control-Allow-Origin") === "http://localhost:8000", `status ${local.status}`);
   const evil = await worker.handleRequest(req("/stats?date=1999-01-01", { origin: "https://evil.example" }), env);
   check("CORS: any other origin is refused", evil.status === 403 && !evil.headers.get("Access-Control-Allow-Origin"), `status ${evil.status}`);
