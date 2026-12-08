@@ -2113,11 +2113,19 @@ function timelineCardHTML(item, withYear, mark) {
 function renderTimelineHud() {
   document.getElementById("tl-score").textContent = `Placed: ${tlRun.score}`;
   const livesEl = document.getElementById("tl-lives");
-  livesEl.innerHTML = [0, 1, 2].map(i => `<span class="tl-life${i < tlRun.lives ? " on" : ""}"></span>`).join("");
-  livesEl.setAttribute("aria-label", `${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} remaining`);
-  if (tlRun.lives < tlPrevLives) {
-    const lost = livesEl.children[tlRun.lives];
-    if (lost) lost.classList.add("just-lost");
+  if (tlMode === "daily") {
+    // No strikes in the Daily (inc-060): the dots do not render.
+    livesEl.innerHTML = "";
+    livesEl.hidden = true;
+    livesEl.removeAttribute("aria-label");
+  } else {
+    livesEl.hidden = false;
+    livesEl.innerHTML = [0, 1, 2].map(i => `<span class="tl-life${i < tlRun.lives ? " on" : ""}"></span>`).join("");
+    livesEl.setAttribute("aria-label", `${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} remaining`);
+    if (tlRun.lives < tlPrevLives) {
+      const lost = livesEl.children[tlRun.lives];
+      if (lost) lost.classList.add("just-lost");
+    }
   }
   tlPrevLives = tlRun.lives;
   const best = loadTimelineBest(window.localStorage);
@@ -2294,6 +2302,7 @@ function settleTimelinePlacement(item, gapIndex) {
   const rowsBefore = timelineRowCount();
   const { correct, run } = applyPlacement(tlRun, item, gapIndex);
   tlRun = run;
+  if (tlMode === "daily") tlRun = normaliseDailyRun(tlRun);
   tlUsed.add(item.name);
   tlCard = null;
   renderTimelineHud();
@@ -2345,9 +2354,13 @@ function settleTimelinePlacement(item, gapIndex) {
       if (a && a.finished) a.finished.catch(() => {});
     });
   }
-  announce(correct
-    ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
-    : `${item.name} belongs at ${item.year}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`);
+  announce(tlMode === "daily"
+    ? (correct
+      ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score} of ${TIMELINE_DAILY_CARDS}.`
+      : `${item.name} belongs at ${item.year}. Score ${tlRun.score} of ${TIMELINE_DAILY_CARDS}.`)
+    : (correct
+      ? `Correct. ${item.name}, ${item.year}, placed. Score ${tlRun.score}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`
+      : `${item.name} belongs at ${item.year}. ${tlRun.lives} ${tlRun.lives === 1 ? "life" : "lives"} left.`));
   persistTimelineDaily(false);
   if (tlRun.over) { endTimelineRun("lives"); return; }
   if (tlMode === "daily" && tlRun.history.length >= TIMELINE_DAILY_CARDS) { endTimelineRun("complete"); return; }
@@ -2459,12 +2472,12 @@ function renderTimelineChoice() {
   if (num === null) {
     btn.disabled = true;
     state.textContent = "The daily Timeline begins on 6 December 2026.";
-  } else if (rec && rec.done) {
+  } else if (rec && isTimelineDailyFinished(rec)) {
     btn.disabled = true;
     state.textContent = `Done for today — you scored ${rec.score}/${TIMELINE_DAILY_CARDS}. Next puzzle tomorrow.`;
   } else if (rec) {
     btn.disabled = false;
-    state.textContent = `In progress — ${rec.history.length} of ${TIMELINE_DAILY_CARDS} placed, ${rec.lives} ${rec.lives === 1 ? "life" : "lives"} left.`;
+    state.textContent = `In progress — ${rec.history.length} of ${TIMELINE_DAILY_CARDS} placed.`;
   } else {
     btn.disabled = false;
     state.textContent = `Puzzle #${num} is ready.`;
@@ -2504,20 +2517,20 @@ function beginTimelineDaily(index) {
   document.getElementById("tl-end").hidden = true;
   document.getElementById("tl-prompt").hidden = false;
   showTimelinePlay();
-  if (rec && rec.done) {
+  if (rec && isTimelineDailyFinished(rec)) {
     // Locked: the finished line stands as the record, with its
     // end panel — no replay until tomorrow.
-    tlRun = timelineRunFromRecord(rec, pool);
+    tlRun = normaliseDailyRun(timelineRunFromRecord(rec, pool));
     tlUsed = new Set(tlRun.line.map(i => i.name));
     tlWrongMark = null;
     tlCard = null;
     renderTimeline(null, "");
     document.getElementById("tl-prompt").hidden = true;
-    showDailyEndPanel(rec, rec.lives <= 0 ? "lives" : "complete");
+    showDailyEndPanel(rec, "complete");
     return;
   }
   if (rec) {
-    tlRun = timelineRunFromRecord(rec, pool);
+    tlRun = normaliseDailyRun(timelineRunFromRecord(rec, pool));
     tlDailyIndex = rec.history.length;
   } else {
     tlRun = createTimelineRun(sequence.anchor);
@@ -2793,6 +2806,21 @@ function timelineDailySequence(dateString, pool, avoidNames) {
 // on every placement, so an unfinished run resumes where it left
 // off and a finished one locks. First's keys and the endless best
 // live elsewhere and are never touched.
+// The Daily has no strikes (inc-060): a daily record counts as
+// FINISHED only when all ten cards were placed. A run that
+// "ended" on strikes under the old rules with fewer than ten
+// placed is in progress — resumable today under the new rules.
+function isTimelineDailyFinished(rec) {
+  return !!rec && Array.isArray(rec.history) && rec.history.length >= TIMELINE_DAILY_CARDS;
+}
+
+// Whatever a placement did to the shared run state, a daily run
+// keeps its lives and is never over early (inc-060): the run
+// state the Daily plays by. Endless never passes through here.
+function normaliseDailyRun(run) {
+  return { ...run, lives: 3, over: false };
+}
+
 function saveTimelineDailyRecord(storage, dateString, record) {
   storage.setItem(timelineDailyKey(dateString), JSON.stringify(record));
 }
@@ -2809,7 +2837,7 @@ function getTimelineDailyDates(storage) {
     if (k && k.startsWith(TIMELINE_DAILY_PREFIX)) {
       const dateString = k.slice(TIMELINE_DAILY_PREFIX.length);
       const rec = loadTimelineDailyRecord(storage, dateString);
-      if (rec && rec.done) dates.push(dateString);
+      if (isTimelineDailyFinished(rec)) dates.push(dateString);
     }
   }
   return dates.sort();
@@ -2843,7 +2871,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
