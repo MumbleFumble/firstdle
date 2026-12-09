@@ -1146,14 +1146,6 @@
       "source": "https://commons.wikimedia.org/wiki/File:Meker_Burner,_Heavy_Base.jpg"
     },
     {
-      "title": "File:Bunsen burner 2.jpg",
-      "licence": "CC BY-SA 4.0",
-      "credit": "Eunice Laurent",
-      "w": 585,
-      "h": 806,
-      "source": "https://commons.wikimedia.org/wiki/File:Bunsen_burner_2.jpg"
-    },
-    {
       "title": "File:Bunsen burner in the classroom.jpg",
       "licence": "CC BY-SA 4.0",
       "credit": "Sally V",
@@ -1162,12 +1154,20 @@
       "source": "https://commons.wikimedia.org/wiki/File:Bunsen_burner_in_the_classroom.jpg"
     },
     {
-      "title": "File:BUNSEN BURNER (5813833530).jpg",
+      "title": "File:Bunsen burner 2.jpg",
+      "licence": "CC BY-SA 4.0",
+      "credit": "Eunice Laurent",
+      "w": 585,
+      "h": 806,
+      "source": "https://commons.wikimedia.org/wiki/File:Bunsen_burner_2.jpg"
+    },
+    {
+      "title": "File:Bunsen burner (9082246070).jpg",
       "licence": "CC BY 2.0",
       "credit": "Jason Woodhead",
-      "w": 4288,
-      "h": 3216,
-      "source": "https://commons.wikimedia.org/wiki/File:BUNSEN_BURNER_(5813833530).jpg"
+      "w": 3216,
+      "h": 4288,
+      "source": "https://commons.wikimedia.org/wiki/File:Bunsen_burner_(9082246070).jpg"
     }
   ],
   "Celluloid": [
@@ -2774,20 +2774,20 @@
       "source": "https://commons.wikimedia.org/wiki/File:Google_Videos_search_engine_screenshot.png"
     },
     {
-      "title": "File:Google Videos Homepage Search Engine Screenshot.png",
-      "licence": "CC BY-SA 4.0",
-      "credit": "TucsonE",
-      "w": 1280,
-      "h": 720,
-      "source": "https://commons.wikimedia.org/wiki/File:Google_Videos_Homepage_Search_Engine_Screenshot.png"
-    },
-    {
       "title": "File:A video on Wikimedia Commons appearing in the Google Videos tab (shown after 2025 changes by Google).png",
       "licence": "CC BY 4.0",
       "credit": "Prototyperspective (I made the screenshot); logo and web search engine page is by Google; for the video thumbnail see th",
       "w": 1212,
       "h": 644,
       "source": "https://commons.wikimedia.org/wiki/File:A_video_on_Wikimedia_Commons_appearing_in_the_Google_Videos_tab_(shown_after_2025_changes_by_Google).png"
+    },
+    {
+      "title": "File:Google Videos Homepage Search Engine Screenshot.png",
+      "licence": "CC BY-SA 4.0",
+      "credit": "TucsonE",
+      "w": 1280,
+      "h": 720,
+      "source": "https://commons.wikimedia.org/wiki/File:Google_Videos_Homepage_Search_Engine_Screenshot.png"
     },
     {
       "title": "File:Google search result for Magic Flute opera.png",
@@ -5106,12 +5106,20 @@
       "source": "https://commons.wikimedia.org/wiki/File:Photocopier.jpg"
     },
     {
-      "title": "File:Sindoh N500 Series.jpg",
+      "title": "File:Technician repairing a photocopier in Uganda.jpg",
       "licence": "CC BY-SA 4.0",
-      "credit": "lee",
-      "w": 3048,
-      "h": 4950,
-      "source": "https://commons.wikimedia.org/wiki/File:Sindoh_N500_Series.jpg"
+      "credit": "B722N",
+      "w": 3024,
+      "h": 4032,
+      "source": "https://commons.wikimedia.org/wiki/File:Technician_repairing_a_photocopier_in_Uganda.jpg"
+    },
+    {
+      "title": "File:Canon ImageRUNNER Advance C7570i photocopier.jpg",
+      "licence": "CC BY 4.0",
+      "credit": "Baron Maddock",
+      "w": 3855,
+      "h": 2926,
+      "source": "https://commons.wikimedia.org/wiki/File:Canon_ImageRUNNER_Advance_C7570i_photocopier.jpg"
     },
     {
       "title": "File:Illustration from the book Sappelen by Mark Ramen; Paper jam.jpg",
@@ -5122,14 +5130,6 @@
       "source": "https://commons.wikimedia.org/wiki/File:Illustration_from_the_book_Sappelen_by_Mark_Ramen;_Paper_jam.jpg"
     },
     {
-      "title": "File:Technician repairing a photocopier in Uganda.jpg",
-      "licence": "CC BY-SA 4.0",
-      "credit": "B722N",
-      "w": 3024,
-      "h": 4032,
-      "source": "https://commons.wikimedia.org/wiki/File:Technician_repairing_a_photocopier_in_Uganda.jpg"
-    },
-    {
       "title": "File:Xerox AltaLink C8045 photocopier.jpg",
       "licence": "CC BY 4.0",
       "credit": "Baron Maddock",
@@ -5138,20 +5138,20 @@
       "source": "https://commons.wikimedia.org/wiki/File:Xerox_AltaLink_C8045_photocopier.jpg"
     },
     {
+      "title": "File:Sindoh N500 Series.jpg",
+      "licence": "CC BY-SA 4.0",
+      "credit": "lee",
+      "w": 3048,
+      "h": 4950,
+      "source": "https://commons.wikimedia.org/wiki/File:Sindoh_N500_Series.jpg"
+    },
+    {
       "title": "File:Konica Minolta Bizhub C454e photocopier.jpg",
       "licence": "CC BY 4.0",
       "credit": "Baron Maddock",
       "w": 3728,
       "h": 2797,
       "source": "https://commons.wikimedia.org/wiki/File:Konica_Minolta_Bizhub_C454e_photocopier.jpg"
-    },
-    {
-      "title": "File:Canon ImageRUNNER Advance C7570i photocopier.jpg",
-      "licence": "CC BY 4.0",
-      "credit": "Baron Maddock",
-      "w": 3855,
-      "h": 2926,
-      "source": "https://commons.wikimedia.org/wiki/File:Canon_ImageRUNNER_Advance_C7570i_photocopier.jpg"
     }
   ],
   "Photography": [
