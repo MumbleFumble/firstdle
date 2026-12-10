@@ -83,11 +83,23 @@
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Modern_Aneroid_Barometer.jpg"
   },
+  "Bessemer Process": {
+    "file": "img/bessemer-process.webp",
+    "credit": "No machine-readable author provided. Wikityke assumed (based on copyright claims).",
+    "licence": "CC BY 2.5",
+    "source": "https://commons.wikimedia.org/wiki/File:Bessemer_Converter_Sheffield.jpg"
+  },
   "Bicycle": {
     "file": "img/bicycle.webp",
     "credit": "Basile Morin",
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg"
+  },
+  "Bitcoin": {
+    "file": "img/bitcoin.webp",
+    "credit": "Tiberiandusk",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Physical_Bitcoin_2011_Casascius_1_Bitcoin_Coin_Token.png"
   },
   "Bluetooth": {
     "file": "img/bluetooth.webp",
@@ -131,6 +143,12 @@
     "licence": "CC BY 2.0",
     "source": "https://commons.wikimedia.org/wiki/File:Douglas_Engelbart%27s_prototype_mouse_-_Computer_History_Museum.jpg"
   },
+  "Cotton Gin": {
+    "file": "img/cotton-gin.webp",
+    "credit": "Federal Government",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Model_Eli_Whitney_Cotton_Gin_1794.jpg"
+  },
   "Credit Card": {
     "file": "img/credit-card.webp",
     "credit": "Inlineprogramming",
@@ -173,6 +191,18 @@
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:SDRAM_128MB_133MHz.jpg"
   },
+  "Dynamite": {
+    "file": "img/dynamite.webp",
+    "credit": "Olecrab",
+    "licence": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Caisse_dynamite_nobel_paulilles_expo.JPG"
+  },
+  "Electric Battery": {
+    "file": "img/electric-battery.webp",
+    "credit": "GuidoB",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:VoltaBattery.JPG"
+  },
   "Electric Generator": {
     "file": "img/electric-generator.webp",
     "credit": "Rohini",
@@ -214,6 +244,12 @@
     "credit": "Joe Haupt from USA",
     "licence": "CC BY-SA 2.0",
     "source": "https://commons.wikimedia.org/wiki/File:Vintage_Fisher_200-T_FM_Tuner,_Made_In_USA,_Circa_1967_-_1969_(33834451005).jpg"
+  },
+  "Fax Machine": {
+    "file": "img/fax-machine.webp",
+    "credit": "Miguel Durán",
+    "licence": "CC BY-SA 2.5",
+    "source": "https://commons.wikimedia.org/wiki/File:PIC_0291_Panasonic_Panafax_UF-332.jpg"
   },
   "Franklin Stove": {
     "file": "img/franklin-stove.webp",
@@ -341,6 +377,12 @@
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Armstrong_Siddeley_Sapphire_Sa.7_Jet_Engine_at_the_Jet_Age_Museum.jpg"
   },
+  "Kevlar": {
+    "file": "img/kevlar.webp",
+    "credit": "User:Cyrillic",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Kevlar-vest-ct-wiki.jpg"
+  },
   "LED": {
     "file": "img/led.webp",
     "credit": "Mister rf",
@@ -371,11 +413,23 @@
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Gluehlampe_01_KMJ.jpg"
   },
+  "Lightning Rod": {
+    "file": "img/lightning-rod.webp",
+    "credit": "Infrogmation of New Orleans",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Lightning_rod,_Woodland_Plantation_House,_LaPlace,_Louisiana.jpg"
+  },
   "Liquid-Fuel Rocket": {
     "file": "img/liquid-fuel-rocket.webp",
     "credit": "Esther Goddard, from the Clark University archive",
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Dr_Robert_H_Goddard_and_a_liquid_oxygen-gasoline_rocket_in_the_frame_from_which_it_was_fired_on_March_16,_1926.jpg"
+  },
+  "Lithium-Ion Battery": {
+    "file": "img/lithium-ion-battery.webp",
+    "credit": "Sevenethics",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:18650_and_21700_lithium_ion_battery_cell.jpg"
   },
   "MRI Scanner": {
     "file": "img/mri-scanner.webp",
@@ -388,6 +442,12 @@
     "credit": "Hamilton Watch Company",
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Hamilton_Marine_Chronometer_Model_21.jpg"
+  },
+  "Matches": {
+    "file": "img/matches.webp",
+    "credit": "5cawa",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BE%D0%B2%D1%80%D0%B5%D0%BC%D0%B5%D0%BD%D1%8B%D0%B5_%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D0%B9%D1%81%D0%BA%D0%B8%D0%B5_%D1%81%D0%BF%D0%B8%D1%87%D0%BA%D0%B8.jpg"
   },
   "Mechanical Calculator": {
     "file": "img/mechanical-calculator.webp",
@@ -425,6 +485,12 @@
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Colorful_neon_street_signs_in_Kabukich%C5%8D,_Shinjuku,_Tokyo.jpg"
   },
+  "Nuclear Fusion Ignition": {
+    "file": "img/nuclear-fusion-ignition.webp",
+    "credit": "Lawrence Livermore National Security",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:National_Ignition_Facility%27s_target_chamber.jpg"
+  },
   "Nuclear Reactor": {
     "file": "img/nuclear-reactor.webp",
     "credit": "Jorge Láscar from Australia",
@@ -461,6 +527,12 @@
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Queensland_State_Archives_1826_Milk_pasteurising_equipment_Peters_and_Pauls_factories_Brisbane_December_1953.png"
   },
+  "Pendulum Clock": {
+    "file": "img/pendulum-clock.webp",
+    "credit": "ZemplinTemplar",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:East_Slovak_Museum_in_Ko%C5%A1ice_-_%27Lehrner_Kass%C3%A1n%27_temporary_exhibition_-_Longcase_clock_by_Lehrner_from_1825_(02).jpg"
+  },
   "Penicillin": {
     "file": "img/penicillin.webp",
     "credit": "Unknown author",
@@ -491,11 +563,41 @@
     "licence": "CC BY 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:The_United_States_Capitol,_1846,_John_Plumbe_Jr,_Daguerreotype.jpg"
   },
+  "Piano": {
+    "file": "img/piano.webp",
+    "credit": "Draconichiaro",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Steinway_%26_Sons_Square_Grand.jpg"
+  },
+  "Post-it Note": {
+    "file": "img/post-it-note.webp",
+    "credit": "ProjectManhattan",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Sticky_Notes_2.jpg"
+  },
+  "Power Loom": {
+    "file": "img/power-loom.webp",
+    "credit": "Clem Rutter, Rochester, Kent.",
+    "licence": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Queen_Street_Mill_-_Loom_Pemberton_5427.JPG"
+  },
+  "Pressure Cooker": {
+    "file": "img/pressure-cooker.webp",
+    "credit": "Unknown author",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Pressure_cooker.jpg"
+  },
   "Printing Press": {
     "file": "img/printing-press.webp",
     "credit": "International Printing Museum",
     "licence": "CC0",
     "source": "https://commons.wikimedia.org/wiki/File:Gutenberg_press.png"
+  },
+  "Quantum Computer": {
+    "file": "img/quantum-computer.webp",
+    "credit": "Brainandforce",
+    "licence": "CC BY 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:IBM_Quantum_System_One_on_display_at_O%27Hare_International_Airport.jpg"
   },
   "Radio": {
     "file": "img/radio.webp",
@@ -521,11 +623,23 @@
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Miners%27_safety_lamps.jpg"
   },
+  "Safety Pin": {
+    "file": "img/safety-pin.webp",
+    "credit": "Haragayato",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Safety_Pin.jpg"
+  },
   "Sewing Machine": {
     "file": "img/sewing-machine.webp",
     "credit": "Nikodem Nijaki",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Vesta_sewing_machine_IMGP0718.jpg"
+  },
+  "Sextant": {
+    "file": "img/sextant.webp",
+    "credit": "Rama",
+    "licence": "CC BY-SA 3.0 fr",
+    "source": "https://commons.wikimedia.org/wiki/File:Sextant-MnM_11_NA_11-IMG_5980-black.jpg"
   },
   "Solar Cell": {
     "file": "img/solar-cell.webp",
@@ -539,11 +653,23 @@
     "licence": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:USS_Dewey_(DDG_105)_Sailors_Stand_Watch_in_Sonar_Control_During_Exercise_Pacific_Vanguard_2024_(8619402).jpg"
   },
+  "Space Shuttle": {
+    "file": "img/space-shuttle.webp",
+    "credit": "NASA; edited by jjron (tilt corrected)",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:STS120LaunchHiRes-edit1.jpg"
+  },
   "Spinning Jenny": {
     "file": "img/spinning-jenny.webp",
     "credit": "Markus Schweiß",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:Spinning_jenny.jpg"
+  },
+  "Spinning Mule": {
+    "file": "img/spinning-mule.webp",
+    "credit": "David Dixon",
+    "licence": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Condenser_Spinning_Mule,_Helmshore_Mills_Textiles_Museum_(geograph_4630431).jpg"
   },
   "Spreadsheet": {
     "file": "img/spreadsheet.webp",
@@ -562,6 +688,36 @@
     "credit": "Brakeet",
     "licence": "CC0",
     "source": "https://commons.wikimedia.org/wiki/File:Wakataka_steam_locomotive_at_The_19th_Century_Hall_002.jpg"
+  },
+  "Steam Turbine": {
+    "file": "img/steam-turbine.webp",
+    "credit": "photo: Qurren ( talk ) Taken with Canon IXY 430F (Digital IXUS 245 HS)",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Hamaoka_Nuclear_Exhibition_Center_Shin-Nagoya_Thermal_Power_Station_Unit-3_low_pressure_steam_turbine_rotor_2.jpg"
+  },
+  "Steamboat": {
+    "file": "img/steamboat.webp",
+    "credit": "William England",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:89_William_England_-_Riverboat_Salaberry_on_the_Lachine_Canal,_Montreal.jpg"
+  },
+  "Stethoscope": {
+    "file": "img/stethoscope.webp",
+    "credit": "Jacek Halicki",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2023_Stetoskop.jpg"
+  },
+  "Submarine": {
+    "file": "img/submarine.webp",
+    "credit": "U.S. Navy photo",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:US_Navy_120103-N-CO162-169_The_Ohio-class_guided-missile_submarine_USS_Michigan_(SSGN_727)_pulls_alongside_of_the_submarine_tender_USS_Frank_Cable.jpg"
+  },
+  "Tabulating Machine": {
+    "file": "img/tabulating-machine.webp",
+    "credit": "Tomwsulcer",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Hollerith_census_machine_at_CHM_by_Tomwsulcer.jpg"
   },
   "Tank": {
     "file": "img/tank.webp",
@@ -623,11 +779,35 @@
     "licence": "CC BY 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Olympia_Simplex.jpg"
   },
+  "Vaccination": {
+    "file": "img/vaccination.webp",
+    "credit": "David Mark",
+    "licence": "CC0",
+    "source": "https://commons.wikimedia.org/wiki/File:Vaccination_of_a_child.jpg"
+  },
+  "Vacuum Cleaner": {
+    "file": "img/vacuum-cleaner.webp",
+    "credit": "Pichupeh",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Dyson-dc14-origin-upright-vacuum-cleaner-refurbished.jpg"
+  },
   "Vacuum Tube": {
     "file": "img/vacuum-tube.webp",
     "credit": "Hannes Grobe",
     "licence": "CC BY-SA 4.0",
     "source": "https://commons.wikimedia.org/wiki/File:Tube_amplifier_with_KT66.jpg"
+  },
+  "Velcro": {
+    "file": "img/velcro.webp",
+    "credit": "Trazyanderson",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Velcro_photomicrograph.jpg"
+  },
+  "Video Cassette Recorder": {
+    "file": "img/video-cassette-recorder.webp",
+    "credit": "Julianprescott2604juuly",
+    "licence": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Front_of_LG_VHS_Player_%26_Video-Cassete_Recorder.JPG"
   },
   "Video Game Console": {
     "file": "img/video-game-console.webp",
@@ -658,6 +838,12 @@
     "credit": "User:Coolcaesar at en.wikipedia",
     "licence": "CC BY-SA 3.0",
     "source": "https://commons.wikimedia.org/wiki/File:First_Web_Server.jpg"
+  },
+  "Zeppelin": {
+    "file": "img/zeppelin.webp",
+    "credit": "Bisbee Daily Review",
+    "licence": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:A_zeppelin_passenger_airship_passes_overhead_during_a_June_1914_British_Naval_visit_to_Kiel_Harbour.jpg"
   },
   "Zipper": {
     "file": "img/zipper.webp",

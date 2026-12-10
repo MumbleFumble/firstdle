@@ -46,7 +46,7 @@ const CANDIDATES_JSON = path.join(__dirname, "image-candidates.json");
 const API = "https://commons.wikimedia.org/w/api.php";
 const USER_AGENT = "FirstdleImageFetcher/1.1 (https://github.com/MumbleFumble/firstdle)";
 // Adopted caps (inc-038): WebP, at most 480x360, at most 35 KB.
-const MAX_W = 480, MAX_H = 360, MAX_BYTES = 35 * 1024, MAX_TOTAL_BYTES = 5 * 1024 * 1024;
+const MAX_W = 480, MAX_H = 360, MAX_BYTES = 35 * 1024, MAX_TOTAL_BYTES = 8 * 1024 * 1024; // bank cap raised 5 MB -> 8 MB by the owner, 2026-12-09 (inc-063)
 const THUMB_WIDTH = 1024; // download headroom for the crop/resize
 
 // The first batch: every distinct item in the frozen schedule over
@@ -173,7 +173,40 @@ const QUERIES = {
   "Sonar": "sonar submarine control room",
   "Penicillin": "Penicillium mould culture",
   "3D Printing": "3D printer printing object",
-  "Neon Lamp": "neon sign night street"
+  "Neon Lamp": "neon sign night street",
+  // Batch 3 (inc-063): the items first appearing after 2026-12-08.
+  "Pendulum Clock": "pendulum clock longcase grandfather clock",
+  "Pressure Cooker": "pressure cooker kitchen stovetop",
+  "Piano": "grand piano concert hall",
+  "Sextant": "sextant navigation instrument brass",
+  "Lightning Rod": "lightning conductor rod rooftop",
+  "Submarine": "submarine surfaced navy vessel",
+  "Spinning Mule": "spinning mule textile museum",
+  "Power Loom": "power loom weaving mill museum",
+  "Cotton Gin": "cotton gin machine museum",
+  "Vaccination": "vaccination injection arm syringe",
+  "Electric Battery": "voltaic pile battery museum",
+  "Steamboat": "steamboat paddle steamer riverboat",
+  "Stethoscope": "stethoscope medical",
+  "Matches": "matches matchbox matchsticks",
+  "Fax Machine": "fax machine office",
+  "Safety Pin": "safety pin close up",
+  "Bessemer Process": "Bessemer converter steelworks",
+  "Dynamite": "dynamite sticks explosives",
+  "Steam Turbine": "steam turbine rotor power station",
+  "Tabulating Machine": "Hollerith tabulating machine census",
+  "Zeppelin": "zeppelin airship",
+  "Vacuum Cleaner": "vacuum cleaner upright",
+  "Velcro": "velcro hook and loop fastener",
+  "Video Cassette Recorder": "VCR video cassette recorder VHS",
+  "Kevlar": "Kevlar bulletproof vest",
+  "Post-it Note": "Post-it sticky notes",
+  "Space Shuttle": "Space Shuttle launch orbiter",
+  "Lithium-Ion Battery": "lithium ion battery cells 18650",
+  "Bitcoin": "physical bitcoin coin",
+  "CRISPR Gene Editing": "CRISPR laboratory research",
+  "Quantum Computer": "quantum computer IBM chandelier cryostat",
+  "Nuclear Fusion Ignition": "National Ignition Facility target chamber"
 };
 // Titles that are not recognisable photographs of the item itself.
 const BAD_TITLE = /\b(diagram|map|logo|wordmark|trademark|icon|symbol|schematic|chart|graph|poster|sign|flag|coat of arms|timeline|blueprint)\b/i;
