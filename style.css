@@ -909,3 +909,28 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   100% { transform: translateY(100%); }
 }
 .ah-moai.is-rise { animation: ah-rise var(--d1) steps(var(--n1), end) both; }
+
+/* ---------- Answered-rounds strip (inc-067) ----------
+   Below the current pair: one settled mini-entry per answered round,
+   in the wall-label idiom — both names with their years, the picked
+   item in full ink, the earlier item starred, the verdict at the end.
+   Small and muted; the pair above stays the focus. Empty (round 1)
+   the strip is not rendered at all. */
+.round-strip {
+  display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: center;
+  margin-top: 16px;
+}
+.round-strip[hidden] { display: none; }
+.rs-entry {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  background: var(--label); border: 1px solid var(--wall-line);
+  padding: 3px 8px; font-family: var(--display); font-size: .8rem; color: var(--ink-soft);
+}
+.rs-round { font-family: var(--mono, monospace); font-size: .62rem; letter-spacing: .08em; color: var(--ink-soft); }
+.rs-item.picked { color: var(--ink); font-weight: 640; }
+.rs-year { font-family: var(--mono, monospace); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.rs-star { color: var(--accent); font-size: .68rem; }
+.rs-sep { color: var(--ink-soft); }
+.rs-verdict { font-size: .78rem; }
+.rs-entry.ok .rs-verdict { color: var(--verdict-green); }
+.rs-entry.no .rs-verdict { color: var(--accent); }

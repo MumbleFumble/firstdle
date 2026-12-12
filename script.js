@@ -618,6 +618,34 @@ function persistDailyProgress() {
   if (mode !== "daily" || !dailyProgressActive || !dailyDate) return;
   saveDailyProgress(window.localStorage, dailyDate, dailyAnswers, currentRunElapsedMs());
 }
+// --- Answered-rounds strip (inc-067) ---
+// One settled mini-entry per answered round, in the wall-label idiom:
+// both names with their years in dealt order, the picked item marked,
+// the earlier item starred (as the reveal badges it), and the round's
+// verdict. Pure, so a reload-resume rebuild renders identically.
+function buildRoundStripHTML(history) {
+  if (!history || !history.length) return "";
+  return history.map((entry, i) => {
+    const a = entry.pair[0], b = entry.pair[1];
+    const earlierIdx = a.year <= b.year ? 0 : 1;
+    const item = (it, idx) =>
+      `<span class="rs-item${idx === entry.pick ? " picked" : ""}">${escapeHTML(it.name)} <span class="rs-year">${it.year}</span>${idx === earlierIdx ? ' <span class="rs-star" aria-hidden="true">\u2605</span>' : ""}</span>`;
+    return `<div class="rs-entry ${entry.correct ? "ok" : "no"}"><span class="rs-round">${i + 1}</span>${item(a, 0)}<span class="rs-sep" aria-hidden="true">\u00B7</span>${item(b, 1)}<span class="rs-verdict" aria-hidden="true">${entry.correct ? "\u2713" : "\u2717"}</span></div>`;
+  }).join("");
+}
+
+// The strip's history for a resumed Daily (inc-065 + inc-067): the
+// record's answers laid over the date's deterministic pairs.
+function historyFromDailyRecord(answers, pairs) {
+  return answers.map((ans, i) => ({ pair: pairs[i], pick: ans.pick, correct: ans.correct }));
+}
+
+function renderRoundStrip() {
+  const el = document.getElementById("round-strip");
+  if (!el) return;
+  el.innerHTML = buildRoundStripHTML(roundHistory);
+  el.hidden = roundHistory.length === 0;
+}
 // The current Daily run's per-round outcomes, in order (inc-027).
 // In-memory only — never written to any storage; reset on every
 // startGame, appended to on each answered Daily round.
@@ -625,6 +653,11 @@ let dailyOutcomes = [];
 // Per-round outcomes for the progress pips, all modes (inc-036).
 // In-memory only, reset on every startGame, like dailyOutcomes.
 let roundOutcomes = [];
+// The run's answered rounds in full (inc-067): {pair, pick, correct}
+// per settled round, feeding the answered-rounds strip. Appended in
+// the pick handler alongside roundOutcomes; for a resumed Daily it is
+// rebuilt from the persisted record (historyFromDailyRecord).
+let roundHistory = [];
 // The resolved motion setting: "full" or "reduced" (inc-036). The
 // bootstrap resolves it from the stored preference / OS setting; the
 // reveal code reads it live so the start-screen toggle takes effect
@@ -1449,6 +1482,8 @@ function handlePick(pickedIndex) {
   document.getElementById("timeline").hidden = false;
   // Progress pips (inc-036).
   roundOutcomes = [...roundOutcomes, isCorrect];
+  roundHistory = [...roundHistory, { pair: currentPair, pick: pickedIndex, correct: isCorrect }];
+  renderRoundStrip();
   const newPip = renderPips();
   document.getElementById("reveal").hidden = false;
   updateHud();
@@ -1619,6 +1654,8 @@ function startGame(selectedMode) {
   practiceTally = { played: 0, correct: 0 };
   dailyOutcomes = [];
   dailyAnswers = [];
+  roundHistory = [];
+  renderRoundStrip();
   dailyProgressActive = false;
   runElapsedBaseMs = 0;
   runSegmentStartMs = null;
@@ -1662,6 +1699,8 @@ function startGame(selectedMode) {
         dailyAnswers = progress.answers.map(a => ({ pick: a.pick, correct: a.correct }));
         dailyOutcomes = [...resume.outcomes];
         roundOutcomes = [...resume.outcomes];
+        roundHistory = historyFromDailyRecord(progress.answers, runPairs);
+        renderRoundStrip();
         score = resume.score;
         streak = resume.streak;
         bestStreak = resume.bestStreak;
@@ -3025,7 +3064,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
