@@ -1869,6 +1869,9 @@
       ahJs.includes("darkGrace: [8000, 16000]") && ahJs.includes("quiet: 3000") && ahJs.includes("{ threshold: 0 }") &&
       ahJs.includes('["trex", "legionary", "moai"]'),
       "wanderers are dark-only and each appears once before any repeats (the shuffled bag)");
+    check("After hours: in-play appearances belong primarily in the wall lane (the floor lane sits below the fold during play)",
+      ahJs.includes('stageActive() === "start" ? 0.5 : 0.8') && ahJs.includes('pickSpot("wall")') && ahJs.includes('pickSpot("edge")'),
+      "scheduled spots are stage-weighted: even on the start screen, 80% wall/edge during play; a named summons is never re-weighted");
     check("After hours: actors play on the play screens too, never on end screens, and can never intercept a tap",
       ahJs.includes('getElementById("end-screen")') && ahJs.includes('getElementById("tl-end")') && ahJs.includes("function stageActive()") &&
       ahCss.includes(':root[data-motion="full"] #game:not([hidden]) .ah-wall') && ahCss.includes(':root[data-motion="full"] #timeline-screen:not([hidden]) .ah-wall') &&

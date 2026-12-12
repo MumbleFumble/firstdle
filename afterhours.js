@@ -204,14 +204,25 @@
   // start screen's lower edge, behind its cards and signs); the moai
   // slides in at a floor edge or rises at a wall edge. The scheduler
   // picks a spot at random; the review hook names one.
+  // Scheduled appearances choose their spot by stage (inc-070
+  // amendment): on the start screen the choice is even, but during
+  // play the floor lane sits in the page footer, below the fold on
+  // any screen shorter than the full page — so in-play appearances
+  // belong primarily in the wall lane, in the visible play area
+  // behind the cards, with the floor keeping an occasional visit.
+  // (A summons through the review hook names its spot and is not
+  // weighted.)
+  function pickSpot(wallSpot) {
+    return Math.random() < (stageActive() === "start" ? 0.5 : 0.8) ? wallSpot : "floor";
+  }
   function play(kind, spot) {
     var data = SPRITES[kind];
     if (!data) return;
     if (kind === "moai") {
-      if (spot !== "floor" && spot !== "edge") spot = Math.random() < 0.5 ? "floor" : "edge";
+      if (spot !== "floor" && spot !== "edge") spot = pickSpot("edge");
       return playMoai(spot);
     }
-    if (spot !== "floor" && spot !== "wall") spot = Math.random() < 0.5 ? "floor" : "wall";
+    if (spot !== "floor" && spot !== "wall") spot = pickSpot("wall");
     playWalker(kind, spot);
   }
 
