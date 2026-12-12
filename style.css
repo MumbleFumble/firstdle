@@ -749,7 +749,9 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
    sprite (76px: the T-rex and the moai at 2x) walks on the skirting,
    below the credit line, behind the text. */
 .container > footer { position: relative; isolation: isolate; }
-.container:has(> #start-screen:not([hidden])) > footer { padding-bottom: 124px; }
+.container:has(> #start-screen:not([hidden])) > footer,
+.container:has(> #game:not([hidden])) > footer,
+.container:has(> #timeline-screen:not([hidden])) > footer { padding-bottom: 124px; }
 
 .ah-floor, .ah-motes { display: none; }
 .ah-floor {
@@ -757,7 +759,9 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   z-index: -1; overflow: hidden; pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-motion="full"] .container:has(> #start-screen:not([hidden])) .ah-floor { display: block; }
+  :root[data-motion="full"] .container:has(> #start-screen:not([hidden])) .ah-floor,
+  :root[data-motion="full"] .container:has(> #game:not([hidden])) .ah-floor,
+  :root[data-motion="full"] .container:has(> #timeline-screen:not([hidden])) .ah-floor { display: block; }
   :root[data-motion="full"] body:has(#start-screen:not([hidden])) .ah-motes { display: block; }
 }
 /* In the day gallery nothing moves but the guard (the JS scheduler
@@ -767,7 +771,7 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 /* An actor: positioned at the floor's left edge, moved by translateX
    only. --x0/--x1/--x2 (px), --d1/--d2/--d-hold (ms) and --n1/--n2
    (step counts, one step = one sprite pixel) are set by afterhours.js. */
-.ah-actor { position: absolute; left: 0; bottom: 0; will-change: transform; }
+.ah-actor { position: absolute; left: 0; bottom: 0; will-change: transform; pointer-events: none; }
 .ah-actor svg { display: block; }
 .ah-flip { position: relative; transform-origin: 50% 50%; }
 .ah-actor[data-dir="-1"] .ah-flip { transform: scaleX(-1); }
@@ -896,12 +900,15 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
    the footer's dado rail), passing behind the framed cards and the
    room signs. Same display gate as the floor. */
 #start-screen { position: relative; isolation: isolate; }
+#game, #timeline-screen { position: relative; isolation: isolate; }
 .ah-wall {
   display: none; position: absolute; inset: 0; z-index: -1;
   overflow: hidden; pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-motion="full"] .container:has(> #start-screen:not([hidden])) .ah-wall { display: block; }
+  :root[data-motion="full"] #start-screen:not([hidden]) .ah-wall,
+  :root[data-motion="full"] #game:not([hidden]) .ah-wall,
+  :root[data-motion="full"] #timeline-screen:not([hidden]) .ah-wall { display: block; }
 }
 /* The moai rising at a wall edge: up from below the dado line, the
    visit, then back down (stepped like its floor slide). */
