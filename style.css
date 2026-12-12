@@ -722,3 +722,167 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   .tl-slot.sweeping { animation: none; }
 }
 :root[data-motion="reduced"] .window-media::after { display: none; }
+
+/* ---------- After hours: the museum comes alive (inc-066) ----------
+   A decorative layer on the start screen only: a night guard patrols
+   the footer's skirting corridor; after hours the exhibits wander.
+   Sprites are self-coloured SVGs from sprites.js (the v7 cast),
+   rendered at 2 CSS px per sprite pixel.
+
+   Gating, both layers must agree:
+   - CSS: the floor and the motes only render under
+     prefers-reduced-motion: no-preference AND :root[data-motion="full"]
+     AND the start screen visible. Anything else is display: none,
+     which also cancels any running animation that instant.
+   - JS (afterhours.js) checks the same things, plus tab visibility,
+     and never builds an actor otherwise.
+   The masthead settle uses the existing --m multiplier, so it lands in
+   its end state instantly when motion is off.
+   Everything animates transform or opacity only. */
+
+:root { --ah-mote: #FFFDF6; --ah-mote-o: .7; }
+:root[data-theme="dark"] { --ah-mote: #FFD6A0; --ah-mote-o: .42; }
+
+/* The floor: a corridor in the footer's wainscot. On the start screen
+   the footer gets extra wainscot (kept regardless of motion, so
+   toggling motion never shifts the layout) and the tallest rendered
+   sprite (76px: the T-rex and the moai at 2x) walks on the skirting,
+   below the credit line, behind the text. */
+.container > footer { position: relative; isolation: isolate; }
+.container:has(> #start-screen:not([hidden])) > footer { padding-bottom: 124px; }
+
+.ah-floor, .ah-motes { display: none; }
+.ah-floor {
+  position: absolute; left: 0; right: 0; top: 10px; bottom: 17px; /* dado rail to skirting */
+  z-index: -1; overflow: hidden; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] .container:has(> #start-screen:not([hidden])) .ah-floor { display: block; }
+  :root[data-motion="full"] body:has(#start-screen:not([hidden])) .ah-motes { display: block; }
+}
+/* In the day gallery nothing moves but the guard (the JS scheduler
+   keeps the same rule; this is the CSS half of it). */
+:root:not([data-theme="dark"]) .ah-wanderer { display: none; }
+
+/* An actor: positioned at the floor's left edge, moved by translateX
+   only. --x0/--x1/--x2 (px), --d1/--d2/--d-hold (ms) and --n1/--n2
+   (step counts, one step = one sprite pixel) are set by afterhours.js. */
+.ah-actor { position: absolute; left: 0; bottom: 0; will-change: transform; }
+.ah-actor svg { display: block; }
+.ah-flip { position: relative; transform-origin: 50% 50%; }
+.ah-actor[data-dir="-1"] .ah-flip { transform: scaleX(-1); }
+/* The guard is never mirrored (his beam placement flips instead). */
+.ah-guard[data-dir="-1"] .ah-flip { transform: none; }
+.ah-f1 { position: relative; }
+.ah-f2 { position: absolute; inset: 0; }
+
+@keyframes ah-leg-a { from { transform: translateX(var(--x0)); } to { transform: translateX(var(--x1)); } }
+@keyframes ah-hold  { from, to { transform: translateX(var(--x1)); } }
+@keyframes ah-leg-b { from { transform: translateX(var(--x1)); } to { transform: translateX(var(--x2)); } }
+.ah-actor.is-a    { animation: ah-leg-a var(--d1) steps(var(--n1), end) both; }
+.ah-actor.is-hold { animation: ah-hold var(--d-hold, 2600ms) linear both; }
+.ah-actor.is-b    { animation: ah-leg-b var(--d2) steps(var(--n2), end) both; }
+
+/* Two-frame walk cycle: frames swap on a hard step; the bob is drawn
+   into the frames themselves. --stride is a full cycle. */
+@keyframes ah-frame-1 { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes ah-frame-2 { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 1; } }
+.ah-actor .ah-f1 { animation: ah-frame-1 var(--stride, 560ms) steps(1, end) infinite; }
+.ah-actor .ah-f2 { animation: ah-frame-2 var(--stride, 560ms) steps(1, end) infinite; }
+.ah-guard     { --stride: 560ms; }
+.ah-trex      { --stride: 840ms; }
+.ah-legionary { --stride: 380ms; }
+/* Standing still for the hold: the passing frame only. */
+.ah-actor.is-hold .ah-f1 { animation: none; opacity: 0; }
+.ah-actor.is-hold .ah-f2 { animation: none; opacity: 1; }
+
+/* The torch beam: a separate element hung off the lens (its position
+   comes from the builder's offsets, set inline by afterhours.js). The
+   cone's pivot is its origin at the lens — the left edge, 14 sprite
+   pixels (28 CSS px) down. Walking: a slow sweep. Holding: it lifts
+   onto the credit line, lingers, lowers, over exactly the hold.
+   The beam's baked alpha bands read faintly on the light wall, so the
+   light theme runs it at full strength; after hours it softens. */
+.ah-beam-pos { position: absolute; pointer-events: none; }
+.ah-beam-flip.is-flipped { transform: scaleX(-1); }
+.ah-beam-pos svg {
+  transform-origin: 0 28px; opacity: 1;
+  animation: ah-sweep 2800ms ease-in-out infinite alternate;
+}
+:root[data-theme="dark"] .ah-beam-pos svg { opacity: .55; }
+@keyframes ah-sweep { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+.ah-actor.is-hold .ah-beam-pos svg { animation: ah-look var(--d-hold, 2600ms) ease-in-out both; }
+@keyframes ah-look {
+  0%   { transform: rotate(0deg); }
+  22%  { transform: rotate(-26deg); }
+  48%  { transform: rotate(-31deg); }
+  70%  { transform: rotate(-23deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* The moai: one animation slides it in from the edge, holds, slides
+   back out (stepped, like the walkers). Its eye states are whole-frame
+   swaps driven by afterhours.js on the same 7 s clock. */
+@keyframes ah-peek {
+  0%   { transform: translateX(var(--x0)); }
+  12%  { transform: translateX(var(--x1)); }
+  88%  { transform: translateX(var(--x1)); }
+  100% { transform: translateX(var(--x0)); }
+}
+.ah-moai.is-a { animation: ah-peek var(--d1) steps(var(--n1), end) both; }
+.ah-moai .ah-f1 { animation: none; }
+
+/* ---------- Dust motes in the track-light pools ----------
+   Twelve 2px squares (one sprite pixel; two are 4px) drifting in the
+   two pools, fading in and out. Fixed behind the content. */
+.ah-motes { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.ah-motes i {
+  position: absolute; left: var(--x); top: var(--y);
+  width: var(--s, 2px); height: var(--s, 2px);
+  background: var(--ah-mote); opacity: 0;
+  animation: ah-mote var(--t) linear var(--delay) infinite;
+}
+@keyframes ah-mote {
+  0%   { transform: translate(0, 0); opacity: 0; }
+  18%  { opacity: var(--ah-mote-o); }
+  50%  { transform: translate(var(--dx1), var(--dy1)); }
+  82%  { opacity: calc(var(--ah-mote-o) * .7); }
+  100% { transform: translate(var(--dx2), var(--dy2)); opacity: 0; }
+}
+.ah-motes i:nth-child(1)  { --x: 24%; --y: 18%; --t: 31s; --delay: -4s;  --dx1: 14px;  --dy1: -26px; --dx2: 6px;   --dy2: -58px; }
+.ah-motes i:nth-child(2)  { --x: 31%; --y: 34%; --t: 26s; --delay: -17s; --dx1: -12px; --dy1: -18px; --dx2: -4px;  --dy2: -44px; }
+.ah-motes i:nth-child(3)  { --x: 27%; --y: 48%; --t: 37s; --delay: -9s;  --dx1: 18px;  --dy1: -30px; --dx2: 26px;  --dy2: -70px; --s: 4px; }
+.ah-motes i:nth-child(4)  { --x: 35%; --y: 12%; --t: 29s; --delay: -22s; --dx1: -8px;  --dy1: 14px;  --dx2: -20px; --dy2: 30px; }
+.ah-motes i:nth-child(5)  { --x: 22%; --y: 28%; --t: 34s; --delay: -1s;  --dx1: 10px;  --dy1: -12px; --dx2: 30px;  --dy2: -28px; }
+.ah-motes i:nth-child(6)  { --x: 33%; --y: 56%; --t: 40s; --delay: -28s; --dx1: -16px; --dy1: -34px; --dx2: -10px; --dy2: -76px; }
+.ah-motes i:nth-child(7)  { --x: 69%; --y: 16%; --t: 33s; --delay: -12s; --dx1: -14px; --dy1: -22px; --dx2: -6px;  --dy2: -52px; }
+.ah-motes i:nth-child(8)  { --x: 76%; --y: 30%; --t: 27s; --delay: -6s;  --dx1: 12px;  --dy1: -16px; --dx2: 4px;   --dy2: -40px; }
+.ah-motes i:nth-child(9)  { --x: 66%; --y: 44%; --t: 36s; --delay: -20s; --dx1: -18px; --dy1: -28px; --dx2: -28px; --dy2: -64px; --s: 4px; }
+.ah-motes i:nth-child(10) { --x: 73%; --y: 10%; --t: 30s; --delay: -15s; --dx1: 8px;   --dy1: 16px;  --dx2: 22px;  --dy2: 34px; }
+.ah-motes i:nth-child(11) { --x: 79%; --y: 50%; --t: 38s; --delay: -3s;  --dx1: -10px; --dy1: -30px; --dx2: -24px; --dy2: -66px; }
+.ah-motes i:nth-child(12) { --x: 70%; --y: 62%; --t: 32s; --delay: -25s; --dx1: 14px;  --dy1: -20px; --dx2: 8px;   --dy2: -50px; }
+/* One pool on phones (the room draws a single centred pool below 640px). */
+@media (max-width: 640px) {
+  .ah-motes i:nth-child(-n+6) { --x: 44%; }
+  .ah-motes i:nth-child(n+7)  { --x: 56%; }
+  .ah-motes i:nth-child(3n)   { display: none; }
+}
+
+/* ---------- Masthead: hung, then still ----------
+   A damped swing about a point above the title (its picture wire),
+   once per page load. Uses --m, so with motion off the duration is 0
+   and the title is simply hung. The animation is never re-declared,
+   so toggling motion later or returning to the start screen never
+   replays it. */
+@keyframes ah-sign-settle {
+  0%   { transform: translateY(-3px) rotate(-1.6deg); }
+  24%  { transform: translateY(0) rotate(1.1deg); }
+  46%  { transform: rotate(-.55deg); }
+  66%  { transform: rotate(.24deg); }
+  84%  { transform: rotate(-.08deg); }
+  100% { transform: none; }
+}
+.masthead h1 {
+  transform-origin: 50% -64px;
+  animation: ah-sign-settle calc(var(--m) * 1800ms) cubic-bezier(.37, 0, .63, 1) calc(var(--m) * 150ms) both;
+}
