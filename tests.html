@@ -1884,6 +1884,7 @@
     check("Architecture layer (inc-069): linked after style.css, and the room is in the file",
       ahIndex.indexOf('href="style.css"') < ahIndex.indexOf('href="gallery-architecture.css"') &&
       archCss.includes('content: "The Museum of First Things"') && archCss.includes("--pil-shaft-img") &&
+      archCss.includes(".vs { flex: 0 0 120px; }") && archCss.includes("padding-top: clamp(92px, 13vh, 128px)") && archCss.includes("/ 100% 30px no-repeat") &&
       archCss.includes("@keyframes pl-warm") && archCss.includes("--rope:") && archCss.includes("--floor: var(--line)"),
       "entablature + inscription, pilasters, picture-light warm-up, the velvet rope, the stone floor");
     check("After hours: the guard and the moai are never mirrored (both carve-outs stand beside the general mirror rule)",
