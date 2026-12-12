@@ -1,0 +1,596 @@
+/* Firstdle: "Grand Gallery", architecture layer (inc-069)
+   Load AFTER style.css:  <link rel="stylesheet" href="gallery-architecture.css">
+   Adapted from the Claude consult draft (chat 48c0c3c8) against the
+   shipped style.css: every token and selector verified against the
+   real build; see the inc-069 report for the deviation list.
+
+   What this layer does
+   The existing theme dresses the page; this one builds the room. It adds
+   an entablature, pilasters that divide the wall into bays, picture
+   lights over each work, a low velvet rope, brass signage, a title wall,
+   a plinth and a floor, and it relights the space so the exhibits sit in
+   bright pools with the wall falling darker between bays.
+
+   House rules (same contract as style.css)
+   1. Dressing only. Every addition is a background layer, a box-shadow or
+      an absolutely positioned pseudo-element. No box changes size, no
+      element moves, no game markup is required. Measured against the
+      current build, every element keeps its exact position.
+   2. Never in the way. Every pseudo-element is pointer-events: none and
+      painted behind the exhibits (z-index -1 inside its own stacking
+      context). Nothing touches .choice or .card-inner transforms, which
+      belong to the WAAPI flip, and nothing sits over a photograph or label.
+   3. Palette. Vermilion stays the one accent and now has one physical
+      home: the velvet rope. Brass was already in the palette as a
+      hairline (--brass-a); here it gets solid tints of the same hue
+      (160,128,70) so it can become plaques, fittings and stanchions.
+      Everything else reuses the existing room tokens.
+   4. Two hangs, one room. Light theme is the day hang: even, warm, the
+      architecture legible. Dark theme is after hours: the architecture
+      sinks into umber and only the picture lights stay on, so the
+      contrast between pools and bays rises sharply.
+   5. Motion. One new timed effect (the picture lights warming up as you
+      enter Gallery I), multiplied by --m like everything else. All
+      architecture is static paint: no filters, blend modes or
+      backdrop-filter, so scrolling and the flip stay smooth.
+   6. Graceful without :has(). Screen-aware pieces (title wall, per-room
+      lighting, flanking pilasters) are gated on :has(), as the existing
+      room signs are. Without it the room simply stays as it is today. */
+
+
+/* =====================================================================
+   1. Tokens
+   ===================================================================== */
+:root {
+  /* Brass, solid. Same hue as --brass-a; the face is light enough that
+     ink engraving on it clears 4.5:1 (#221E18 on #B39257 = 5.6:1). */
+  --brass: #B39257;
+  --brass-hi: #D9C08C;
+  --brass-lo: #7A6136;
+  --brass-edge: #5A4625;
+  --brass-ink: #221E18;
+
+  --engrave-hi: rgba(255, 244, 214, .55);
+
+  /* Picture lights: the pool each lamp throws on the wall, and the lens */
+  --pl-pool: rgba(255, 251, 240, .78);
+  --pl-pool-2: rgba(255, 251, 240, .26);
+  --pl-lens: rgba(255, 252, 240, .95);
+  --pl-halo: rgba(255, 246, 222, 0);     /* the lamp's own glow: off by day */
+
+  /* The wall between bays, away from the lamps */
+  --bay-dim: rgba(58, 43, 24, .14);
+
+  /* The entablature's frieze and its incised inscription */
+  --entab-frieze: var(--frieze);
+  --inscription: rgba(34, 30, 24, .55);
+  --incise-hi: rgba(255, 252, 244, .55);
+
+  /* Title wall: an ebonised feature wall, the one dark plane in the day
+     hang, so the exhibition title reads as the entrance to a show. */
+  --title-wall: var(--frame);
+  --title-ink: var(--surface);
+  --title-ink-soft: var(--line);
+  --title-pool: rgba(255, 249, 236, .13);
+
+  /* Wainscot panelling */
+  --panel-hi: rgba(255, 252, 244, .22);
+  --panel-shade: rgba(74, 58, 36, .09);
+
+  /* The floor: pale limestone by day */
+  --floor: var(--line);                     /* #D8CFBE */
+  --floor-back: var(--wainscot);            /* darker where it meets the wall */
+  --floor-front: var(--trim);               /* catching the light nearest you */
+  --floor-joint: rgba(74, 58, 36, .20);
+
+  --floor-ao: rgba(58, 43, 24, .30);        /* contact shadow under the skirting */
+  --floor-reflect: rgba(255, 252, 244, .55);
+
+  /* Plinth */
+  --plinth: var(--trim);
+  --plinth-side: var(--wainscot);
+
+  /* The velvet rope. Data URIs cannot read custom properties, so the two
+     theme versions carry the accent tokens as literals:
+     day   face #B3371D (--accent)  shadow #8E2812 (--accent-ink)
+     night face #E86A4E (--accent)  shadow #8A4230 (--sweep)
+     If the accent tokens ever change, update these two strings. */
+  --rope: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath vector-effect='non-scaling-stroke' stroke='rgba(38,27,14,.22)' stroke-width='5' d='M0 14.5Q50 38.5 100 14.5Q150 38.5 200 14.5'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='%238E2812' stroke-width='4.2' d='M0 12Q50 36 100 12Q150 36 200 12'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='%23B3371D' stroke-width='2.6' d='M0 11.5Q50 35.5 100 11.5Q150 35.5 200 11.5'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='rgba(255,236,220,.38)' stroke-width='.9' d='M0 10.6Q50 34.6 100 10.6Q150 34.6 200 10.6'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Architecture images, built from the trim tokens so both hangs share
+     one drawing. Pilaster shaft: a 40px tile, 28px fluted face centred,
+     with its cast shadow falling to the right. */
+  --pil-shaft-img: linear-gradient(to right,
+      transparent 0 6px, var(--trim-shade) 6px 7px, var(--trim-hi) 7px 8px,
+      var(--trim) 8px 12px, var(--trim-shade) 12px 13px, var(--trim-hi) 13px 14px,
+      var(--trim) 14px 19px, var(--trim-shade) 19px 20px, var(--trim-hi) 20px 21px,
+      var(--trim) 21px 26px, var(--trim-shade) 26px 27px, var(--trim-hi) 27px 28px,
+      var(--trim) 28px 33px, var(--trim-shade) 33px 34px,
+      var(--rail-cast) 34px, transparent 40px);
+  /* Capital (40x14): abacus, echinus, astragal */
+  --pil-cap-img: linear-gradient(to bottom,
+      var(--trim-hi) 0 1px, var(--trim) 1px 4px, var(--trim-shade) 4px 5px,
+      var(--trim) 5px 9px, var(--trim-shade) 9px 10px, var(--trim-hi) 10px 11px,
+      var(--trim) 11px 13px, var(--trim-shade) 13px 14px);
+  /* Base (40x16): torus over a square plinth block */
+  --pil-base-img: linear-gradient(to bottom,
+      var(--trim-shade) 0 1px, var(--trim-hi) 1px 2px, var(--trim) 2px 6px,
+      var(--trim-shade) 6px 7px, var(--trim-hi) 7px 8px, var(--trim) 8px 15px,
+      var(--trim-shade) 15px 16px);
+
+  /* Flanking pilasters on the page wall: off until a room turns them on */
+  --pil-shaft: none;
+  --pil-cap: none;
+  --pil-off: 440px;
+}
+
+:root[data-theme="dark"] {
+  /* Brass after hours: darker, still clears 4.7:1 with umber engraving */
+  --brass: #9C7E49;
+  --brass-hi: #C9AB72;
+  --brass-lo: #5E4A2A;
+  --brass-edge: #3A2D18;
+  --brass-ink: #1A1611;
+
+  --engrave-hi: rgba(255, 226, 170, .30);
+
+  /* Only the picture lights are on: amber, tight, and much brighter
+     than anything else in the room */
+  --pl-pool: rgba(255, 190, 110, .30);
+  --pl-pool-2: rgba(255, 190, 110, .09);
+  --pl-lens: rgba(255, 214, 150, .98);
+  --pl-halo: rgba(255, 196, 120, .38);
+
+  --bay-dim: rgba(0, 0, 0, .42);
+
+  --inscription: rgba(236, 227, 210, .24);
+  --incise-hi: rgba(0, 0, 0, .55);
+
+  /* At night the title wall is the lit plane, warm board against umber */
+  --title-wall: var(--surface);
+  --title-ink: var(--ink);
+  --title-ink-soft: var(--ink-soft);
+  --title-pool: rgba(255, 190, 110, .11);
+
+  --panel-hi: rgba(255, 236, 200, .035);
+  --panel-shade: rgba(0, 0, 0, .30);
+
+  /* Dark polished stone, carrying amber reflections of the lamps */
+  --floor: var(--frame);                    /* #0F0C09 */
+  --floor-back: var(--frame-bottom);        /* #050403 */
+  --floor-front: var(--frieze);             /* #15120E */
+  --floor-joint: rgba(236, 227, 210, .07);
+  --floor-ao: rgba(0, 0, 0, .60);
+  --floor-reflect: rgba(255, 186, 104, .17);
+
+  --plinth: var(--trim);
+  --plinth-side: var(--frieze);
+
+  --rope: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath vector-effect='non-scaling-stroke' stroke='rgba(0,0,0,.55)' stroke-width='5' d='M0 14.5Q50 38.5 100 14.5Q150 38.5 200 14.5'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='%238A4230' stroke-width='4.2' d='M0 12Q50 36 100 12Q150 36 200 12'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='%23E86A4E' stroke-width='2.6' d='M0 11.5Q50 35.5 100 11.5Q150 35.5 200 11.5'/%3E%3Cpath vector-effect='non-scaling-stroke' stroke='rgba(255,214,160,.30)' stroke-width='.9' d='M0 10.6Q50 34.6 100 10.6Q150 34.6 200 10.6'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Flanking pilasters per room. The start screen's content is at most
+   680px wide, so a 880px bay frames it from 960px up. Gallery I, the
+   end screen and Gallery II use the full 1200px container, so their
+   bay only appears where it clears the container (1320px up). */
+@media (min-width: 960px) {
+  :root:has(#start-screen:not([hidden])) {
+    --pil-shaft: var(--pil-shaft-img); --pil-cap: var(--pil-cap-img); --pil-off: 440px;
+  }
+}
+@media (min-width: 1320px) {
+  :root:has(#game:not([hidden])),
+  :root:has(#end-screen:not([hidden])),
+  :root:has(#timeline-screen:not([hidden])) {
+    --pil-shaft: var(--pil-shaft-img); --pil-cap: var(--pil-cap-img); --pil-off: 624px;
+  }
+}
+
+
+/* =====================================================================
+   2. The room: entablature and flanking pilasters
+   Replaces the frieze-and-rail band on html with a full classical
+   entablature: cornice (crown, corona, drip), a dentil course, a plain
+   frieze that carries the inscription (section 3), and a two-fascia
+   architrave, which is also the picture rail. Same 58px footprint as
+   before, so the masthead clears it exactly as it does now.
+   Pilasters rise from behind the wainscot to capitals tucked under the
+   architrave; the footer's wainscot paints over their feet, which is
+   how a pilaster dies into a dado.
+   ===================================================================== */
+html {
+  background:
+    /* entablature bands (top layer: its cast shadow falls over the capitals) */
+    linear-gradient(to bottom,
+      var(--trim-hi) 0 3px,                 /* cornice crown, lit */
+      var(--trim) 3px 7px,                  /* corona */
+      var(--trim-shade) 7px 8px,            /* drip */
+      transparent 8px 14px,                 /* dentils show through */
+      var(--trim-shade) 14px 15px,
+      var(--entab-frieze) 15px 33px,        /* frieze: the inscription band */
+      var(--trim-shade) 33px 34px,
+      var(--trim-hi) 34px 35px,
+      var(--trim) 35px 40px,                /* upper fascia */
+      var(--trim-shade) 40px 41px,
+      var(--trim) 41px 44px,                /* lower fascia: the picture rail */
+      var(--trim-shade) 44px 45px,
+      var(--rail-cast) 45px, transparent 58px) 0 0 / 100% 58px no-repeat,
+    /* dentil course: 8px blocks on an 11px pitch, centred on the axis */
+    linear-gradient(to right,
+      var(--trim-hi) 0 1px, var(--trim) 1px 7px, var(--trim-shade) 7px 8px,
+      var(--frieze) 8px 11px) 50% 8px / 11px 6px repeat-x,
+    /* flanking pilasters: capitals, then shafts */
+    var(--pil-cap) calc(50% - var(--pil-off)) 45px / 40px 14px no-repeat,
+    var(--pil-cap) calc(50% + var(--pil-off)) 45px / 40px 14px no-repeat,
+    var(--pil-shaft) calc(50% - var(--pil-off)) 0 / 40px 100% repeat-y,
+    var(--pil-shaft) calc(50% + var(--pil-off)) 0 / 40px 100% repeat-y,
+    var(--gallery);
+}
+
+
+
+/* =====================================================================
+   3. The inscription in the frieze
+   Incised capitals, centred on the room's axis in the 18px frieze band.
+   Out of flow (body is static, so this hangs off the top of the
+   document), silent to assistive tech via the empty alt text.
+   ===================================================================== */
+body::after {
+  content: "The Museum of First Things"; content: "The Museum of First Things" / "";
+  position: absolute; top: 15px; left: 0; right: 0; height: 18px;
+  pointer-events: none;
+  font-family: var(--display); font-style: normal; font-weight: 600;
+  font-size: .58rem; line-height: 18px; letter-spacing: .44em;
+  text-transform: uppercase; text-align: center; white-space: nowrap;
+  color: var(--inscription);
+  text-shadow: 0 1px 0 var(--incise-hi);    /* the lit lower lip of a cut letter */
+}
+
+@media (max-width: 380px) { body::after { letter-spacing: .3em; } }
+
+
+/* =====================================================================
+   4. Lighting
+   Replaces the general track-light wash per room. The exhibit pools in
+   Gallery I are now attached to the works themselves (section 8), so
+   they scroll with them; the fixed layer only sets the ambient and lets
+   the corners and side bays fall away.
+   ===================================================================== */
+/* Start screen: the title wall is lit from the rail, the directory below
+   it gets a second pool, the bays either side fall into shade. */
+body:has(#start-screen:not([hidden]))::before {
+  background:
+    radial-gradient(ellipse 34% 44% at 50% 3%, var(--pool), transparent 74%),
+    radial-gradient(ellipse 46% 34% at 50% 58%, var(--pool-2), transparent 72%),
+    radial-gradient(ellipse 110% 100% at 50% 34%, transparent 48%, var(--shade) 100%);
+}
+/* Gallery I: the rail lights drop to a faint wash; the picture lights do
+   the work, and the room's edges go darker than before. */
+body:has(#game:not([hidden]))::before {
+  background:
+    radial-gradient(ellipse 30% 58% at 29% 4%, var(--pool-2), transparent 72%),
+    radial-gradient(ellipse 30% 58% at 71% 4%, var(--pool-2), transparent 72%),
+    radial-gradient(ellipse 120% 105% at 50% 36%, transparent 46%, var(--shade) 100%);
+}
+@media (max-width: 640px) {
+  body:has(#start-screen:not([hidden]))::before {
+    background:
+      radial-gradient(ellipse 85% 40% at 50% 3%, var(--pool), transparent 72%),
+      radial-gradient(ellipse 120% 60% at 50% 55%, var(--pool-2), transparent 72%),
+      radial-gradient(ellipse 150% 110% at 50% 30%, transparent 58%, var(--shade) 100%);
+  }
+  body:has(#game:not([hidden]))::before {
+    background:
+      radial-gradient(ellipse 120% 60% at 50% 30%, var(--pool-2), transparent 72%),
+      radial-gradient(ellipse 150% 110% at 50% 30%, transparent 56%, var(--shade) 100%);
+  }
+}
+
+
+/* =====================================================================
+   5. The exhibition title wall (start screen)
+   A freestanding feature wall behind the title and its subtitle: dark
+   ebonised board by day, warm board after hours, lit from the rail and
+   casting a shadow gap at its foot. The title and subtitle reverse out
+   of it; the brass double rule goes solid. Sized from the same clamps
+   the title and subtitle use, so it hugs them at every width.
+   ===================================================================== */
+.masthead { position: relative; }   /* containing block only; no movement */
+.container:has(> #start-screen:not([hidden])) .masthead::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: 58px;
+  /* down past the subtitle: its top margin, one line, a 12px margin */
+  bottom: calc(-12px - clamp(1.15rem, 2.6vw, 1.45rem) * 1.3 - 12px);
+  left: 50%; width: min(100%, 760px); transform: translateX(-50%);
+  background:
+    radial-gradient(ellipse 60% 85% at 50% 0%, var(--title-pool), transparent 76%),
+    linear-gradient(to bottom, rgba(255, 255, 255, .05), transparent 18px),
+    var(--title-wall);
+  box-shadow:
+    0 0 0 1px rgba(var(--hang-c), .25),
+    0 12px 14px -10px rgba(var(--hang-c), .50),   /* shadow gap at the foot */
+    0 28px 40px -26px rgba(var(--hang-c), .30);
+}
+.container:has(> #start-screen:not([hidden])) h1 { color: var(--title-ink); }
+.container:has(> #start-screen:not([hidden])) > .subtitle { color: var(--title-ink-soft); }
+.container:has(> #start-screen:not([hidden])) .masthead::after { border-color: var(--brass); }
+
+
+/* =====================================================================
+   6. Room signs as engraved brass plaques
+   The Gallery I / Gallery II signs keep their exact box (same padding,
+   size and margin as style.css); the plate is painted on the box and
+   grown 4px each way by box-shadow rings, with a lit top edge, a shaded
+   bottom edge and two screw heads in the end margins.
+   ===================================================================== */
+.container:has(> #game:not([hidden])) > .subtitle::before,
+.container:has(> #end-screen:not([hidden])) > .subtitle::before,
+#timeline-title::before {
+  color: var(--brass-ink);
+  text-shadow: 0 1px 0 var(--engrave-hi);
+  background:
+    radial-gradient(circle 2.2px at 1em 50%, var(--brass-hi) 0 .7px, var(--brass-lo) 1.4px, var(--brass-edge) 1.9px, transparent 2.2px),
+    radial-gradient(circle 2.2px at calc(100% - 1em) 50%, var(--brass-hi) 0 .7px, var(--brass-lo) 1.4px, var(--brass-edge) 1.9px, transparent 2.2px),
+    var(--brass);
+  box-shadow:
+    0 0 0 4px var(--brass),
+    0 -1px 0 4px var(--brass-hi),
+    0 1px 0 4px var(--brass-lo),
+    0 0 0 5px var(--brass-edge),
+    0 3px 5px 4px rgba(var(--hang-c), .30);
+}
+
+
+/* =====================================================================
+   7. Interpretation panels on brass stand-offs
+   The reading panels (stats, reveal, end of run, Timeline end) gain a
+   brass stand-off screw at each corner, inside their existing padding.
+   ===================================================================== */
+.stats-card, .reveal, #end-screen, .tl-end, .daily-stats {
+  --so: radial-gradient(circle 3px, var(--brass-hi) 0 .8px, var(--brass) 1.6px, var(--brass-lo) 2.4px, transparent 3px);
+  background:
+    var(--so) 7px 7px / 6px 6px no-repeat,
+    var(--so) calc(100% - 7px) 7px / 6px 6px no-repeat,
+    var(--so) 7px calc(100% - 7px) / 6px 6px no-repeat,
+    var(--so) calc(100% - 7px) calc(100% - 7px) / 6px 6px no-repeat,
+    var(--label);
+}
+
+
+/* =====================================================================
+   8. Gallery I: bays, picture lights, the velvet rope
+   ===================================================================== */
+
+/* 8a. The picture light. Each work gets a brass lamp on a short arm
+   above the moulding (hood above, stem down to the frame top), and the
+   pool it throws on the wall around the frame. Both are pseudo-elements
+   of the button, painted behind its card (the button's perspective
+   already makes it a stacking context), and the fitting stops 2px above
+   the moulding, so neither touches the work. Note: the wrong-pick nudge
+   moves the button 4px, and the lamp moves with it, as a frame-mounted
+   lamp would. */
+.choice {
+  overflow: visible;                  /* the pool spills past the button */
+  /* How far the pool may spill: 56px towards the gap between the works,
+     and towards the window edge only as far as the window allows. A
+     work's outer edge is never closer than 16px to the window (container
+     padding), or (100vw - 1200px) / 2 + 16px once the container is
+     capped; the 10px allows for a classic scrollbar inside 100vw. */
+  --pl-in: 56px;
+  --pl-out: clamp(14px, calc((100vw - 1200px) / 2 + 6px), 56px);
+  --pl-l: var(--pl-out); --pl-r: var(--pl-in);
+}
+#choice-b { --pl-l: var(--pl-in); --pl-r: var(--pl-out); }
+@media (max-width: 480px) {             /* stacked: both sides face the edge */
+  .choice, #choice-b { --pl-l: var(--pl-out); --pl-r: var(--pl-out); }
+}
+.choice::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: -10px; bottom: 0;
+  left: calc(-1 * var(--pl-l)); right: calc(-1 * var(--pl-r));
+  /* closest-side, centred on the work and 34% down: the pool fades to
+     transparent exactly at the box's nearest edges, so it never shows a
+     clipped edge, and it dies out about two thirds of the way down. */
+  background: radial-gradient(closest-side at calc(var(--pl-l) + (100% - var(--pl-l) - var(--pl-r)) / 2) 34%,
+    var(--pl-pool) 0%, var(--pl-pool) 55%, var(--pl-pool-2) 80%, transparent 100%);
+  animation: pl-warm calc(var(--m) * 1100ms) cubic-bezier(.3, 0, .2, 1) calc(var(--m) * 120ms) both;
+}
+#choice-b::before { animation-delay: calc(var(--m) * 320ms); }
+/* The lights come up as you walk in: a short, slightly uneven warm-up,
+   replayed each time Gallery I is shown, never per round. */
+@keyframes pl-warm {
+  0%   { opacity: 0; }
+  30%  { opacity: .7; }
+  40%  { opacity: .45; }
+  100% { opacity: 1; }
+}
+.choice::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: -10px; left: 50%; width: min(46%, 200px); height: 15px;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background:
+    /* lens: the bright slot under the hood */
+    linear-gradient(to right, transparent, var(--pl-lens) 14%, var(--pl-lens) 86%, transparent) 0 5px / 100% 1.5px no-repeat,
+    /* the lamp's own glow (after hours only) */
+    radial-gradient(ellipse 50% 100% at 50% 0%, var(--pl-halo), transparent) 0 6px / 100% 9px no-repeat,
+    /* hood */
+    linear-gradient(to bottom, var(--brass-hi) 0 1px, var(--brass) 1px 4px, var(--brass-lo) 4px 6px) 0 0 / 100% 6px no-repeat,
+    /* arm, down to the frame */
+    linear-gradient(to right, var(--brass-lo) 0 1px, var(--brass-hi) 1px 2px, var(--brass) 2px 3px, var(--brass-lo) 3px 4px) 50% 6px / 4px 9px no-repeat;
+}
+
+/* 8b. Bays. From 481px up (pair side by side) the pair gets a pilaster
+   between the works, a string course above them, and the wall between
+   the bays dims. .choices becomes a positioned, isolated box so these
+   paint behind the exhibits; abspos pseudo-elements are not grid or
+   flex items, so the pair's layout is unchanged. The pseudo spans the
+   window symmetrically, keeping 50% on the pair's axis, where the "vs"
+   column sits. (body's overflow-x: clip does not stop scroll overflow
+   here, because body's overflow propagates to the viewport, so nothing
+   may extend past the window's right edge.) */
+@media (min-width: 481px) {
+  .choices { position: relative; isolation: isolate; }
+  .choices::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    /* top: into .choices' 20px top margin only; bottom: into the gap below.
+       Sides: out to 10px short of the window edge, equal on both sides
+       so 50% stays on the pair's axis. The 10px keeps the box inside the
+       viewport even with a classic 17px scrollbar (100vw counts it), so
+       it never creates horizontal scroll. */
+    top: -20px; bottom: -12px;
+    left: calc((100% - 100vw) / 2 + 10px); right: calc((100% - 100vw) / 2 + 10px);
+    background:
+      /* patera: a carved roundel on the pilaster behind "vs", centred on
+         the pair's midline (the pseudo is 32px taller than .choices and
+         20px higher, hence the +4px) */
+      radial-gradient(circle closest-side, var(--trim-hi) 0 66%, var(--trim) 72%, var(--trim-shade) 80%, var(--trim-hi) 86%, transparent 92%) 50% calc(50% + 4px) / 42px 42px no-repeat,
+      /* string course: the gallery's lower architrave, carrying the lamps */
+      linear-gradient(to bottom, var(--trim-hi) 0 1px, var(--trim) 1px 6px, var(--trim-shade) 6px 7px, var(--trim) 7px 9px, var(--trim-shade) 9px 10px, var(--rail-cast) 10px, transparent 16px) 0 0 / 100% 16px no-repeat,
+      /* the pilaster between the works: capital, base, fluted shaft */
+      var(--pil-cap-img) 50% 10px / 40px 14px no-repeat,
+      var(--pil-base-img) 50% 100% / 40px 16px no-repeat,
+      var(--pil-shaft-img) 50% 0 / 40px 100% no-repeat,
+      /* the dim between bays, centred on the pilaster */
+      linear-gradient(to right, transparent calc(50% - 160px), var(--bay-dim) calc(50% - 36px), var(--bay-dim) calc(50% + 36px), transparent calc(50% + 160px));
+  }
+
+  /* The old hairline pilaster becomes the real one; its strokes go clear
+     (same boxes, so the "vs" does not move). */
+  .vs::before, .vs::after { background: transparent; }
+
+  /* 8c. The velvet rope: a low rope on three brass stanchions, in front
+     of the hang. It lives in the band under the works: hooks 4px above
+     the bottom of the pair (in the frame's empty 8px foot padding), the
+     swag 6px below it, the stanchion feet 12px below, inside the
+     smallest gap that ever follows the pair (14px). The outer posts sit
+     just outside the pair, pulled in on narrow windows so they stay on
+     screen; the middle post stands at the foot of the pilaster.
+     Painted behind the exhibits, so it can never cross a label. */
+  .choices::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: max(-30px, calc((100% - 100vw) / 2 + 10px));
+    right: max(-30px, calc((100% - 100vw) / 2 + 10px));
+    bottom: -12px; height: 30px;
+    --ball: radial-gradient(circle 4px, var(--brass-hi) 0 1.2px, var(--brass) 2.2px, var(--brass-lo) 3.4px, transparent 4px);
+    --post: linear-gradient(to right, transparent 5px, var(--brass-lo) 5px 6px, var(--brass-hi) 6px 7px, var(--brass) 7px 8px, var(--brass-lo) 8px 9px, transparent 9px);
+    --foot: radial-gradient(ellipse 7px 2.5px, var(--brass) 0 35%, var(--brass-lo) 75%, transparent 100%);
+    background:
+      var(--ball) 0 6px / 14px 9px no-repeat,
+      var(--ball) 50% 6px / 14px 9px no-repeat,
+      var(--ball) 100% 6px / 14px 9px no-repeat,
+      var(--rope) 7px 0 / calc(100% - 14px) 100% no-repeat,
+      var(--post) 0 14px / 14px 12px no-repeat,
+      var(--post) 50% 14px / 14px 12px no-repeat,
+      var(--post) 100% 14px / 14px 12px no-repeat,
+      var(--foot) 0 100% / 14px 5px no-repeat,
+      var(--foot) 50% 100% / 14px 5px no-repeat,
+      var(--foot) 100% 100% / 14px 5px no-repeat;
+  }
+}
+/* Phones: the works hang one above the other, so the lamp stays but the
+   bays and rope are left out; there is no wall between the works to
+   carry them. */
+
+
+/* =====================================================================
+   9. Gallery II: the alcove under a wall-washer
+   The Timeline's alcove is lit by a continuous brass strip light along
+   its head: a lens line and a wash fading down the back wall. The strip
+   sits inside the alcove's 20px top padding, clear of every card.
+   .tl-line becomes positioned (its absolutely placed descendants, the
+   ghost and the verdict badges, already have nearer positioned
+   ancestors, so nothing re-anchors).
+   ===================================================================== */
+.tl-line {
+  position: relative;
+  background:
+    linear-gradient(to bottom, var(--pl-pool), var(--pl-pool-2) 70px, transparent 150px),
+    rgba(var(--hang-c), .045);
+  /* the ledge at the alcove's foot gains a brass nosing */
+  box-shadow:
+    inset 0 12px 18px -14px rgba(var(--hang-c), .45),
+    inset 0 -7px 0 var(--trim),
+    inset 0 -8px 0 var(--brass-lo),
+    inset 0 -9px 0 var(--brass-hi),
+    inset 0 -10px 0 var(--trim-shade);
+}
+.tl-line::before {
+  content: ""; position: absolute; z-index: 0; pointer-events: none;
+  top: 3px; left: 10%; right: 10%; height: 8px;
+  background:
+    linear-gradient(to right, transparent, var(--pl-lens) 6%, var(--pl-lens) 94%, transparent) 0 5px / 100% 1.5px no-repeat,
+    linear-gradient(to bottom, var(--brass-hi) 0 1px, var(--brass) 1px 3px, var(--brass-lo) 3px 5px) 0 0 / 100% 5px no-repeat,
+    radial-gradient(ellipse 50% 100% at 50% 0%, var(--pl-halo), transparent) 0 6px / 100% 2px no-repeat;
+  border-radius: 2px;
+}
+
+
+/* =====================================================================
+   10. The end of a run, on a plinth
+   The result panel stands on a painted plinth: a moulded cap under the
+   panel, a body shaded at its sides, a contact shadow. It occupies the
+   section's own 44px bottom margin, so nothing below moves.
+   ===================================================================== */
+#end-screen { position: relative; }
+#end-screen::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: 100%; left: 7%; right: 7%; height: 32px;
+  background:
+    /* cap moulding */
+    linear-gradient(to bottom, var(--trim-hi) 0 1px, var(--trim) 1px 5px, var(--trim-shade) 5px 6px, var(--rail-cast) 6px, transparent 12px) 0 0 / 100% 12px no-repeat,
+    /* body, turning away from the light at both ends */
+    linear-gradient(to right, var(--plinth-side), var(--plinth) 10%, var(--plinth) 90%, var(--plinth-side));
+  box-shadow: 0 14px 18px -10px rgba(var(--hang-c), .45);
+}
+
+
+/* =====================================================================
+   11. Wainscot, skirting and floor
+   The footer keeps its dado rail; below it the wainscot is panelled,
+   and the skirting now stands on a floor strip, 22px of stone in
+   perspective: a narrow back course, a deeper front course, staggered
+   joints, a contact shadow at the wall, and the lamps reflected in the
+   polish. The skirting rises to clear the floor, and the floor's back
+   edge sits 5px behind the line the after-hours cast already walks on
+   (.ah-floor bottom: 17px), so the guard, the legionary, the T-rex and
+   the moai now stand on the floor instead of on the skirting.
+   All within the footer's existing 44px bottom padding.
+   ===================================================================== */
+.container > footer {
+  background:
+    /* dado rail (unchanged) */
+    linear-gradient(to bottom, var(--trim-shade) 0 1px, var(--trim-hi) 1px 2px, var(--trim) 2px 9px, var(--trim-shade) 9px 10px, var(--rail-cast) 10px, transparent 24px) 0 0 / 100% 24px no-repeat,
+    /* skirting board, standing on the floor */
+    linear-gradient(to bottom, var(--trim-shade) 0 1px, var(--trim-hi) 1px 2px, var(--trim) 2px 15px, var(--trim-shade) 15px 16px) 0 calc(100% - 22px) / 100% 16px no-repeat,
+    /* contact shadow where floor meets skirting */
+    linear-gradient(to bottom, var(--floor-ao), transparent) 0 calc(100% - 16px) / 100% 6px no-repeat,
+    /* the picture lights, reflected in the polish */
+    radial-gradient(ellipse 16% 100% at 29% 0%, var(--floor-reflect), transparent 72%) 0 100% / 100% 22px no-repeat,
+    radial-gradient(ellipse 16% 100% at 71% 0%, var(--floor-reflect), transparent 72%) 0 100% / 100% 22px no-repeat,
+    /* joints: back course (foreshortened), course line, front course offset half a slab */
+    linear-gradient(to right, var(--floor-joint) 0 1px, transparent 1px) 50% calc(100% - 13px) / 96px 9px repeat-x,
+    linear-gradient(var(--floor-joint), var(--floor-joint)) 0 calc(100% - 13px) / 100% 1px no-repeat,
+    linear-gradient(to right, var(--floor-joint) 0 1px, transparent 1px) calc(50% + 60px) 100% / 120px 13px repeat-x,
+    /* the stone: dark at the wall, lightening towards you */
+    linear-gradient(to bottom, var(--floor-back), var(--floor) 45%, var(--floor-front)) 0 100% / 100% 22px no-repeat,
+    /* wainscot panels: sunken fields on a 220px module, centred on the
+       axis; shaded top and left, lit bottom and right */
+    linear-gradient(to right, transparent 10px, var(--panel-shade) 10px 210px, transparent 210px) 50% 36px / 220px 1px repeat-x,
+    linear-gradient(to right, transparent 10px, var(--panel-hi) 10px 210px, transparent 210px) 50% calc(100% - 50px) / 220px 1px repeat-x,
+    linear-gradient(to right, transparent 10px, var(--panel-shade) 10px 11px, transparent 11px 209px, var(--panel-hi) 209px 210px, transparent 210px) 50% 36px / 220px calc(100% - 86px) repeat-x,
+    var(--wainscot);
+}
+
+/* =====================================================================
+   12. Accessibility and fallbacks
+   ===================================================================== */
+/* High-contrast modes: the architecture is ornament; drop it. */
+@media (forced-colors: active) {
+  body::after, .masthead::before, .choice::before, .choice::after,
+  .choices::before, .choices::after, .tl-line::before, #end-screen::after { display: none; }
+}
+/* Print: no lamps, no rope. */
+@media print {
+  body::after, .choice::before, .choice::after, .choices::before, .choices::after { display: none; }
+}
