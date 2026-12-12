@@ -773,6 +773,9 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 .ah-actor[data-dir="-1"] .ah-flip { transform: scaleX(-1); }
 /* The guard is never mirrored (his beam placement flips instead). */
 .ah-guard[data-dir="-1"] .ah-flip { transform: none; }
+/* The moai is never mirrored either: it is a frontal monolith, and
+   mirroring would swap its directional eye states (inc-066-fix1). */
+.ah-moai[data-dir="-1"] .ah-flip { transform: none; }
 .ah-f1 { position: relative; }
 .ah-f2 { position: absolute; inset: 0; }
 
