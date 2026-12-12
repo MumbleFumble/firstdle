@@ -56,12 +56,13 @@
 
   // ---- Timings (ms), the brief's prose made literal ----
   var T = {
-    guardFirst: [8000, 15000],    // first patrol after a stage screen appears
-    guardEvery: [20000, 40000],    // patrol to patrol
-    wanderFirst: [60000, 120000],  // first exhibit after entering dark
-    wanderEvery: [60000, 120000],  // exhibit to exhibit
+    guardFirst: [5000, 10000],    // first patrol after a stage screen appears
+    guardEvery: [12000, 20000],    // patrol to patrol
+    wanderFirst: [30000, 60000],   // first exhibit after entering dark
+    wanderEvery: [30000, 60000],   // exhibit to exhibit
     darkGrace: [8000, 16000],      // switching to dark never summons one instantly
-    quiet: 20000,                  // the floor stays empty this long after any actor
+    quiet: 3000,                   // a breath between appearances (inc-070: the quiet
+                                   // gap counts inside the cadence, so it stays short)
     inView: [1500, 3500]           // due while the floor was off-screen: wait this once seen
   };
   var ACTORS = {
@@ -162,21 +163,18 @@
     return d;
   }
   // The guard's beam: a separate element hung off the lens, per the
-  // builder's per-frame offsets. Facing left the placement flips (the
-  // cone's origin stays on the lens, the cone extends the other way)
-  // and the cone itself is mirrored inside its placement wrapper; the
-  // guard's frame is never mirrored.
-  function beamDiv(frameIdx, dir) {
+  // builder's per-frame offsets. Since inc-070 the whole actor mirrors
+  // with the other travellers (the general .ah-flip rule), beam
+  // included, so the cone always points the way he walks and the
+  // placement is the builder's offset in both directions.
+  function beamDiv(frameIdx) {
     var beam = SPRITES.guard.beam;
     var off = beam.offsets[frameIdx];
     var pos = document.createElement("div");
     pos.className = "ah-beam-pos";
     pos.style.top = (off.y * SCALE) + "px";
-    pos.style.left = (dir > 0 ? off.x : off.x - beam.w) * SCALE + "px";
-    var flip = document.createElement("div");
-    flip.className = "ah-beam-flip" + (dir < 0 ? " is-flipped" : "");
-    flip.appendChild(svgEl(beam.frames[frameIdx], beam.w, beam.h));
-    pos.appendChild(flip);
+    pos.style.left = (off.x * SCALE) + "px";
+    pos.appendChild(svgEl(beam.frames[frameIdx], beam.w, beam.h));
     return pos;
   }
   function build(kind, dir) {
@@ -191,7 +189,7 @@
     } else {
       for (var i = 0; i < data.frames.length; i++) {
         var f = frameDiv("ah-f" + (i + 1), data.frames[i], data.w, data.h);
-        if (kind === "guard") f.appendChild(beamDiv(i, dir));
+        if (kind === "guard") f.appendChild(beamDiv(i));
         flip.appendChild(f);
       }
     }
@@ -271,14 +269,15 @@
     var phases;
     {
       // Travel edges account for the beam's overhang: the guard's cone
-      // reaches past his sprite box on the side he faces (90px ahead
-      // walking right, 38px walking left), so "fully off" is measured
-      // on the whole lit figure, not the box. Wanderers overhang by 0.
+      // reaches 90px past his sprite box on the side he faces, in
+      // either direction (the whole actor mirrors, inc-070), so
+      // "fully off" is measured on the whole lit figure, not the box.
+      // Wanderers overhang by 0.
       var overL = 0, overR = 0;
       if (kind === "guard") {
         var beam = SPRITES.guard.beam;
         if (dir > 0) overR = (beam.offsets[0].x + beam.w) * SCALE - bw;
-        else overL = (beam.w - beam.offsets[0].x) * SCALE;
+        else overL = (beam.offsets[0].x + beam.w) * SCALE - bw;
       }
       var a = dir > 0 ? -(bw + overR) : W + overL;   // fully off the entry side
       var b = dir > 0 ? W + overL : -(bw + overR);   // fully off the exit side
@@ -350,7 +349,7 @@
         clearTimeout(timer);
         timer = setTimeout(fire, rand(T.inView) * K);
       }
-    }, { threshold: 0.6 });
+    }, { threshold: 0 });
     io.observe(floor);
     io.observe(walls.start);
     io.observe(walls.game);

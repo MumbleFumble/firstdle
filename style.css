@@ -775,10 +775,11 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 .ah-actor svg { display: block; }
 .ah-flip { position: relative; transform-origin: 50% 50%; }
 .ah-actor[data-dir="-1"] .ah-flip { transform: scaleX(-1); }
-/* The guard is never mirrored (his beam placement flips instead). */
-.ah-guard[data-dir="-1"] .ah-flip { transform: none; }
-/* The moai is never mirrored either: it is a frontal monolith, and
-   mirroring would swap its directional eye states (inc-066-fix1). */
+/* The guard mirrors with the other travellers (inc-070): he faces
+   the way he walks, and the beam — inside the flipped frame — points
+   ahead of him. The moai alone is never mirrored: it is a frontal
+   monolith, and mirroring would swap its directional eye states
+   (inc-066-fix1). */
 .ah-moai[data-dir="-1"] .ah-flip { transform: none; }
 .ah-f1 { position: relative; }
 .ah-f2 { position: absolute; inset: 0; }
@@ -811,7 +812,6 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
    The beam's baked alpha bands read faintly on the light wall, so the
    light theme runs it at full strength; after hours it softens. */
 .ah-beam-pos { position: absolute; pointer-events: none; }
-.ah-beam-flip.is-flipped { transform: scaleX(-1); }
 .ah-beam-pos svg {
   transform-origin: 0 28px; opacity: 1;
   animation: ah-sweep 2800ms ease-in-out infinite alternate;
