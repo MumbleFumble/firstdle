@@ -136,7 +136,11 @@
     if (!allowed() || actor) return;
     if (!stageSeen) { pending = true; return; } // nobody is looking at the stage
     var t = now();
-    var wander = isDark() && nextWander <= t && nextWander < nextGuard;
+    // A due wanderer takes precedence over a due guard (inc-070-fix1):
+    // the old "whichever due is earlier" rule let the guard's redrawn
+    // 12-20s due postpone an already-due wanderer by whole guard
+    // crossings, stretching its period far past the stated interval.
+    var wander = isDark() && nextWander <= t;
     if (wander) { nextWander = t + rand(T.wanderEvery) * K; play(pick()); }
     else if (nextGuard <= t) { nextGuard = t + rand(T.guardEvery) * K; play("guard"); }
     else arm();

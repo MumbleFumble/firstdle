@@ -905,6 +905,15 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   display: none; position: absolute; inset: 0; z-index: -1;
   overflow: hidden; pointer-events: none;
 }
+/* Play-screen wall lanes (inc-070-fix1): the lane spans the section,
+   but a bottom-anchored actor travels at the section's foot — below
+   the feedback panel and the rounds strip, occluded or off-screen.
+   On the play screens the travel line is the band the player is
+   looking at: actors cross behind the cards, in the upper-middle of
+   the section (head ~150px, cards ~540px, tail ~350px on desktop, so
+   38% of the lane puts the crossing inside the hang). The start
+   screen's dado line at the section foot is unchanged. */
+#game .ah-wall .ah-actor, #timeline-screen .ah-wall .ah-actor { bottom: auto; top: 38%; }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-motion="full"] #start-screen:not([hidden]) .ah-wall,
   :root[data-motion="full"] #game:not([hidden]) .ah-wall,

@@ -53,13 +53,18 @@
   --engrave-hi: rgba(255, 244, 214, .55);
 
   /* Picture lights: the pool each lamp throws on the wall, and the lens */
-  --pl-pool: rgba(255, 251, 240, .78);
-  --pl-pool-2: rgba(255, 251, 240, .26);
+  --pl-pool: rgba(255, 246, 220, .88);
+  --pl-pool-2: rgba(255, 246, 220, .38);
   --pl-lens: rgba(255, 252, 240, .95);
   --pl-halo: rgba(255, 246, 222, 0);     /* the lamp's own glow: off by day */
 
   /* The wall between bays, away from the lamps */
   --bay-dim: rgba(58, 43, 24, .14);
+
+  /* Gallery II's wall-washer: a stronger wash than the picture pools,
+     so the alcove reads as lit (inc-070-fix1) */
+  --tl-wash: rgba(255, 246, 220, .95);
+  --tl-wash-2: rgba(255, 246, 220, .45);
 
   /* The entablature's frieze and its incised inscription */
   --entab-frieze: var(--frieze);
@@ -142,6 +147,9 @@
   --pl-halo: rgba(255, 196, 120, .38);
 
   --bay-dim: rgba(0, 0, 0, .42);
+
+  --tl-wash: rgba(255, 190, 110, .42);
+  --tl-wash-2: rgba(255, 190, 110, .14);
 
   --inscription: rgba(236, 227, 210, .24);
   --incise-hi: rgba(0, 0, 0, .55);
@@ -505,11 +513,11 @@ body:has(#game:not([hidden]))::before {
 .tl-line {
   position: relative;
   background:
-    linear-gradient(to bottom, var(--pl-pool), var(--pl-pool-2) 70px, transparent 150px),
+    linear-gradient(to bottom, var(--tl-wash), var(--tl-wash-2) 110px, transparent 240px),
     rgba(var(--hang-c), .045);
   /* the ledge at the alcove's foot gains a brass nosing */
   box-shadow:
-    inset 0 12px 18px -14px rgba(var(--hang-c), .45),
+    inset 0 16px 22px -14px rgba(var(--hang-c), .55),
     inset 0 -7px 0 var(--trim),
     inset 0 -8px 0 var(--brass-lo),
     inset 0 -9px 0 var(--brass-hi),
@@ -517,12 +525,13 @@ body:has(#game:not([hidden]))::before {
 }
 .tl-line::before {
   content: ""; position: absolute; z-index: 0; pointer-events: none;
-  top: 3px; left: 10%; right: 10%; height: 8px;
+  top: 4px; left: 8%; right: 8%; height: 11px;
   background:
-    linear-gradient(to right, transparent, var(--pl-lens) 6%, var(--pl-lens) 94%, transparent) 0 5px / 100% 1.5px no-repeat,
-    linear-gradient(to bottom, var(--brass-hi) 0 1px, var(--brass) 1px 3px, var(--brass-lo) 3px 5px) 0 0 / 100% 5px no-repeat,
-    radial-gradient(ellipse 50% 100% at 50% 0%, var(--pl-halo), transparent) 0 6px / 100% 2px no-repeat;
+    linear-gradient(to right, transparent, var(--pl-lens) 5%, var(--pl-lens) 95%, transparent) 0 7px / 100% 2px no-repeat,
+    linear-gradient(to bottom, var(--brass-hi) 0 1px, var(--brass) 1px 4px, var(--brass-lo) 4px 7px) 0 0 / 100% 7px no-repeat,
+    radial-gradient(ellipse 50% 100% at 50% 0%, var(--pl-halo), transparent) 0 8px / 100% 3px no-repeat;
   border-radius: 2px;
+  box-shadow: 0 2px 3px rgba(var(--hang-c), .35);
 }
 
 
@@ -568,10 +577,10 @@ body:has(#game:not([hidden]))::before {
     /* the picture lights, reflected in the polish */
     radial-gradient(ellipse 16% 100% at 29% 0%, var(--floor-reflect), transparent 72%) 0 100% / 100% 30px no-repeat,
     radial-gradient(ellipse 16% 100% at 71% 0%, var(--floor-reflect), transparent 72%) 0 100% / 100% 30px no-repeat,
-    /* joints: back course (foreshortened), course line, front course offset half a slab */
-    linear-gradient(to right, var(--floor-joint) 0 1px, transparent 1px) 50% calc(100% - 19px) / 96px 11px repeat-x,
+    /* joints: one course line, and slab joints at a wide pitch (two
+       staggered courses read as brickwork — inc-070-fix1) */
     linear-gradient(var(--floor-joint), var(--floor-joint)) 0 calc(100% - 19px) / 100% 1px no-repeat,
-    linear-gradient(to right, var(--floor-joint) 0 1px, transparent 1px) calc(50% + 60px) 100% / 120px 19px repeat-x,
+    linear-gradient(to right, var(--floor-joint) 0 1px, transparent 1px) calc(50% + 60px) 100% / 240px 19px repeat-x,
     /* the stone: dark at the wall, lightening towards you */
     linear-gradient(to bottom, var(--floor-back), var(--floor) 45%, var(--floor-front)) 0 100% / 100% 30px no-repeat,
     /* wainscot panels: sunken fields on a 220px module, centred on the
