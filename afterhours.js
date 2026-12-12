@@ -32,7 +32,8 @@
   var root = document.documentElement;
   var start = document.getElementById("start-screen");
   var floor = document.querySelector(".ah-floor");
-  if (!SPRITES || !start || !floor || typeof window.matchMedia !== "function") return;
+  var wall = document.querySelector(".ah-wall");
+  if (!SPRITES || !start || !floor || !wall || typeof window.matchMedia !== "function") return;
 
   var reduceMQ = window.matchMedia("(prefers-reduced-motion: reduce)");
   var demo = /[?&]ah=demo\b/.test(window.location.search);
@@ -63,7 +64,7 @@
     [0.66, "shut"], [0.68, "right"], [0.80, "shut"]
   ];
 
-  var running = false, timer = 0, actor = null, pending = false, floorSeen = true;
+  var running = false, timer = 0, actor = null, pending = false, stageSeen = true;
   var nextGuard = 0, nextWander = 0, quietUntil = 0, bag = [];
   var eyeTimers = [];
 
@@ -108,7 +109,7 @@
   function fire() {
     timer = 0;
     if (!allowed() || actor) return;
-    if (!floorSeen) { pending = true; return; } // nobody is looking at the floor
+    if (!stageSeen) { pending = true; return; } // nobody is looking at the stage
     var t = now();
     var wander = isDark() && nextWander <= t && nextWander < nextGuard;
     if (wander) { nextWander = t + rand(T.wanderEvery) * K; play(pick()); }
@@ -176,18 +177,39 @@
   function set(el, name, v) { el.style.setProperty(name, v); }
   function clearEyes() { eyeTimers.forEach(clearTimeout); eyeTimers = []; }
 
-  function play(kind) {
+  // The stage is the whole start screen: two lanes and a wall edge.
+  // Walkers travel the floor corridor or the wall's dado line (the
+  // start screen's lower edge, behind its cards and signs); the moai
+  // slides in at a floor edge or rises at a wall edge. The scheduler
+  // picks a spot at random; the review hook names one.
+  function play(kind, spot) {
     var data = SPRITES[kind];
     if (!data) return;
-    var cfg = ACTORS[kind];
-    var W = floor.clientWidth;
-    var bw = data.w * SCALE;
-    var dir = Math.random() < 0.5 ? 1 : -1;
-    var el = build(kind, dir);
-    var phases;
-
     if (kind === "moai") {
-      // Slides in at one edge, visits, slides back. Frontal: no mirror.
+      if (spot !== "floor" && spot !== "edge") spot = Math.random() < 0.5 ? "floor" : "edge";
+      return playMoai(spot);
+    }
+    if (spot !== "floor" && spot !== "wall") spot = Math.random() < 0.5 ? "floor" : "wall";
+    playWalker(kind, spot);
+  }
+
+  function playMoai(spot) {
+    var data = SPRITES.moai, cfg = ACTORS.moai;
+    var bw = data.w * SCALE, bh = data.h * SCALE;
+    var dir = Math.random() < 0.5 ? 1 : -1;
+    var el = build("moai", dir);
+    var phases;
+    if (spot === "edge") {
+      // Rises at a wall edge: up from below the dado line, the visit,
+      // then sinks back. Hung at the chosen edge of the wall lane.
+      if (dir > 0) el.style.left = "10px"; else { el.style.left = "auto"; el.style.right = "10px"; }
+      set(el, "--d1", cfg.total + "ms");
+      set(el, "--n1", String(Math.max(1, Math.round(bh * cfg.show / SCALE))));
+      phases = ["is-rise"];
+      wall.appendChild(el);
+    } else {
+      // Slides in at a floor edge, visits, slides back. Frontal: no mirror.
+      var W = floor.clientWidth;
       var x0 = dir > 0 ? -bw : W;
       var hidden = even(bw * (1 - cfg.show));
       var x1 = dir > 0 ? -hidden : W - bw + hidden;
@@ -195,15 +217,35 @@
       set(el, "--d1", cfg.total + "ms");
       set(el, "--n1", String(Math.max(1, Math.round(Math.abs(x1 - x0) / SCALE))));
       phases = ["is-a"];
-      var frame = el.querySelector(".ah-f1");
-      clearEyes();
-      MOAI_EYES.forEach(function (step) {
-        eyeTimers.push(setTimeout(function () {
-          if (!actor || actor.el !== el) return;
-          frame.replaceChildren(svgEl(data.eyes[step[1]], data.w, data.h));
-        }, Math.round(step[0] * cfg.total)));
-      });
-    } else {
+      floor.appendChild(el);
+    }
+    actor = { el: el, kind: "moai" };
+    var frame = el.querySelector(".ah-f1");
+    clearEyes();
+    MOAI_EYES.forEach(function (step) {
+      eyeTimers.push(setTimeout(function () {
+        if (!actor || actor.el !== el) return;
+        frame.replaceChildren(svgEl(data.eyes[step[1]], data.w, data.h));
+      }, Math.round(step[0] * cfg.total)));
+    });
+    var i = 0;
+    el.classList.add(phases[0]);
+    el.addEventListener("animationend", function (e) {
+      if (e.target !== el || !actor || actor.el !== el) return;
+      done();
+    });
+  }
+
+  function playWalker(kind, spot) {
+    var data = SPRITES[kind];
+    var cfg = ACTORS[kind];
+    var host = spot === "wall" ? wall : floor;
+    var W = host.clientWidth;
+    var bw = data.w * SCALE;
+    var dir = Math.random() < 0.5 ? 1 : -1;
+    var el = build(kind, dir);
+    var phases;
+    {
       // Travel edges account for the beam's overhang: the guard's cone
       // reaches past his sprite box on the side he faces (90px ahead
       // walking right, 38px walking left), so "fully off" is measured
@@ -217,7 +259,7 @@
       var a = dir > 0 ? -(bw + overR) : W + overL;   // fully off the entry side
       var b = dir > 0 ? W + overL : -(bw + overR);   // fully off the exit side
       var mid = b;
-      if (cfg.hold) {
+      if (cfg.hold && spot === "floor") {
         // Stop with the body just short of centre, so the lifted beam
         // lands on the credit line ("Firstdle · The Museum of First
         // Things") printed above the corridor.
@@ -230,7 +272,11 @@
       set(el, "--d2", Math.round(Math.abs(b - mid) / cfg.speed * 1000) + "ms");
       set(el, "--n1", String(Math.max(1, Math.round(Math.abs(mid - a) / SCALE))));
       set(el, "--n2", String(Math.max(1, Math.round(Math.abs(b - mid) / SCALE))));
-      phases = cfg.hold ? ["is-a", "is-hold", "is-b"] : ["is-a"]; // no hold: mid == b, one leg covers the crossing
+      // The credit-line hold belongs to the floor patrol; on the dado
+      // line the guard simply crosses.
+      var withHold = !!cfg.hold && spot === "floor";
+      if (!withHold) mid = b;
+      phases = withHold ? ["is-a", "is-hold", "is-b"] : ["is-a"]; // no hold: mid == b, one leg covers the crossing
     }
 
     actor = { el: el, kind: kind };
@@ -243,7 +289,7 @@
       if (i < phases.length) el.classList.add(phases[i]);
       else done();
     });
-    floor.appendChild(el);
+    host.appendChild(el);
   }
   function done() {
     clearEyes();
@@ -267,23 +313,29 @@
   if (typeof reduceMQ.addEventListener === "function") reduceMQ.addEventListener("change", sync);
 
   if (typeof IntersectionObserver === "function") {
-    new IntersectionObserver(function (entries) {
-      floorSeen = entries[entries.length - 1].isIntersecting;
-      if (floorSeen && pending && running && !actor) {
+    var seenHosts = new Set();
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) seenHosts.add(en.target); else seenHosts.delete(en.target);
+      });
+      stageSeen = seenHosts.size > 0;
+      if (stageSeen && pending && running && !actor) {
         pending = false;
         clearTimeout(timer);
         timer = setTimeout(fire, rand(T.inView) * K);
       }
-    }, { threshold: 0.6 }).observe(floor);
+    }, { threshold: 0.6 });
+    io.observe(floor);
+    io.observe(wall);
   }
 
   // Review hook: summon any actor on demand while the layer is active
   // (the schedule's theme rule does not bind a deliberate summons).
   window.firstdleAfterHours = {
-    play: function (kind) {
+    play: function (kind, spot) {
       if (!allowed() || actor || !SPRITES[kind]) return;
       clearTimeout(timer); timer = 0;
-      play(kind);
+      play(kind, spot);
     }
   };
   sync();
