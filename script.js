@@ -601,6 +601,23 @@ function pairInTheme(pair, themeId) {
 // this variable, is reset on every Practice start, and is never written
 // to any storage key.
 let practiceTally = { played: 0, correct: 0 };
+// The current Daily run's answers (inc-065): {pick, correct} per
+// answered round, mirrored to the in-progress record at tap time.
+let dailyAnswers = [];
+let dailyProgressActive = false;
+// Elapsed-time accounting for the in-progress record: a base of
+// milliseconds banked by earlier segments (and earlier page loads)
+// plus the segment that started when this page resumed the run. The
+// closed-page interval is never folded in, so it is never counted.
+let runElapsedBaseMs = 0;
+let runSegmentStartMs = null;
+function currentRunElapsedMs() {
+  return runElapsedBaseMs + (runSegmentStartMs === null ? 0 : Math.max(0, Date.now() - runSegmentStartMs));
+}
+function persistDailyProgress() {
+  if (mode !== "daily" || !dailyProgressActive || !dailyDate) return;
+  saveDailyProgress(window.localStorage, dailyDate, dailyAnswers, currentRunElapsedMs());
+}
 // The current Daily run's per-round outcomes, in order (inc-027).
 // In-memory only — never written to any storage; reset on every
 // startGame, appended to on each answered Daily round.
@@ -854,6 +871,91 @@ function completeDailyRun(storage, dateString, scoreValue) {
 // — no replays until the next day's puzzle.
 function isDailyLocked(storage, dateString) {
   return getSavedDailyDates(storage).includes(dateString);
+}
+
+// --- Daily in-progress runs (inc-065): a started Daily survives a
+// reload. The record lives under its own prefix (NOT firstdle.daily.,
+// which getSavedDailyDates scans for completions) as one JSON value:
+// the per-round answers (the card picked + whether it was right), the
+// counters derived from them, and the elapsed time accumulated while
+// the page was open. A round is answered at tap time, so the record is
+// written inside the pick handler; reloading mid-reveal therefore
+// resumes at the NEXT round with that round settled. On completion
+// the record is cleared and the normal completed record stands alone.
+const DAILY_PROGRESS_PREFIX = "firstdle.daily-run.";
+
+function dailyProgressKey(dateString) {
+  return DAILY_PROGRESS_PREFIX + dateString;
+}
+
+// The counters a run's answers imply: score is the correct count,
+// streak the trailing run of correct answers, bestStreak the longest
+// run anywhere. Pure, so the loader can cross-check a stored record
+// against its own answers and refuse an inconsistent one.
+function deriveRunCounters(answers) {
+  let score = 0, streak = 0, bestStreak = 0, run = 0;
+  for (const a of answers) {
+    if (a && a.correct) { score++; run++; if (run > bestStreak) bestStreak = run; }
+    else run = 0;
+  }
+  streak = run;
+  return { score, streak, bestStreak };
+}
+
+function buildDailyProgressRecord(answers, elapsedMs) {
+  const list = Array.isArray(answers) ? answers.map(a => ({ pick: a.pick, correct: !!a.correct })) : [];
+  const counters = deriveRunCounters(list);
+  return { answers: list, score: counters.score, streak: counters.streak, bestStreak: counters.bestStreak, elapsedMs: Math.max(0, Math.floor(elapsedMs) || 0) };
+}
+
+function saveDailyProgress(storage, dateString, answers, elapsedMs) {
+  const record = buildDailyProgressRecord(answers, elapsedMs);
+  storage.setItem(dailyProgressKey(dateString), JSON.stringify(record));
+  return record;
+}
+
+// Load and validate today's in-progress record: exact shape, picks in
+// range, and counters consistent with the answers. Anything else is
+// not a record the game wrote — null, and the caller starts fresh.
+function loadDailyProgress(storage, dateString) {
+  let raw = null;
+  try { raw = storage.getItem(dailyProgressKey(dateString)); } catch (_) { return null; }
+  if (raw === null) return null;
+  let rec = null;
+  try { rec = JSON.parse(raw); } catch (_) { return null; }
+  if (!rec || typeof rec !== "object" || !Array.isArray(rec.answers)) return null;
+  if (rec.answers.length > TOTAL_ROUNDS) return null;
+  for (const a of rec.answers) {
+    if (!a || (a.pick !== 0 && a.pick !== 1) || typeof a.correct !== "boolean") return null;
+  }
+  const counters = deriveRunCounters(rec.answers);
+  if (rec.score !== counters.score || rec.streak !== counters.streak || rec.bestStreak !== counters.bestStreak) return null;
+  if (typeof rec.elapsedMs !== "number" || !Number.isFinite(rec.elapsedMs) || rec.elapsedMs < 0) return null;
+  return rec;
+}
+
+function clearDailyProgress(storage, dateString) {
+  storage.removeItem(dailyProgressKey(dateString));
+}
+
+// A previous day's unfinished run is not resumable: remove every
+// progress record whose date is not today. Returns how many went.
+function clearStaleDailyProgress(storage, todayString) {
+  const keep = dailyProgressKey(todayString);
+  const doomed = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key && key.startsWith(DAILY_PROGRESS_PREFIX) && key !== keep) doomed.push(key);
+  }
+  doomed.forEach(k => storage.removeItem(k));
+  return doomed.length;
+}
+
+// The run state a stored record restores: play resumes at the first
+// unanswered round with the recorded counters and outcome history.
+function resumeStateFromProgress(record) {
+  const outcomes = record.answers.map(a => a.correct);
+  return { round: record.answers.length + 1, score: record.score, streak: record.streak, bestStreak: record.bestStreak, outcomes };
 }
 
 // --- Daily stats (computed from saved results; nothing new is stored) ---
@@ -1290,7 +1392,15 @@ function handlePick(pickedIndex) {
   // A practice round counts as played once it is answered (inc-018).
   if (mode === "practice") practiceTally = tallyPracticePick(practiceTally, isCorrect);
   // A Daily round's outcome is recorded for the share text (inc-027).
-  if (mode === "daily") dailyOutcomes = recordOutcome(dailyOutcomes, isCorrect);
+  if (mode === "daily") {
+    dailyOutcomes = recordOutcome(dailyOutcomes, isCorrect);
+    // The round is answered NOW, at tap time (inc-065): persist the
+    // in-progress record before any presentation, so a reload from
+    // this moment on — mid-reveal included — resumes at the next
+    // round with this one settled and locked.
+    dailyAnswers = [...dailyAnswers, { pick: pickedIndex, correct: isCorrect }];
+    persistDailyProgress();
+  }
 
   const btnA = document.getElementById("choice-a");
   const btnB = document.getElementById("choice-b");
@@ -1457,6 +1567,11 @@ function nextRound() {
       const hadToday = getSavedDailyDates(window.localStorage).includes(dailyDate);
       const streakBefore = streakEndingOn(window.localStorage, previousDateString(dailyDate));
       endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
+      // The in-progress record converts (inc-065): the completed
+      // record written above is now the day's only record.
+      clearDailyProgress(window.localStorage, dailyDate);
+      dailyProgressActive = false;
+      runSegmentStartMs = null;
       renderStats(); // keep the start screen's panel current after a Daily run
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
       document.getElementById("share-btn").hidden = false;
@@ -1484,6 +1599,7 @@ function nextRound() {
     return;
   }
   round++;
+  persistDailyProgress();
   showRound();
 }
 
@@ -1502,6 +1618,10 @@ function startGame(selectedMode) {
   bestStreak = 0;
   practiceTally = { played: 0, correct: 0 };
   dailyOutcomes = [];
+  dailyAnswers = [];
+  dailyProgressActive = false;
+  runElapsedBaseMs = 0;
+  runSegmentStartMs = null;
   roundOutcomes = [];
   renderPips();
   usedPairKeys = new Set();
@@ -1529,6 +1649,36 @@ function startGame(selectedMode) {
       if (mode !== "daily") return; // player switched modes while loading
       runPairs = getDailyPairs(dailyDate, schedule);
       runPairs.forEach(([a, b]) => usedPairKeys.add(pairKey(a, b)));
+      // In-progress restore (inc-065): yesterday's unfinished run is
+      // cleared, today's resumes where it left off. A record with
+      // every round answered (the player reloaded on the last reveal,
+      // before "See results") completes through the normal path.
+      clearStaleDailyProgress(window.localStorage, dailyDate);
+      const progress = loadDailyProgress(window.localStorage, dailyDate);
+      dailyProgressActive = true;
+      runSegmentStartMs = Date.now();
+      if (progress && progress.answers.length > 0) {
+        const resume = resumeStateFromProgress(progress);
+        dailyAnswers = progress.answers.map(a => ({ pick: a.pick, correct: a.correct }));
+        dailyOutcomes = [...resume.outcomes];
+        roundOutcomes = [...resume.outcomes];
+        score = resume.score;
+        streak = resume.streak;
+        bestStreak = resume.bestStreak;
+        runElapsedBaseMs = progress.elapsedMs;
+        renderPips();
+        if (progress.answers.length >= TOTAL_ROUNDS) {
+          round = TOTAL_ROUNDS;
+          updateHud();
+          nextRound();
+          return;
+        }
+        round = resume.round;
+        updateHud();
+        showRound();
+        return;
+      }
+      persistDailyProgress(); // the run's opening record (elapsed accrues from here)
       showRound();
     });
     return; // showRound happens once the schedule resolves
@@ -2875,7 +3025,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3021,6 +3171,21 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     media.style.setProperty("--spot-x", (((e.clientX - r.left) / r.width) * 100).toFixed(1) + "%");
     media.style.setProperty("--spot-y", (((e.clientY - r.top) / r.height) * 100).toFixed(1) + "%");
   });
+  // Elapsed folding (inc-065): when the page hides or closes, bank
+  // the open segment into the in-progress record so the run's elapsed
+  // time never counts the closed interval; on return, a fresh segment
+  // starts from the banked base.
+  const foldRunElapsed = () => {
+    if (mode !== "daily" || !dailyProgressActive) return;
+    runElapsedBaseMs = currentRunElapsedMs();
+    runSegmentStartMs = null;
+    persistDailyProgress();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) foldRunElapsed();
+    else if (mode === "daily" && dailyProgressActive && runSegmentStartMs === null) runSegmentStartMs = Date.now();
+  });
+  window.addEventListener("pagehide", foldRunElapsed);
   // Held-key guard: with focus moving to Next / first choice after a pick,
   // a held Enter or Space must not auto-activate the newly focused button.
   document.addEventListener("keydown", (e) => {
