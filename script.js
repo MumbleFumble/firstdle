@@ -1135,6 +1135,10 @@ function osPrefersReduced() {
 }
 function refreshMotion() {
   motionSetting = resolveMotion(storedMotionPref(), osPrefersReduced());
+  // Grand Gallery (inc-064): the stylesheet gates its own motion on
+  // this attribute (the --m multiplier), so Motion: Off stills the CSS
+  // label settle, glint and spotlight fades as well as the WAAPI work.
+  document.documentElement.setAttribute("data-motion", motionSetting);
   return motionSetting;
 }
 // Land the reveal in its finished state: cancel every animation (the
@@ -3004,6 +3008,19 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
       mqTheme.addEventListener("change", () => { if (!storedThemePref()) { refreshTheme(); syncThemeBtn(); } });
     }
   }
+  // Pointer spotlight (inc-064): a mouse-only pointermove hook that
+  // feeds --spot-x/--spot-y to the hovered card's media window, where
+  // the stylesheet's light pool rests. Purely decorative; touch and
+  // pen pointers never move the light.
+  document.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const media = e.target && e.target.closest ? e.target.closest(".window-media") : null;
+    if (!media || typeof media.getBoundingClientRect !== "function") return;
+    const r = media.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    media.style.setProperty("--spot-x", (((e.clientX - r.left) / r.width) * 100).toFixed(1) + "%");
+    media.style.setProperty("--spot-y", (((e.clientY - r.top) / r.height) * 100).toFixed(1) + "%");
+  });
   // Held-key guard: with focus moving to Next / first choice after a pick,
   // a held Enter or Space must not auto-activate the newly focused button.
   document.addEventListener("keydown", (e) => {

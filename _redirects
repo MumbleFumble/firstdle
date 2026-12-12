@@ -1,0 +1,9 @@
+# Firstdle edge rules (Cloudflare Pages).
+# puzzles-last.json was removed from the game in inc-054; this rule is
+# the belt to the deploy file set's braces — the file is absent from
+# every deployment since, so the path already 404s. NOTE (verified
+# against the Pages redirects docs, Dec 2026): Pages marks rewrites
+# with non-redirect status codes as unsupported, so this 404 rule may
+# be ignored by the parser; the deploy check should confirm the path
+# 404s because the file is not in the upload.
+/puzzles-last.json /404.html 404

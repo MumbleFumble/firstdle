@@ -515,7 +515,7 @@
     check("Manifest parses with the required fields and palette colours",
       manifest.name === "Firstdle" && manifest.short_name === "Firstdle" &&
       manifest.display === "standalone" && manifest.start_url === "./" &&
-      manifest.theme_color === "#FAF6EF" && manifest.background_color === "#FAF6EF" &&
+      manifest.theme_color === "#D3C9B6" && manifest.background_color === "#D3C9B6" &&
       Array.isArray(manifest.icons) && manifest.icons.some(i => i.sizes === "192x192") &&
       manifest.icons.some(i => i.sizes === "512x512"),
       `name ${manifest.name}, display ${manifest.display}, theme ${manifest.theme_color}, background ${manifest.background_color}, icons ${manifest.icons.map(i => i.sizes).join("/")}`);
@@ -533,8 +533,8 @@
     const swText = await swResp.text();
     const shellMatch = swText.match(/const SHELL = \[([^\]]*)\]/);
     const shellEntries = shellMatch ? [...shellMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
-    check("Service worker precaches exactly the six shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041; puzzles-last.json removed inc-054)",
-      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"]),
+    check("Service worker precaches exactly the eight shell files (images.json sidecar inc-038; puzzles-v2.json segment inc-041; puzzles-last.json removed inc-054; the two self-hosted serif fonts inc-064)",
+      JSON.stringify(shellEntries) === JSON.stringify(["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json", "fonts/source-serif-4-latin-opsz-normal.woff2", "fonts/source-serif-4-latin-opsz-italic.woff2"]),
       `SHELL = [${shellEntries.join(", ")}]`);
     const imgMatch = swText.match(/const IMG_PRECACHE = \[([^\]]*)\]/);
     const imgEntries = imgMatch ? [...imgMatch[1].matchAll(/"([^"]+)"/g)].map(m => m[1]) : [];
@@ -542,7 +542,7 @@
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
       `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v39)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v40)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -644,12 +644,12 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v38 must end up with exactly the firstdle-v39
-  // shell (plus the precached exhibit photos) and no v38 cache. ---
+  // populated firstdle-v39 must end up with exactly the firstdle-v40
+  // shell (plus the precached exhibit photos) and no v39 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
-    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json"];
+    const SHELL_KEYS = ["./", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json", "fonts/source-serif-4-latin-opsz-normal.woff2", "fonts/source-serif-4-latin-opsz-italic.woff2"];
 
     const SW_BASE = "https://firstdle.test/";
     function makeSwEnv(seed) {
@@ -703,23 +703,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v38": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v39": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v39") ? [...envH.stores.get("firstdle-v39").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v40") ? [...envH.stores.get("firstdle-v40").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v38 is replaced by exactly the firstdle-v39 shell + precached photos, and an offline shell fetch is served from v39",
-      !namesAfter.includes("firstdle-v38") && namesAfter.includes("firstdle-v39") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v39 is replaced by exactly the firstdle-v40 shell + precached photos, and an offline shell fetch is served from v40",
+      !namesAfter.includes("firstdle-v39") && namesAfter.includes("firstdle-v40") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v39 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v39 network copy, not the seeded v38 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v40 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v40 network copy, not the seeded v39 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -738,7 +738,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v38": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v39": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -751,7 +751,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v39") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v40") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -793,7 +793,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -886,44 +886,48 @@
       "share is bound before use; the Daily branch of the pick handler is the only recorder; no storage write touches the outcomes");
   }
 
-  // --- Museum Gallery design tokens (inc-052, Direction B; replaces
-  // the Prior Art pins): the adopted visual identity is pinned so a
-  // future edit cannot silently drift it. ---
+  // --- Grand Gallery design tokens (inc-064; the Museum Gallery
+  // restyle of inc-052, deepened): the adopted visual identity is
+  // pinned so a future edit cannot silently drift it. ---
   {
     const cssT = await (await fetch("style.css")).text();
-    check("Museum Gallery: gallery wall tokens (light and dark)",
-      cssT.includes("--gallery: #FAF6EF") && cssT.includes("--gallery: #181510"),
-      "warm gallery white #FAF6EF light; deep warm charcoal #181510 dark (a dimmed gallery)");
-    check("Museum Gallery: the wall is quiet — no drafting grid, no gradients anywhere in the stylesheet",
-      !cssT.includes("data:image/svg+xml") && !/gradient\(/.test(cssT),
-      "the blueprint grid retired with the blueprint; the wall carries no texture");
-    check("Museum Gallery: card surface tokens (light and dark, with the mat tone)",
-      cssT.includes("--surface: #FFFDF8") && cssT.includes("--surface: #221F19") &&
-      cssT.includes("--surface-2: #F3EDE1") && cssT.includes("--surface-2: #2B2720"),
-      "cards hang on the wall; surface-2 is the mat / spec-plate tone");
-    check("Museum Gallery: charcoal ink tokens (light and dark, with ink-soft)",
-      cssT.includes("--ink: #26241F") && cssT.includes("--ink: #EDE7DA") &&
-      cssT.includes("--ink-soft: #6B655A") && cssT.includes("--ink-soft: #A79C8B"),
-      "ink #26241F on gallery white (14.4:1); warm off-white ink in the dark gallery (14.8:1)");
-    check("Museum Gallery: ONE accent — vermilion (light and dark)",
+    check("Grand Gallery: gallery wall tokens (light and dark)",
+      cssT.includes("--gallery: #D3C9B6") && cssT.includes("--gallery: #1A1611"),
+      "mid-tone putty-stone #D3C9B6 light, so the matted exhibits glow against it; warm umber #1A1611 after hours");
+    check("Grand Gallery: the wall's light is token-driven — no drafting grid, and no hard-coded hue inside any gradient",
+      !cssT.includes("data:image/svg+xml") && (cssT.match(/gradient\([^;]*/g) || []).every(g => !g.includes("#")),
+      "the blueprint grid stays retired; frieze, light pools and the glint are built only from the room's tokens (no purple/blue gradient clichés)");
+    check("Grand Gallery: card surface tokens (light and dark, with the mat tone)",
+      cssT.includes("--surface: #FBF8F1") && cssT.includes("--surface: #29231C") &&
+      cssT.includes("--surface-2: #EEE7D8") && cssT.includes("--surface-2: #322B22"),
+      "museum board: the mat is the surface; surface-2 is the spec-plate / recess tone; dark mats after hours");
+    check("Grand Gallery: charcoal ink tokens (light and dark, with ink-soft)",
+      cssT.includes("--ink: #221E18") && cssT.includes("--ink: #ECE3D2") &&
+      cssT.includes("--ink-soft: #575045") && cssT.includes("--ink-soft: #ACA08B"),
+      "ink #221E18 on the putty wall (10.1:1) and on museum board (15.6:1); #ECE3D2 after hours (14.1:1 on the wall)");
+    check("Grand Gallery: ONE accent — vermilion (light and dark)",
       cssT.includes("--accent: #B3371D") && cssT.includes("--accent: #E86A4E"),
-      "vermilion #B3371D on gallery white is 5.6:1; #E86A4E on the dark wall is 5.7:1");
-    check("Museum Gallery: the wall label — the name in serif on the card's own surface, hairline above",
-      /\.plaque\s*\{[^}]*background: transparent;[^}]*font-family: var\(--serif\)/.test(cssT) &&
-      /\.plaque\s*\{[^}]*border-top: 1px solid var\(--line\)/.test(cssT),
-      "no brass plate any more: a museum wall label, divided from the photograph by a hairline");
-    check("Museum Gallery: verdict colours — a functional green that appears nowhere else; wrong borrows the vermilion",
+      "vermilion #B3371D on museum board is 5.7:1; #E86A4E on dark board is 4.9:1; text set directly on the wall uses the deeper --accent-ink (5.2:1 on putty)");
+    check("Grand Gallery: the wall label — a separate card hung beneath the frame, the name in the display serif",
+      /\.plaque\s*\{[^}]*font-family: var\(--serif\)/.test(cssT) &&
+      cssT.includes("background: var(--label-bg, var(--label))") &&
+      cssT.includes("--label: #F8F4EA") && cssT.includes("--label: #2D271F"),
+      "the label is its own mounted card under the moulding (verdicts retint it via --label-bg), left-set in Source Serif 4");
+    check("Grand Gallery: verdict colours — a functional green that appears nowhere else; wrong borrows the vermilion",
       cssT.includes("--verdict-green: #1E7A34") && cssT.includes("--verdict-green: #63B77F") &&
       /\.verdict-mark\.mark-no\s*\{[^}]*color: var\(--accent\)/.test(cssT) && !cssT.includes("#B3261E"),
       "green is functional only (like exit signage); there is no second red in the gallery");
-    check("Museum Gallery: system font stacks only — Georgia serif for labels, system-ui sans for UI, no downloads",
-      cssT.includes('--serif: Georgia, "Times New Roman", Times, serif') && cssT.includes("--sans: system-ui") &&
-      cssT.includes("--mono: ui-monospace") && !cssT.includes("@font-face") && !cssT.includes("fonts.googleapis"),
-      "zero network calls is a design invariant; the serif is reserved for the wordmark and wall labels");
-    check("Museum Gallery: exhibits are flat — hairline frames, no box-shadow anywhere in the file",
-      /\.card-face\s*\{[^}]*border: 1px solid var\(--line\);/.test(cssT) && !/box-shadow\s*:/.test(cssT),
-      "1px hairline frame; the hard offset shadow retired with the patent plates");
-    check("Museum Gallery: verdict states are the picked card's border + the mark before its year",
+    check("Grand Gallery: Source Serif 4, self-hosted — two @font-face files in the shell, no font CDN",
+      cssT.includes('font-family: "Firstdle Serif"') && cssT.includes('url("fonts/source-serif-4-latin-opsz-normal.woff2")') &&
+      cssT.includes('url("fonts/source-serif-4-latin-opsz-italic.woff2")') && cssT.includes('--serif: "Firstdle Serif"') &&
+      cssT.includes("--sans: system-ui") && cssT.includes("--mono: ui-monospace") &&
+      !cssT.includes("fonts.googleapis") && !cssT.includes("fonts.gstatic"),
+      "the display serif is a variable Source Serif 4 (OFL), precached with the shell; sans and mono stay system stacks");
+    check("Grand Gallery: exhibits are built — ebonised moulding, brass slip, layered hang shadow",
+      /\.photo-window\s*\{[^}]*box-shadow:/.test(cssT) && cssT.includes("0 0 0 var(--frame-w) var(--frame)") &&
+      cssT.includes("var(--slip, 0 0 0 1px var(--brass-a))") && cssT.includes("--frame: #2A231B") && cssT.includes("--frame: #0F0C09"),
+      "the mat is the window's border; outside it a brass hairline slip, the ebonised moulding ring, and the soft hang shadow");
+    check("Grand Gallery: verdict states are the picked card's border + the mark before its year",
       /\.choice\.correct \.card-face\s*\{[^}]*border-color: var\(--verdict-green\)/.test(cssT) && /\.choice\.incorrect \.card-face\s*\{[^}]*border-color: var\(--accent\)/.test(cssT) &&
       /\.verdict-mark\.mark-ok\s*\{[^}]*color: var\(--verdict-green\)/.test(cssT) && /\.verdict-mark\.mark-no\s*\{[^}]*color: var\(--accent\)/.test(cssT),
       "correct -> green border + ✓, incorrect -> vermilion border + ✗; the result sentence carries the verdict in words");
@@ -931,20 +935,20 @@
       !/\.stamp\s*\{/.test(cssT) && !cssT.includes("data-ink") &&
       !buildCardHTML(INVENTIONS[0], 1).includes("stamp") && !buildCardHTML(INVENTIONS[0], 1).includes("GRANTED"),
       "deleted, not hidden: the verdict lives in the border, the ✓/✗ mark and the result sentence");
-    check("Museum Gallery: dark theme is first-class via the data-theme attribute (pre-paint bootstrap + toggle)",
+    check("Grand Gallery: dark theme is first-class via the data-theme attribute (pre-paint bootstrap + toggle)",
       cssT.includes(':root[data-theme="dark"]') &&
       (await (await fetch("index.html")).text()).includes('setAttribute("data-theme", theme)'),
       "the bootstrap resolves firstdle-theme / OS preference before first paint; CSS keys off the attribute");
     const deskStart = cssT.indexOf("@media (min-width: 641px) and (min-height: 560px)");
     const deskBlock = deskStart === -1 ? "" : cssT.slice(deskStart, cssT.indexOf("@media", deskStart + 10));
-    check("Museum Gallery: desktop is plain flow in a 3-column grid, card width capped by viewport height (inc-039 fix2)",
+    check("Grand Gallery: desktop is plain flow in a 3-column grid, card width capped by viewport height (inc-039 fix2; cap deepened inc-064 for the framed hang)",
       deskBlock.includes("grid-template-columns: 1fr auto 1fr") && deskBlock.includes("max-width: 1200px") &&
-      deskBlock.includes("min(560px, calc((100vh - 240px) * 4 / 3))") && deskBlock.includes("min-height: 56px") &&
+      deskBlock.includes("min(560px, calc((100vh - 400px) * 4 / 3))") && deskBlock.includes("min-height: 56px") &&
       deskBlock.includes(".plaque-year") && !deskBlock.includes("position: absolute") && !deskBlock.includes("100dvh"),
       "VS in its own column; no absolute positioning and no set heights in the desktop block; the year sits in the back label");
-    check("Museum Gallery: years and figures use tabular numerals",
-      cssT.includes("font-variant-numeric: tabular-nums"),
-      "tabular-nums on the reveal years, HUD and stats");
+    check("Grand Gallery: years and figures use tabular numerals",
+      cssT.includes("font-variant-numeric: lining-nums tabular-nums"),
+      "lining + tabular numerals on the reveal years, HUD and stats (Source Serif 4 carries both)");
   }
 
   // --- v3.0 pair reveal (inc-036): schedule budget, gap label,
@@ -1133,7 +1137,7 @@
       "photo and plate cards are interchangeable in the layout");
     const css39 = await (await fetch("style.css")).text();
     check("Photo-forward: the window is 4:3 at every size; desktop cards are width-capped to fit the first screen",
-      css39.includes("aspect-ratio: 4 / 3") && css39.includes("calc((100vh - 240px) * 4 / 3)") &&
+      css39.includes("aspect-ratio: 4 / 3") && css39.includes("calc((100vh - 400px) * 4 / 3)") &&
       /\.plate-img\s*\{[^}]*position: absolute; inset: 0;/.test(css39),
       "the img fills its window absolutely; the desktop cap replaces the old 100dvh stretch (inc-039 fix2)");
     setImageIndex({});
@@ -1143,13 +1147,13 @@
   // generous mat, hairline frame, wall label, colour backs, baked grade. ---
   {
     const cssF = await (await fetch("style.css")).text();
-    check("Exhibit mounting: the mounting constants are pinned (mat, hairline window, fixed wall label, mat-tone spec plate; ticks/FIG./stamp gone)",
+    check("Exhibit mounting: the mounting constants are pinned (the mat is the window border now, fixed wall label, mat-tone spec plate; ticks/FIG./stamp gone)",
       /\.plaque\s*\{[^}]*height: 56px;/.test(cssF) && cssF.includes("height: 48px") &&
-      /\.photo-window\s*\{[^}]*border: 1px solid var\(--line\);/.test(cssF) &&
+      /\.photo-window\s*\{[^}]*border: var\(--mat-w\) solid var\(--surface\);/.test(cssF) &&
       /\.spec-window\s*\{[^}]*background: var\(--surface-2\);/.test(cssF) &&
       /\.earliest-tag\s*\{[^}]*display: inline-block;/.test(cssF) &&
       !cssF.includes(".tick-tl") && !cssF.includes(".fig-no") && !/\.stamp\s*\{/.test(cssF),
-      "label 56px / 48px mobile; the mat and hairline stay; the tag is in-flow in the accession margin");
+      "label 56px / 48px mobile; the museum-board mat is the window's own border; the tag is in-flow in the accession margin");
     const bulbF = INVENTIONS.find(i => i.name === "Light Bulb");
     const emailF = INVENTIONS.find(i => i.name === "Email");
     setImageIndex({ "Light Bulb": { file: "img/light-bulb.webp", credit: "C", licence: "CC BY 4.0", source: "https://commons.wikimedia.org/wiki/File:X" } });

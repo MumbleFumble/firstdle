@@ -45,7 +45,7 @@ const PUZZLES_PIN = "209463ff175434203d3f4b29de6c9a34f7243f5c74eccad24e4ece0000d
 // the today-puzzle comparison merges both schedule files, exactly
 // as the game's loader does (v2 segment takes precedence).
 const PUZZLES_V2_PIN = "53c1419d78dff3706de51f29d7e6743d904ca50f0bca1b64e63537e92fc3acaa";
-const SHELL_FILES = ["", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "manifest.webmanifest", "sw.js"];
+const SHELL_FILES = ["", "style.css", "script.js", "puzzles.json", "puzzles-v2.json", "manifest.webmanifest", "sw.js", "fonts/source-serif-4-latin-opsz-normal.woff2", "fonts/source-serif-4-latin-opsz-italic.woff2"];
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -147,6 +147,16 @@ async function selfTest() {
     if (f === ".git" || f === "scripts" || f === "docs") continue;
     const p = path.join(ROOT, f);
     if (fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(tmp, f));
+  }
+  // The fonts/ directory rides along too (inc-064): the shell-200
+  // check fetches the two woff2 files from the fixture server.
+  const fontsDir = path.join(ROOT, "fonts");
+  if (fs.existsSync(fontsDir)) {
+    fs.mkdirSync(path.join(tmp, "fonts"), { recursive: true });
+    for (const f of fs.readdirSync(fontsDir)) {
+      const fp = path.join(fontsDir, f);
+      if (fs.statSync(fp).isFile()) fs.copyFileSync(fp, path.join(tmp, "fonts", f));
+    }
   }
   const server = http.createServer((req, res) => {
     const name = req.url === "/" ? "index.html" : req.url.slice(1);
