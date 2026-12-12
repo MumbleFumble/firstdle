@@ -56,10 +56,10 @@
 
   // ---- Timings (ms), the brief's prose made literal ----
   var T = {
-    guardFirst: [10000, 20000],    // first patrol after a stage screen appears
-    guardEvery: [30000, 60000],    // patrol to patrol
+    guardFirst: [8000, 15000],    // first patrol after a stage screen appears
+    guardEvery: [20000, 40000],    // patrol to patrol
     wanderFirst: [60000, 120000],  // first exhibit after entering dark
-    wanderEvery: [90000, 150000],  // exhibit to exhibit
+    wanderEvery: [60000, 120000],  // exhibit to exhibit
     darkGrace: [8000, 16000],      // switching to dark never summons one instantly
     quiet: 20000,                  // the floor stays empty this long after any actor
     inView: [1500, 3500]           // due while the floor was off-screen: wait this once seen

@@ -1863,9 +1863,9 @@
       ahJs.includes("stageActive() !== null") && ahJs.includes('document.visibilityState === "visible"') &&
       ahCss.includes(':root[data-motion="full"] .container:has(> #start-screen:not([hidden])) .ah-floor,'),
       "JS and CSS gates agree (inc-068: the stage is the start screen or a live play screen, never an end screen); motion off means nothing is built, ever");
-    check("After hours: prose timings are literal — first patrol 10-20s, patrols 30-60s, first exhibit 60-120s into dark, exhibits 90s-2.5 min, dark-switch grace 8-16s, 20s quiet gap",
-      ahJs.includes("guardFirst: [10000, 20000]") && ahJs.includes("guardEvery: [30000, 60000]") &&
-      ahJs.includes("wanderFirst: [60000, 120000]") && ahJs.includes("wanderEvery: [90000, 150000]") &&
+    check("After hours: prose timings are literal — first patrol 8-15s, patrols 20-40s, first exhibit 60-120s into dark, exhibits 60-120s, dark-switch grace 8-16s, 20s quiet gap",
+      ahJs.includes("guardFirst: [8000, 15000]") && ahJs.includes("guardEvery: [20000, 40000]") &&
+      ahJs.includes("wanderFirst: [60000, 120000]") && ahJs.includes("wanderEvery: [60000, 120000]") &&
       ahJs.includes("darkGrace: [8000, 16000]") && ahJs.includes("quiet: 20000") &&
       ahJs.includes('["trex", "legionary", "moai"]'),
       "wanderers are dark-only and each appears once before any repeats (the shuffled bag)");
