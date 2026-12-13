@@ -244,7 +244,7 @@ html {
    document), silent to assistive tech via the empty alt text.
    ===================================================================== */
 body::after {
-  content: "The Museum of First Things"; content: "The Museum of First Things" / "";
+  content: "The Museum"; content: "The Museum" / "";
   position: absolute; top: 15px; left: 0; right: 0; height: 18px;
   pointer-events: none;
   font-family: var(--display); font-style: normal; font-weight: 600;
