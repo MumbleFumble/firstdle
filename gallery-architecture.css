@@ -510,7 +510,7 @@ body:has(#game:not([hidden]))::before {
    ghost and the verdict badges, already have nearer positioned
    ancestors, so nothing re-anchors).
    ===================================================================== */
-.tl-line {
+.tl-line, #tl-choice {
   position: relative;
   background:
     linear-gradient(to bottom, var(--tl-wash), var(--tl-wash-2) 110px, transparent 240px),
@@ -523,7 +523,7 @@ body:has(#game:not([hidden]))::before {
     inset 0 -9px 0 var(--brass-hi),
     inset 0 -10px 0 var(--trim-shade);
 }
-.tl-line::before {
+.tl-line::before, #tl-choice::before {
   content: ""; position: absolute; z-index: 0; pointer-events: none;
   top: 4px; left: 8%; right: 8%; height: 11px;
   background:
@@ -533,6 +533,11 @@ body:has(#game:not([hidden]))::before {
   border-radius: 2px;
   box-shadow: 0 2px 3px rgba(var(--hang-c), .35);
 }
+
+/* The mode-select screen sits in the same lit alcove (inc-070-fix2
+   §3): it shares the line's wash, fitting and nosing above; it only
+   needs room at the head for the fitting to clear its first row. */
+#tl-choice { padding: 38px 16px 20px; margin-top: 6px; }
 
 
 /* =====================================================================

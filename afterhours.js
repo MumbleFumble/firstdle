@@ -58,8 +58,13 @@
   var T = {
     guardFirst: [5000, 10000],    // first patrol after a stage screen appears
     guardEvery: [12000, 20000],    // patrol to patrol
-    wanderFirst: [30000, 60000],   // first exhibit after entering dark
-    wanderEvery: [30000, 60000],   // exhibit to exhibit
+    wanderFirst: [25000, 45000],   // first exhibit after entering dark
+    wanderEvery: [25000, 45000],   // exhibit dues, start to start (drawn short of
+                                   // the ~60s experienced target: the one-actor rule
+                                   // serialises crossings, so the remainder of a
+                                   // crossing in progress stacks onto the due —
+                                   // at 30-60s dues the experienced interval
+                                   // measured ~90-120s, inc-070-fix2)
     darkGrace: [8000, 16000],      // switching to dark never summons one instantly
     quiet: 3000,                   // a breath between appearances (inc-070: the quiet
                                    // gap counts inside the cadence, so it stays short)
@@ -142,7 +147,14 @@
     // crossings, stretching its period far past the stated interval.
     var wander = isDark() && nextWander <= t;
     if (wander) { nextWander = t + rand(T.wanderEvery) * K; play(pick()); }
-    else if (nextGuard <= t) { nextGuard = t + rand(T.guardEvery) * K; play("guard"); }
+    else if (nextGuard <= t) {
+      // The guard yields when a wanderer falls due within the
+      // lookahead (inc-070-fix2): starting a 27-44s crossing now would
+      // push the wanderer that far past its due. arm() re-fires at
+      // the wanderer's due instead; the guard follows it.
+      if (isDark() && nextWander <= t + 20000 * K) { arm(); return; }
+      nextGuard = t + rand(T.guardEvery) * K; play("guard");
+    }
     else arm();
   }
   function pick() { // each exhibit once before any repeats
