@@ -86,7 +86,7 @@
 
   var running = false, timer = 0, actor = null, pending = false, stageSeen = true;
   var guardStarved = 0; // consecutive preemptions of a due guard (inc-070-fix4)
-  var nextGuard = 0, nextWander = 0, quietUntil = 0, bag = [];
+  var nextGuard = 0, nextWander = 0, quietUntil = 0;
   var eyeTimers = [];
 
   function now() { return performance.now(); }
@@ -162,9 +162,24 @@
     }
     else arm();
   }
-  function pick() { // each exhibit once before any repeats
-    if (!bag.length) bag = ["trex", "legionary", "moai"].sort(function () { return Math.random() - 0.5; });
-    return bag.pop();
+  // The wanderer rotation (inc-072): a strict no-repeat-within-two
+  // window over COMPLETED appearances, across all screens and lanes.
+  // The shuffled bag it replaces allowed back-to-back repeats at its
+  // reshuffle boundary. An appearance is noted only when it completes
+  // (noteAppearance, at the natural end of a crossing or visit); a
+  // spawn cut short by a screen change or the lights never reaches
+  // the note, so it does not consume a slot. The kind noted is the
+  // kind that actually appeared — after the game-wall fit
+  // substitution, so a substituted legionary counts as a legionary.
+  var recentWanderers = [];
+  function noteAppearance(kind) {
+    recentWanderers.push(kind);
+    if (recentWanderers.length > 2) recentWanderers.shift();
+  }
+  function pick() {
+    var pool = ["trex", "legionary", "moai"].filter(function (k) { return recentWanderers.indexOf(k) === -1; });
+    if (!pool.length) pool = ["trex", "legionary", "moai"]; // unreachable with three kinds and a two-window
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   // ---- Actors ----
@@ -342,6 +357,7 @@
     el.classList.add(phases[0]);
     el.addEventListener("animationend", function (e) {
       if (e.target !== el || !actor || actor.el !== el) return;
+      noteAppearance("moai");
       done();
     });
   }
@@ -402,7 +418,7 @@
       el.classList.remove(phases[i]);
       i += 1;
       if (i < phases.length) el.classList.add(phases[i]);
-      else done();
+      else { if (kind !== "guard") noteAppearance(kind); done(); }
     });
     host.appendChild(el);
   }
