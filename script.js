@@ -1282,7 +1282,7 @@ function refreshMotion() {
 // Post-answer scroll (inc-074, retargeted inc-074-fix1): focusing
 // Next used to make the browser cut instantly to the bottom of the
 // page. Under full motion the button is now focused without
-// scrolling, and the window glides over about a second to the
+// scrolling, and the window glides over about two seconds to the
 // round's own card in the answered-rounds strip, settled low in the
 // viewport; reduced motion keeps the plain focus and its instant
 // jump.
@@ -1311,10 +1311,16 @@ function glideScrollToEl(el, bottomMargin) {
     window.addEventListener("wheel", cancelGlide, { passive: true });
     window.addEventListener("touchmove", cancelGlide, { passive: true });
   }
-  const dur = 1050, t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  // Travel time (inc-074 amendment): a full two seconds on a
+  // quadratic ease. The original 1050ms cubic measured correctly on
+  // paper but read as a drop: its flat ends pushed ~60% of the
+  // distance into the middle ~300ms, so the eye saw pause, rush,
+  // settle. The quadratic over two seconds keeps the page visibly
+  // moving throughout the travel.
+  const dur = 2000, t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   const stepFn = function (t) {
     const k = Math.min(1, ((typeof t === "number" ? t : Date.now()) - t0) / dur);
-    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // easeInOutCubic
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // easeInOutQuad
     window.scrollTo(0, Math.round(y + dist * e));
     glideRaf = k < 1 ? requestAnimationFrame(stepFn) : 0;
   };

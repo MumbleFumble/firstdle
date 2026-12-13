@@ -1015,7 +1015,7 @@
     const scriptText = await (await fetch("script.js")).text();
     const scriptSrc074 = await (await fetch("script.js")).text();
     check("Post-answer scroll (inc-074): full motion glides to Next over ~1s instead of the focus cut; reduced motion keeps the instant jump",
-      scriptSrc074.includes("function glideScrollToEl(el, bottomMargin)") && scriptSrc074.includes("const dur = 1050") &&
+      scriptSrc074.includes("function glideScrollToEl(el, bottomMargin)") && scriptSrc074.includes("const dur = 2000") &&
       scriptSrc074.includes("glideScrollToEl(card, 48)") && scriptSrc074.includes('if (motionSetting === "full") glideScrollToEl(newEl, 48);') &&
       scriptSrc074.includes("btn.focus({ preventScroll: true })") && scriptSrc074.includes('if (motionSetting !== "full") { btn.focus(); return; }') &&
       !scriptSrc074.includes('document.getElementById("next-btn").focus()'),
