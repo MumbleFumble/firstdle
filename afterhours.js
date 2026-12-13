@@ -228,6 +228,30 @@
   // behind the cards, with the floor keeping an occasional visit.
   // (A summons through the review hook names its spot and is not
   // weighted.)
+  // Runtime-measured placement for the game screen's wall lane
+  // (inc-070-fix3): stylesheet pixel anchors failed two live re-walks,
+  // so the band is measured from the real layout at spawn time — the
+  // pair container's top edge within the wall lane (the actor's
+  // offset parent), feet a few px above it, the whole body in the
+  // open band between the plaque and the frame tops.
+  var choicesEl = document.querySelector("#game .choices");
+  function gameBandTop(bh) {
+    if (!choicesEl || !walls.game) return null;
+    var pairTop = choicesEl.getBoundingClientRect().top - walls.game.getBoundingClientRect().top;
+    return Math.max(0, pairTop - 4 - bh);
+  }
+  function fitWalker(kind) {
+    // If the measured band is shorter than the cast member drawn,
+    // the tallest member who fits takes the crossing instead of
+    // overflowing behind the frames (the guard, shortest, is the
+    // floor of the policy; gameBandTop clamps him at the lane top).
+    if (!choicesEl || !walls.game) return kind;
+    var avail = choicesEl.getBoundingClientRect().top - walls.game.getBoundingClientRect().top - 4;
+    if (SPRITES[kind].h * SCALE <= avail) return kind;
+    var order = ["trex", "legionary", "guard"];
+    for (var i = 0; i < order.length; i++) if (SPRITES[order[i]].h * SCALE <= avail) return order[i];
+    return "guard";
+  }
   function pickSpot(wallSpot) {
     return Math.random() < (stageActive() === "start" ? 0.5 : 0.8) ? wallSpot : "floor";
   }
@@ -239,6 +263,7 @@
       return playMoai(spot);
     }
     if (spot !== "floor" && spot !== "wall") spot = pickSpot("wall");
+    if (spot === "wall" && stageActive() === "game") kind = fitWalker(kind);
     playWalker(kind, spot);
   }
 
@@ -255,6 +280,10 @@
       set(el, "--d1", cfg.total + "ms");
       set(el, "--n1", String(Math.max(1, Math.round(bh * cfg.show / SCALE))));
       phases = ["is-rise"];
+      if (stageActive() === "game") {
+        var bandTopM = gameBandTop(bh);
+        if (bandTopM !== null) { el.style.bottom = "auto"; el.style.top = bandTopM + "px"; }
+      }
       walls[stageActive()].appendChild(el);
     } else {
       // Slides in at a floor edge, visits, slides back. Frontal: no mirror.
@@ -268,7 +297,7 @@
       phases = ["is-a"];
       floor.appendChild(el);
     }
-    actor = { el: el, kind: "moai", stage: stageActive() };
+    actor = { el: el, kind: "moai", stage: stageActive(), spot: spot, bh: bh };
     var frame = el.querySelector(".ah-f1");
     clearEyes();
     MOAI_EYES.forEach(function (step) {
@@ -290,7 +319,7 @@
     var cfg = ACTORS[kind];
     var host = spot === "wall" ? walls[stageActive()] : floor;
     var W = host.clientWidth;
-    var bw = data.w * SCALE;
+    var bw = data.w * SCALE, bh = data.h * SCALE;
     var dir = Math.random() < 0.5 ? 1 : -1;
     var el = build(kind, dir);
     var phases;
@@ -329,7 +358,11 @@
       phases = withHold ? ["is-a", "is-hold", "is-b"] : ["is-a"]; // no hold: mid == b, one leg covers the crossing
     }
 
-    actor = { el: el, kind: kind, stage: stageActive() };
+    if (host === walls.game) {
+      var bandTop = gameBandTop(bh);
+      if (bandTop !== null) { el.style.bottom = "auto"; el.style.top = bandTop + "px"; }
+    }
+    actor = { el: el, kind: kind, stage: stageActive(), spot: spot, bh: bh };
     var i = 0;
     el.classList.add(phases[0]);
     el.addEventListener("animationend", function (e) {
@@ -362,6 +395,15 @@
     new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ["hidden"] });
   });
   document.addEventListener("visibilitychange", sync);
+  window.addEventListener("resize", function () {
+    // A live game-wall actor re-anchors to the re-measured band; the
+    // travel animation drives transform, so top is free to move.
+    if (actor && actor.stage === "game" && (actor.spot === "wall" || actor.spot === "edge")) {
+      var top = gameBandTop(actor.bh);
+      if (top !== null) { actor.el.style.bottom = "auto"; actor.el.style.top = top + "px"; }
+    }
+    sync();
+  });
   if (typeof reduceMQ.addEventListener === "function") reduceMQ.addEventListener("change", sync);
 
   if (typeof IntersectionObserver === "function") {

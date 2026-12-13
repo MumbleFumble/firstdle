@@ -905,20 +905,16 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   display: none; position: absolute; inset: 0; z-index: -1;
   overflow: hidden; pointer-events: none;
 }
-/* Play-screen wall lanes (inc-070-fix1, re-anchored inc-070-fix2):
-   the lane spans the section, but a bottom-anchored actor travels at
-   the section's foot — below the feedback panel and the rounds strip,
-   occluded or off-screen. A lane at card height is no better: the
-   cards themselves occlude it, and a crossing reads as gap glimpses.
-   So the game screen's lane is the OPEN WALL BAND ABOVE THE PAIR:
-   the section head (title, HUD, pips) is fixed content ~122px, the
-   choices' top margin adds 20-46px, so the frame tops sit ~150-170px
-   down at every width; top: 88px puts an actor's feet at the frame
-   tops, crossing end to end through the picture-light pools, behind
-   nothing but wall. Timeline keeps the 38% line — its open wall
-   beside the card already reads fully. The start screen's dado line
-   at the section foot is unchanged. */
-#game .ah-wall .ah-actor { bottom: auto; top: 88px; }
+/* Play-screen wall lanes: the lane spans the section, but a
+   bottom-anchored actor travels at the section's foot — below the
+   feedback panel and the rounds strip, occluded or off-screen — and
+   stylesheet pixel anchors for the band above the pair failed two
+   live re-walks (inc-070-fix1/fix2). So the GAME lane has no anchor
+   here at all: afterhours.js measures the pair container's real top
+   edge at spawn time and sets the actor's top inline, feet a few px
+   above the frame tops (inc-070-fix3). Timeline keeps the 38% line —
+   its open wall beside the card already reads fully. The start
+   screen's dado line at the section foot is unchanged. */
 #timeline-screen .ah-wall .ah-actor { bottom: auto; top: 38%; }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-motion="full"] #start-screen:not([hidden]) .ah-wall,
