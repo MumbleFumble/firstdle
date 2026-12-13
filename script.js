@@ -1279,6 +1279,52 @@ function refreshMotion() {
 // Land the reveal in its finished state: cancel every animation (the
 // finished state was committed synchronously, so cancelling exposes
 // it), apply the verdict classes if the cue has not fired yet, and
+// Post-answer scroll (inc-074): focusing Next used to make the
+// browser cut instantly to the bottom of the page. Under full motion
+// the button is now focused without scrolling, and the window glides
+// to it over about a second; reduced motion keeps the plain focus
+// and its instant jump. The destination is the same one the focus
+// scroll used to reach — the Next button brought into view.
+let glideRaf = 0;
+function cancelGlide() {
+  if (glideRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(glideRaf);
+  glideRaf = 0;
+}
+function glideScrollToNext(btn) {
+  if (typeof window === "undefined" || typeof window.scrollTo !== "function" ||
+      typeof requestAnimationFrame !== "function" || typeof btn.getBoundingClientRect !== "function") return;
+  const rect = btn.getBoundingClientRect();
+  const viewH = window.innerHeight || 0;
+  if (!viewH) return;
+  const margin = 24;
+  const y = typeof window.scrollY === "number" ? window.scrollY : 0;
+  let target = y;
+  if (rect.bottom > viewH - margin) target = y + (rect.bottom - (viewH - margin));
+  else if (rect.top < margin) target = y + (rect.top - margin);
+  if (target < 0) target = 0;
+  const dist = target - y;
+  if (Math.abs(dist) < 2) return;
+  cancelGlide();
+  if (!glideScrollToNext.armed) { // a hand on the wheel or the glass takes over at once
+    glideScrollToNext.armed = true;
+    window.addEventListener("wheel", cancelGlide, { passive: true });
+    window.addEventListener("touchmove", cancelGlide, { passive: true });
+  }
+  const dur = 1050, t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  const stepFn = function (t) {
+    const k = Math.min(1, ((typeof t === "number" ? t : Date.now()) - t0) / dur);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // easeInOutCubic
+    window.scrollTo(0, Math.round(y + dist * e));
+    glideRaf = k < 1 ? requestAnimationFrame(stepFn) : 0;
+  };
+  glideRaf = requestAnimationFrame(stepFn);
+}
+function focusNext() {
+  const btn = document.getElementById("next-btn");
+  if (motionSetting !== "full") { btn.focus(); return; }
+  try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
+  glideScrollToNext(btn);
+}
 // focus Next. Idempotent; runs on natural completion and on skip.
 function finalizeReveal(deferFocus) {
   const r = activeReveal;
@@ -1290,9 +1336,9 @@ function finalizeReveal(deferFocus) {
   if (deferFocus) {
     // A Space keyup after a keyboard skip would activate the newly
     // focused button; focus on keyup instead (Claude's catch).
-    document.addEventListener("keyup", () => document.getElementById("next-btn").focus(), { once: true });
+    document.addEventListener("keyup", () => focusNext(), { once: true });
   } else {
-    document.getElementById("next-btn").focus();
+    focusNext();
   }
 }
 // After a pointer skip, the click that follows the pointerdown could
@@ -1505,7 +1551,7 @@ function handlePick(pickedIndex) {
       const fade = document.getElementById("reveal").animate([{ opacity: 0 }, { opacity: 1 }], { duration: REVEAL_T.fade, easing: "linear" });
       if (fade && fade.finished) fade.finished.catch(() => {});
     }
-    document.getElementById("next-btn").focus();
+    focusNext();
     return;
   }
   // Full motion: commit the flipped end state synchronously, then
