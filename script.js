@@ -1279,34 +1279,35 @@ function refreshMotion() {
 // Land the reveal in its finished state: cancel every animation (the
 // finished state was committed synchronously, so cancelling exposes
 // it), apply the verdict classes if the cue has not fired yet, and
-// Post-answer scroll (inc-074): focusing Next used to make the
-// browser cut instantly to the bottom of the page. Under full motion
-// the button is now focused without scrolling, and the window glides
-// to it over about a second; reduced motion keeps the plain focus
-// and its instant jump. The destination is the same one the focus
-// scroll used to reach — the Next button brought into view.
+// Post-answer scroll (inc-074, retargeted inc-074-fix1): focusing
+// Next used to make the browser cut instantly to the bottom of the
+// page. Under full motion the button is now focused without
+// scrolling, and the window glides over about a second to the
+// round's own card in the answered-rounds strip, settled low in the
+// viewport; reduced motion keeps the plain focus and its instant
+// jump.
 let glideRaf = 0;
 function cancelGlide() {
   if (glideRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(glideRaf);
   glideRaf = 0;
 }
-function glideScrollToNext(btn) {
-  if (typeof window === "undefined" || typeof window.scrollTo !== "function" ||
-      typeof requestAnimationFrame !== "function" || typeof btn.getBoundingClientRect !== "function") return;
-  const rect = btn.getBoundingClientRect();
+function glideScrollToEl(el, bottomMargin) {
+  if (!el || typeof window === "undefined" || typeof window.scrollTo !== "function" ||
+      typeof requestAnimationFrame !== "function" || typeof el.getBoundingClientRect !== "function") return;
+  const rect = el.getBoundingClientRect();
   const viewH = window.innerHeight || 0;
   if (!viewH) return;
   const margin = 24;
   const y = typeof window.scrollY === "number" ? window.scrollY : 0;
   let target = y;
-  if (rect.bottom > viewH - margin) target = y + (rect.bottom - (viewH - margin));
+  if (rect.bottom > viewH - bottomMargin) target = y + (rect.bottom - (viewH - bottomMargin));
   else if (rect.top < margin) target = y + (rect.top - margin);
   if (target < 0) target = 0;
   const dist = target - y;
   if (Math.abs(dist) < 2) return;
   cancelGlide();
-  if (!glideScrollToNext.armed) { // a hand on the wheel or the glass takes over at once
-    glideScrollToNext.armed = true;
+  if (!glideScrollToEl.armed) { // a hand on the wheel or the glass takes over at once
+    glideScrollToEl.armed = true;
     window.addEventListener("wheel", cancelGlide, { passive: true });
     window.addEventListener("touchmove", cancelGlide, { passive: true });
   }
@@ -1323,7 +1324,12 @@ function focusNext() {
   const btn = document.getElementById("next-btn");
   if (motionSetting !== "full") { btn.focus(); return; }
   try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
-  glideScrollToNext(btn);
+  // The glide's destination (inc-074-fix1): the round's own card in
+  // the answered-rounds strip, settled low in the viewport — the
+  // result panel and Next sit just above it in the same position.
+  const strip = document.getElementById("round-strip");
+  const card = strip && strip.children && strip.children.length ? strip.children[strip.children.length - 1] : null;
+  if (card) glideScrollToEl(card, 48); else glideScrollToEl(btn, 24);
 }
 // focus Next. Idempotent; runs on natural completion and on skip.
 function finalizeReveal(deferFocus) {
@@ -2442,7 +2448,10 @@ function renderTimelineLine(newName, verdictClass) {
     btn.addEventListener("click", () => placeTimeline(Number(btn.dataset.gap)));
   });
   const newEl = newName ? lineEl.querySelector(".tl-slot.is-new") : null;
-  if (newEl) newEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (newEl) { // inc-074-fix1: the same gentle glide, landing on the placed card; reduced motion keeps the instant scroll
+    if (motionSetting === "full") glideScrollToEl(newEl, 48);
+    else newEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 }
 
 function renderTimeline(newName, verdictClass) {
