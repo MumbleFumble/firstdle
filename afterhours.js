@@ -85,6 +85,7 @@
   ];
 
   var running = false, timer = 0, actor = null, pending = false, stageSeen = true;
+  var guardStarved = 0; // consecutive preemptions of a due guard (inc-070-fix4)
   var nextGuard = 0, nextWander = 0, quietUntil = 0, bag = [];
   var eyeTimers = [];
 
@@ -141,18 +142,22 @@
     if (!allowed() || actor) return;
     if (!stageSeen) { pending = true; return; } // nobody is looking at the stage
     var t = now();
-    // A due wanderer takes precedence over a due guard (inc-070-fix1):
-    // the old "whichever due is earlier" rule let the guard's redrawn
-    // 12-20s due postpone an already-due wanderer by whole guard
-    // crossings, stretching its period far past the stated interval.
-    var wander = isDark() && nextWander <= t;
-    if (wander) { nextWander = t + rand(T.wanderEvery) * K; play(pick()); }
-    else if (nextGuard <= t) {
-      // The guard yields when a wanderer falls due within the
-      // lookahead (inc-070-fix2): starting a 27-44s crossing now would
-      // push the wanderer that far past its due. arm() re-fires at
-      // the wanderer's due instead; the guard follows it.
-      if (isDark() && nextWander <= t + 20000 * K) { arm(); return; }
+    // Precedence with a starvation bound (inc-070-fix1 priority,
+    // inc-070-fix2 yield, bounded inc-070-fix4): a due wanderer takes
+    // the slot ahead of a due guard, and a due guard yields to a
+    // wanderer falling due within the lookahead — but a due guard
+    // can be preempted or yielded past AT MOST ONCE; after that he
+    // takes the next slot regardless, so his 12-20s patrol interval
+    // is what a player actually experiences.
+    var guardDue = nextGuard <= t;
+    var wanderDue = isDark() && nextWander <= t;
+    if (wanderDue && !(guardDue && guardStarved >= 1)) {
+      if (guardDue) guardStarved++;
+      nextWander = t + rand(T.wanderEvery) * K; play(pick());
+    }
+    else if (guardDue) {
+      if (isDark() && guardStarved < 1 && nextWander <= t + 20000 * K) { guardStarved++; arm(); return; }
+      guardStarved = 0;
       nextGuard = t + rand(T.guardEvery) * K; play("guard");
     }
     else arm();
@@ -235,10 +240,35 @@
   // offset parent), feet a few px above it, the whole body in the
   // open band between the plaque and the frame tops.
   var choicesEl = document.querySelector("#game .choices");
-  function gameBandTop(bh) {
+  function assemblyTop() {
+    // The top of the whole exhibit assembly, relative to the lane:
+    // the highest occluding element above the pair — the string
+    // course riding above the pair container and the lamp fitting
+    // above each frame — read from the elements' computed styles at
+    // spawn time (inc-070-fix4; the frame tops alone left the rail
+    // cutting the actors at the waist).
     if (!choicesEl || !walls.game) return null;
-    var pairTop = choicesEl.getBoundingClientRect().top - walls.game.getBoundingClientRect().top;
-    return Math.max(0, pairTop - 4 - bh);
+    var laneTop = walls.game.getBoundingClientRect().top;
+    var top = choicesEl.getBoundingClientRect().top;
+    var csC = getComputedStyle(choicesEl, "::before");
+    if (csC && csC.content !== "none" && csC.content !== "normal") {
+      var off = parseFloat(csC.top);
+      if (!isNaN(off)) top = Math.min(top, choicesEl.getBoundingClientRect().top + (parseFloat(getComputedStyle(choicesEl).borderTopWidth) || 0) + off);
+    }
+    var choices = choicesEl.querySelectorAll(".choice");
+    for (var i = 0; i < choices.length; i++) {
+      var csL = getComputedStyle(choices[i], "::after");
+      if (csL && csL.content !== "none" && csL.content !== "normal") {
+        var offL = parseFloat(csL.top);
+        if (!isNaN(offL)) top = Math.min(top, choices[i].getBoundingClientRect().top + (parseFloat(getComputedStyle(choices[i]).borderTopWidth) || 0) + offL);
+      }
+    }
+    return top - laneTop;
+  }
+  function gameBandTop(bh) {
+    var at = assemblyTop();
+    if (at === null) return null;
+    return Math.max(0, at - 4 - bh);
   }
   function fitWalker(kind) {
     // If the measured band is shorter than the cast member drawn,
@@ -246,7 +276,9 @@
     // overflowing behind the frames (the guard, shortest, is the
     // floor of the policy; gameBandTop clamps him at the lane top).
     if (!choicesEl || !walls.game) return kind;
-    var avail = choicesEl.getBoundingClientRect().top - walls.game.getBoundingClientRect().top - 4;
+    var at = assemblyTop();
+    if (at === null) return kind;
+    var avail = at - 4;
     if (SPRITES[kind].h * SCALE <= avail) return kind;
     var order = ["trex", "legionary", "guard"];
     for (var i = 0; i < order.length; i++) if (SPRITES[order[i]].h * SCALE <= avail) return order[i];
