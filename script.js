@@ -1311,13 +1311,13 @@ function glideScrollToEl(el, bottomMargin) {
     window.addEventListener("wheel", cancelGlide, { passive: true });
     window.addEventListener("touchmove", cancelGlide, { passive: true });
   }
-  // Travel time (inc-074 amendment): a full two seconds on a
+  // Travel time (inc-074 amendment; tuned inc-074-fix2): 1750ms on a
   // quadratic ease. The original 1050ms cubic measured correctly on
   // paper but read as a drop: its flat ends pushed ~60% of the
   // distance into the middle ~300ms, so the eye saw pause, rush,
   // settle. The quadratic over two seconds keeps the page visibly
   // moving throughout the travel.
-  const dur = 2000, t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  const dur = 1750, t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   const stepFn = function (t) {
     const k = Math.min(1, ((typeof t === "number" ? t : Date.now()) - t0) / dur);
     const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // easeInOutQuad
