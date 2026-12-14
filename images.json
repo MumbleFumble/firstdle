@@ -433,9 +433,9 @@
   },
   "MRI Scanner": {
     "file": "img/mri-scanner.webp",
-    "credit": "Cpl. Timothy Solano",
-    "licence": "Public domain",
-    "source": "https://commons.wikimedia.org/wiki/File:Helmand%27s_largest_hospital_introduces_new_MRI_capabilities_111015-M-DF801-013.jpg"
+    "credit": "Jan Ainali",
+    "licence": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:MRI-Philips.JPG"
   },
   "Marine Chronometer": {
     "file": "img/marine-chronometer.webp",
@@ -721,9 +721,9 @@
   },
   "Tank": {
     "file": "img/tank.webp",
-    "credit": "Unknown author Unknown author",
-    "licence": "Public domain",
-    "source": "https://commons.wikimedia.org/wiki/File:Captured_Mark_IV_series_tank.jpg"
+    "credit": "Makizox",
+    "licence": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:WW1_Tank_Mark_IV_(Male).jpg"
   },
   "Telegraph": {
     "file": "img/telegraph.webp",
