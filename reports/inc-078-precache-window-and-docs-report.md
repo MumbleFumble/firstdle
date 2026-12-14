@@ -16,10 +16,13 @@ Suite: tests.html **250 passed, 0 failed (250 assertions)** (served on 127.0.0.1
 ## Verification
 
 - **`-cy` is unreferenced (evidence before dropping):** `backMediaHTML` (script.js:2180-2183) renders `entry.file` — the colour photo — on the back window; the only `-cy` mentions outside sw.js/tests are comments (script.js:2176-2177 "the -cy files remain in the bank, unreferenced"), and the image-tooling scripts that create them (fetch_images.js, grade_image.py). script.js:1256 names a "cyanotype" fallback, but the handler at 1274-1281 targets `.back-window img.plate-img`, whose src is the colour file — the comment is stale, the code requests no `-cy` file.
-- **Script vs the old list (Dec 2 window):** `precache_window.js 2026-12-02` → 120 photos vs the old list's 112 colour entries. Every difference explained (diagnostic run against `HEAD:sw.js` and git history):
-  - 20 old-only entries are all in the removed Last schedule (`puzzles-last.json` at the commit before its deletion) for Dec 2-9 — expected per the brief. 0 unexplained.
-  - 4 Daily photos new to the list (Safety Pin, Bessemer Process, Post-it Note, Velcro) were not in images.json at inc-051 (8142ab5); they were photographed in inc-063 (d1d5e7a).
-  - The remaining new entries are Daily Timeline photos — the Daily Timeline (TIMELINE_DAILY_START 2026-12-06) post-dates the inc-051 list.
+- **Script vs the old list (Dec 2 window):** `precache_window.js 2026-12-02` → 120 photos vs the colour half of `4371dc9:sw.js` (112). The diff, every line explained:
+  - **Only in old (11)** — `3d-printing, bicycle, electronic-computer-eniac, hot-air-balloon, hypodermic-syringe, mobile-phone, neon-lamp, pasteurization, phonograph, steam-locomotive, thermometer` — all in the removed Last schedule for Dec 2-9 (`puzzles-last.json` at the commit before its deletion). Expected per the brief.
+  - **Only in new (19)** — `bessemer-process, cotton-gin, dynamite, lightning-rod, matches, pendulum-clock, piano, post-it-note, power-loom, pressure-cooker, safety-pin, space-shuttle, steam-turbine, steamboat, stethoscope, tabulating-machine, vaccination, vacuum-cleaner, velcro`:
+    - 4 are Daily photos (Safety Pin, Bessemer Process, Post-it Note, Velcro), not photographed at inc-051 (8142ab5) — added in inc-063 (d1d5e7a);
+    - 15 are Daily Timeline photos — the Daily Timeline (TIMELINE_DAILY_START 2026-12-06) post-dates the inc-051 list.
+    - None of the 19 was in images.json at 8142ab5.
+  - Unexplained: none. (Correction after review: an earlier version of this report said "20 old-only"; that figure compared the old list with the Daily photos only, not with the full generated list. The reviewer's count, 11 / 19, is the right one and is reproduced above.)
 - **`--check` negative control:** removing one entry from sw.js → `PRECACHE CHECK: FAIL … missing: img/3d-printing.webp` (exit 1); original bytes restored → PASS (exit 0); restored file byte-identical.
 - **Line endings:** CRLF count 0 in all five changed files.
 - **Not verified:** the live deploy — no deploy was made (worker never deploys).
