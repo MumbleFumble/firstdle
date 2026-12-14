@@ -74,9 +74,12 @@ You cannot see the rendered site the way the manager pass does. Therefore:
 
 ## Tests
 
-Run the project suite (scripts/ — check_deploy, validators) and quote the
-actual result in the report. Standing reference: suite 246/246 on the
-museum train (Dec 13). A green suite is necessary, never sufficient, for
+Run the project suite and quote the actual result in the report:
+`tests.html` (served, opened in a browser — 250/250 at v62, Dec 14) plus
+the `scripts/` checks (`test_validate.js`, `validate_dataset.js`,
+`test_stats_worker.mjs`, `check_deploy.js --self-test`,
+`precache_window.js --check`). No browser available ⇒ say so and mark
+the report PARTIAL. A green suite is necessary, never sufficient, for
 visual work — see the hard rule above.
 
 ## Tiers
