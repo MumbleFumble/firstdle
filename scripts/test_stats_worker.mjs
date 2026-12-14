@@ -116,6 +116,61 @@ for (const [name, body] of [
   check("an unknown path is a 404", unknown.status === 404, `status ${unknown.status}`);
 }
 
+// --- Per-pair stats (inc-079): /pairs + /pairstats ---
+{
+  const keys = ["A|B", "C|D", "E|F", "G|H", "I|J", "K|L"];
+  const sub1 = { date: todayStr, pairs: keys.map((key, i) => ({ key, correct: i % 2 === 0 })) };
+  const sub2 = { date: todayStr, pairs: keys.map((key) => ({ key, correct: true })) };
+  const r1 = await worker.handleRequest(req("/pairs", { method: "POST", body: sub1 }), env);
+  check("POST /pairs accepts a valid submission", r1.status === 200, `status ${r1.status}`);
+  const r2 = await (await worker.handleRequest(req("/pairs", { method: "POST", body: sub2 }), env)).json();
+  check("two submissions accumulate n/correct per key",
+    r2.pairs["A|B"].n === 2 && r2.pairs["A|B"].correct === 2 &&
+    r2.pairs["C|D"].n === 2 && r2.pairs["C|D"].correct === 1 &&
+    Object.keys(r2.pairs).length === 6, JSON.stringify(r2.pairs));
+  const got = await (await worker.handleRequest(req(`/pairstats?date=${todayStr}`), env)).json();
+  check("GET /pairstats returns the accumulated figures", JSON.stringify(got) === JSON.stringify(r2), JSON.stringify(got));
+  const empty = await (await worker.handleRequest(req(`/pairstats?date=${tomorrowStr}`), env)).json();
+  check("an unsubmitted in-window day returns an empty pairs object",
+    empty.date === tomorrowStr && JSON.stringify(empty.pairs) === "{}", JSON.stringify(empty));
+  check("pairs are stored under their own key, apart from the day counts",
+    store.has(`pairs:${todayStr}`) && !store.get(`day:${todayStr}`).includes("A|B"), [...store.keys()].join(","));
+
+  // Every invalid class is a 400 and leaves the stored pairs untouched.
+  const before = store.get(`pairs:${todayStr}`);
+  const good = () => keys.map((key) => ({ key, correct: true }));
+  for (const [name, body] of [
+    ["five entries", { date: todayStr, pairs: good().slice(0, 5) }],
+    ["seven entries", { date: todayStr, pairs: [...good(), { key: "M|N", correct: true }] }],
+    ["a duplicate key", { date: todayStr, pairs: [...good().slice(0, 5), { key: "A|B", correct: false }] }],
+    ["a non-boolean correct", { date: todayStr, pairs: [...good().slice(0, 5), { key: "M|N", correct: "yes" }] }],
+    ["an empty key", { date: todayStr, pairs: [...good().slice(0, 5), { key: "", correct: true }] }],
+    ["an over-length key", { date: todayStr, pairs: [...good().slice(0, 5), { key: "x".repeat(129), correct: true }] }],
+    ["a non-string key", { date: todayStr, pairs: [...good().slice(0, 5), { key: 42, correct: true }] }],
+    ["pairs not an array", { date: todayStr, pairs: { key: "A|B" } }],
+    ["a missing pairs field", { date: todayStr }],
+    ["a nonexistent calendar date", { date: "2026-02-30", pairs: good() }],
+    ["a pre-launch date", { date: "2026-12-04", pairs: good() }],
+    ["a far-future date", { date: futureStr, pairs: good() }],
+  ]) {
+    const res = await worker.handleRequest(req("/pairs", { method: "POST", body }), env);
+    check(`POST /pairs rejects ${name}`, res.status === 400 && store.get(`pairs:${todayStr}`) === before, `status ${res.status}`);
+  }
+  const badJson = await worker.handleRequest(req("/pairs", { method: "POST", body: "{not json" }), env);
+  check("POST /pairs rejects a non-JSON body", badJson.status === 400 && store.get(`pairs:${todayStr}`) === before, `status ${badJson.status}`);
+  const readPre = await worker.handleRequest(req("/pairstats?date=2026-12-04"), env);
+  check("GET /pairstats rejects a pre-launch date", readPre.status === 400, `status ${readPre.status}`);
+  const readBad = await worker.handleRequest(req("/pairstats?date=2026-13-01"), env);
+  check("GET /pairstats rejects an invalid date", readBad.status === 400, `status ${readBad.status}`);
+  const wrong1 = await worker.handleRequest(req("/pairs", { method: "GET" }), env);
+  check("a wrong method on /pairs is a 405", wrong1.status === 405, `status ${wrong1.status}`);
+  const wrong2 = await worker.handleRequest(req("/pairstats", { method: "POST", body: {} }), env);
+  check("a wrong method on /pairstats is a 405", wrong2.status === 405, `status ${wrong2.status}`);
+  const dayStats = await (await worker.handleRequest(req(`/stats?date=${todayStr}`), env)).json();
+  check("the day counts are untouched by the pairs traffic",
+    JSON.stringify(dayStats.counts) === "[1,0,0,1,0,0,3]", JSON.stringify(dayStats.counts));
+}
+
 rmSync(tmp, { recursive: true, force: true });
 console.log(failures === 0 ? "STATS WORKER TEST: ALL PASS" : `STATS WORKER TEST: ${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
