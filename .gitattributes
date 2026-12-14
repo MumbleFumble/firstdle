@@ -1,0 +1,8 @@
+# Claude Code setup files never ship with a `git archive` deploy.
+CLAUDE.md export-ignore
+.claude export-ignore
+.claude/** export-ignore
+tasks export-ignore
+tasks/** export-ignore
+reports export-ignore
+reports/** export-ignore

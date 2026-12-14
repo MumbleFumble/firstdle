@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)",
+      "Bash(git rev-parse *)", "Bash(git branch)", "Bash(git branch --show-current)",
+      "Bash(git fetch*)", "Bash(git ls-remote *)", "Bash(git config user.*)",
+      "Bash(git add *)", "Bash(git commit *)", "Bash(git push)", "Bash(git push origin *)",
+      "Bash(git archive *)", "Bash(grep *)",
+      "Bash(node scripts/*)", "Bash(python scripts/*)", "Bash(python3 scripts/*)",
+      "Bash(bash scripts/*)", "Bash(./scripts/*)", "Bash(npm test*)"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)",
+      "Bash(git push * -f*)", "Bash(git push * +*)",
+      "Bash(git reset --hard*)", "Bash(git clean *)",
+      "Bash(wrangler *)", "Bash(npx wrangler *)",
+      "PowerShell(git push --force*)", "PowerShell(git push -f*)", "PowerShell(git push * --force*)",
+      "PowerShell(git reset --hard*)", "PowerShell(*wrangler*)"
+    ]
+  }
+}
