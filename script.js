@@ -1073,9 +1073,26 @@ function renderStats() {
 }
 
 // --- Share-result text (Daily only) ---
+// The First daily's share artifact (inc-076), in the Wordle shape:
+//   🏛️ Firstdle No. N · X/6
+//   🟩🟩⬛🟩🟩🟩
+//   firstdle.io
 // Spoiler-free by construction: the text contains only the game name, the
-// daily date, the score, and (when > 0) the day streak — never any
-// invention names or years from the day's pairs.
+// puzzle number, the score and the per-round marks — never any invention
+// names or years from the day's pairs. Green for a right round, black
+// for a wrong one (owner decision, Dec 14, 2026: plain green/black
+// only, no close-call colour whatever the pair's gap).
+//
+// Puzzle numbering mirrors the Timeline daily's (days since its start
+// date, #1 = first day). The First daily's epoch is the frozen
+// schedule's first date, 2026-11-21.
+const FIRST_DAILY_START = "2026-11-21";
+
+function firstDailyPuzzleNumber(dateString) {
+  if (typeof dateString !== "string" || dateString < FIRST_DAILY_START) return null;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.floor((parse(dateString) - parse(FIRST_DAILY_START)) / 86400000) + 1;
+}
 // Records one round's outcome for the Daily share text (inc-027).
 // Pure: returns a new array, never mutates its input. The raw value is
 // stored as given; buildOutcomeRow validates that entries are
@@ -1092,19 +1109,42 @@ function recordOutcome(outcomes, wasCorrect) {
 // of exactly totalRounds booleans whose correct count equals the
 // run's score. Anything absent, short, or inconsistent yields ""
 // (no row); marks are never fabricated or padded.
-function buildOutcomeRow(outcomes, scoreValue, totalRounds) {
+// The wrong-round mark defaults to the Timeline share's red square;
+// the First daily passes its black square (inc-076).
+function buildOutcomeRow(outcomes, scoreValue, totalRounds, wrongMark) {
   if (!Array.isArray(outcomes) || outcomes.length !== totalRounds) return "";
   if (!outcomes.every((o) => typeof o === "boolean")) return "";
   if (outcomes.filter((o) => o).length !== scoreValue) return "";
-  return outcomes.map((o) => (o ? "🟩" : "🟥")).join("");
+  return outcomes.map((o) => (o ? "🟩" : (wrongMark || "🟥"))).join("");
 }
 
-function buildShareText(dateString, scoreValue, totalRounds, dayStreak, outcomes) {
-  let text = `Firstdle ${dateString} — ${scoreValue}/${totalRounds}`;
-  if (dayStreak > 0) text += ` · Day streak: ${dayStreak}`;
-  const row = buildOutcomeRow(outcomes, scoreValue, totalRounds);
-  if (row) text += `\n${row}`;
-  return text;
+function buildShareText(dateString, scoreValue, totalRounds, outcomes) {
+  const n = firstDailyPuzzleNumber(dateString);
+  const head = n === null
+    ? `🏛️ Firstdle · ${scoreValue}/${totalRounds}`
+    : `🏛️ Firstdle No. ${n} · ${scoreValue}/${totalRounds}`;
+  const row = buildOutcomeRow(outcomes, scoreValue, totalRounds, "⬛");
+  return head + (row ? `\n${row}` : "") + `\nfirstdle.io`;
+}
+
+// The share's plain-text alternative for screen readers (inc-076):
+// "Firstdle No. 24: 5/6 — missed round 3". Same honesty rule as the
+// mark row — the missed-round detail appears only for a complete,
+// self-consistent outcomes record; otherwise the label is the number
+// and score alone.
+function buildShareLabel(dateString, scoreValue, totalRounds, outcomes) {
+  const n = firstDailyPuzzleNumber(dateString);
+  const head = n === null
+    ? `Firstdle: ${scoreValue}/${totalRounds}`
+    : `Firstdle No. ${n}: ${scoreValue}/${totalRounds}`;
+  if (!buildOutcomeRow(outcomes, scoreValue, totalRounds, "⬛")) return head;
+  const missed = outcomes.map((o, i) => (o ? null : i + 1)).filter((r) => r !== null);
+  if (missed.length === 0) return `${head} — every round right`;
+  if (missed.length === totalRounds) return `${head} — missed every round`;
+  const list = missed.length === 1
+    ? `round ${missed[0]}`
+    : `rounds ${missed.slice(0, -1).join(", ")} and ${missed[missed.length - 1]}`;
+  return `${head} — missed ${list}`;
 }
 
 // Shares or copies the text, in the same injectable style as copyText
@@ -1667,7 +1707,10 @@ function nextRound() {
       runSegmentStartMs = null;
       renderStats(); // keep the start screen's panel current after a Daily run
       document.getElementById("final-day-streak").textContent = endDayStreak > 0 ? `Day streak: ${endDayStreak}` : "";
-      document.getElementById("share-btn").hidden = false;
+      const shareBtn = document.getElementById("share-btn");
+      shareBtn.hidden = false;
+      shareBtn.setAttribute("aria-label",
+        "Share — " + buildShareLabel(dailyDate, score, TOTAL_ROUNDS, dailyOutcomes));
       celebrateStreak(!hadToday && endDayStreak > streakBefore, endDayStreak);
       loadDailyStats(dailyDate, score); // fire-and-forget (inc-057)
     } else {
@@ -1792,7 +1835,7 @@ async function handleShare() {
   if (shareInProgress) return;
   shareInProgress = true;
   try {
-    const text = shareTextWithPercentile(buildShareText(dailyDate, score, TOTAL_ROUNDS, endDayStreak, dailyOutcomes), dailyPercentile);
+    const text = shareTextWithPercentile(buildShareText(dailyDate, score, TOTAL_ROUNDS, dailyOutcomes), dailyPercentile);
     const shareTextEl = document.getElementById("share-text");
     shareTextEl.value = text;
     // navigator.share must be called bound: unbound it throws
@@ -1815,6 +1858,8 @@ async function handleShare() {
       announce("Results copied to clipboard.");
     } else {
       // Fallback: show the text in a selectable textarea for manual copying.
+      shareTextEl.setAttribute("aria-label",
+        buildShareLabel(dailyDate, score, TOTAL_ROUNDS, dailyOutcomes));
       shareTextEl.hidden = false;
       shareTextEl.select();
       document.getElementById("share-status").textContent = "Clipboard unavailable — copy the text below:";
@@ -3125,7 +3170,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

@@ -554,7 +554,7 @@
       imgEntries.length === 224 && imgEntries.every(u => /^img\/[\w.-]+\.webp$/.test(u)) && new Set(imgEntries).size === imgEntries.length &&
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 112,
       `IMG_PRECACHE = ${imgEntries.length} files (112 photos + their 112 cyanotype variants, 2026-12-02 .. 2026-12-09 window, inc-051)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v59)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v60)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -656,8 +656,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v58 must end up with exactly the firstdle-v59
-  // shell (plus the precached exhibit photos) and no v58 cache. ---
+  // populated firstdle-v59 must end up with exactly the firstdle-v60
+  // shell (plus the precached exhibit photos) and no v59 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -715,23 +715,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v58": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v59": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v59") ? [...envH.stores.get("firstdle-v59").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v60") ? [...envH.stores.get("firstdle-v60").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v58 is replaced by exactly the firstdle-v59 shell + precached photos, and an offline shell fetch is served from v59",
-      !namesAfter.includes("firstdle-v58") && namesAfter.includes("firstdle-v59") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v59 is replaced by exactly the firstdle-v60 shell + precached photos, and an offline shell fetch is served from v60",
+      !namesAfter.includes("firstdle-v59") && namesAfter.includes("firstdle-v60") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v59 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v59 network copy, not the seeded v58 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v60 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v60 network copy, not the seeded v59 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -750,7 +750,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v58": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v59": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -763,7 +763,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v59") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v60") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -805,7 +805,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "firstdle-v60": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -822,44 +822,69 @@
       "no sw-kill reference in index.html or script.js; script.js registers only \"sw.js\"");
   }
 
-  // --- Share improvements (inc-027): per-round mark row + Web Share ---
+  // --- Share artifact (inc-076; mark row inc-027): the Wordle shape ---
   {
-    check("Share text without outcomes is the legacy single line (byte-identical format)",
-      buildShareText("2026-11-21", 7, 10, 3) === "Firstdle 2026-11-21 — 7/10 · Day streak: 3" &&
-      buildShareText("2026-11-21", 7, 10, 0) === "Firstdle 2026-11-21 — 7/10",
-      "4-arg calls reproduce the inc-004 format exactly, streak suffix only when > 0");
+    // Numbering epoch: the frozen schedule's first date is No. 1.
+    check("First daily numbering: 2026-11-21 is No. 1, 2026-12-14 is No. 24, before the epoch is null",
+      FIRST_DAILY_START === "2026-11-21" &&
+      firstDailyPuzzleNumber("2026-11-21") === 1 &&
+      firstDailyPuzzleNumber("2026-12-14") === 24 &&
+      firstDailyPuzzleNumber("2026-11-20") === null &&
+      firstDailyPuzzleNumber(undefined) === null,
+      "days since 2026-11-21, +1 — the Timeline daily's numbering rule");
 
-    const mixed = [true, true, false, true, true, true, false, true, false, true]; // 7 correct
-    check("Share mark row: mixed outcomes render one mark per round, in order, under the unchanged first line",
-      buildShareText("2026-11-26", 7, 10, 3, mixed) ===
-        "Firstdle 2026-11-26 — 7/10 · Day streak: 3\n🟩🟩🟥🟩🟩🟩🟥🟩🟥🟩",
-      buildShareText("2026-11-26", 7, 10, 3, mixed).replace("\n", " / "));
-    check("Share mark row: all-correct and all-wrong runs",
-      buildShareText("2026-11-26", 10, 10, 0, Array(10).fill(true)) === "Firstdle 2026-11-26 — 10/10\n" + "🟩".repeat(10) &&
-      buildShareText("2026-11-26", 0, 10, 0, Array(10).fill(false)) === "Firstdle 2026-11-26 — 0/10\n" + "🟥".repeat(10),
-      "10 marks, no streak suffix at streak 0");
+    // The exact artifact, pinned for a known date and result sets.
+    check("Share artifact: exact string for mixed, all-right and all-wrong days (green/black only, no yellow)",
+      buildShareText("2026-12-14", 5, 6, [true, true, false, true, true, true]) ===
+        "🏛️ Firstdle No. 24 · 5/6\n🟩🟩⬛🟩🟩🟩\nfirstdle.io" &&
+      buildShareText("2026-12-14", 6, 6, Array(6).fill(true)) ===
+        "🏛️ Firstdle No. 24 · 6/6\n" + "🟩".repeat(6) + "\nfirstdle.io" &&
+      buildShareText("2026-12-14", 0, 6, Array(6).fill(false)) ===
+        "🏛️ Firstdle No. 24 · 0/6\n" + "⬛".repeat(6) + "\nfirstdle.io" &&
+      !buildShareText("2026-12-14", 3, 6, [true, false, true, false, true, false]).includes("🟨"),
+      "🏛️ Firstdle No. N · X/6 / six squares / firstdle.io — plain green/black per the owner decision");
 
-    check("Share mark row degrades honestly: absent, short, non-boolean, or score-inconsistent outcomes omit the row (never fabricated)",
-      buildShareText("2026-11-26", 3, 10, 0, [true, true, true]) === "Firstdle 2026-11-26 — 3/10" &&
-      buildShareText("2026-11-26", 5, 10, 0, mixed) === "Firstdle 2026-11-26 — 5/10" &&
-      buildShareText("2026-11-26", 7, 10, 0, [true, true, "yes", true, true, true, false, true, false, true]) === "Firstdle 2026-11-26 — 7/10" &&
+    check("Share artifact without a consistent outcomes record omits the row (never fabricated)",
+      buildShareText("2026-12-14", 5, 6) === "🏛️ Firstdle No. 24 · 5/6\nfirstdle.io" &&
+      buildShareText("2026-12-14", 3, 6, [true, true, true]) === "🏛️ Firstdle No. 24 · 3/6\nfirstdle.io" &&
+      buildShareText("2026-12-14", 5, 6, [true, true, "yes", true, true, true]) === "🏛️ Firstdle No. 24 · 5/6\nfirstdle.io" &&
       buildOutcomeRow(undefined, 7, 10) === "" && buildOutcomeRow(null, 7, 10) === "",
-      "short list (3 of 10), mismatched score (row has 7 correct, score says 5), and a non-boolean entry each suppress the row");
+      "absent, short, and non-boolean records each suppress the row; header and domain stand");
+
+    // The Timeline share's row is untouched by the First daily's black
+    // square: the shared builder defaults to red.
+    check("Timeline mark row unchanged: the shared builder still defaults to the red square",
+      buildOutcomeRow([true, false, true], 2, 3) === "🟩🟥🟩" &&
+      buildOutcomeRow([true, false, true], 2, 3, "⬛") === "🟩⬛🟩",
+      "default wrong mark 🟥 (Timeline); explicit ⬛ for the First daily");
+
+    // The screen-reader plain-text alternative.
+    check("Share label: plain-text alternative names the missed rounds, degrading honestly",
+      buildShareLabel("2026-12-14", 5, 6, [true, true, false, true, true, true]) ===
+        "Firstdle No. 24: 5/6 — missed round 3" &&
+      buildShareLabel("2026-12-14", 3, 6, [false, true, false, true, false, true]) ===
+        "Firstdle No. 24: 3/6 — missed rounds 1, 3 and 5" &&
+      buildShareLabel("2026-12-14", 6, 6, Array(6).fill(true)) ===
+        "Firstdle No. 24: 6/6 — every round right" &&
+      buildShareLabel("2026-12-14", 0, 6, Array(6).fill(false)) ===
+        "Firstdle No. 24: 0/6 — missed every round" &&
+      buildShareLabel("2026-12-14", 5, 6) === "Firstdle No. 24: 5/6",
+      "missed rounds named in order; no detail invented without a consistent record");
 
     // Spoiler-free against a real day's pairs, marks included.
     const schedResp3 = await fetch("puzzles.json");
     const sched3 = await schedResp3.json();
     const dayPairs = sched3["2026-11-21"];
     const pattern = [true, false, true, true, false, true, true, false, true, true]; // 7 correct
-    const markedText = buildShareText("2026-11-21", 7, 10, 2, pattern);
+    const markedText = buildShareText("2026-11-21", 7, 10, pattern);
     const leaked = [];
     for (const [a, b] of dayPairs) for (const item of [a, b]) {
       if (markedText.includes(item.name)) leaked.push(item.name);
       if (markedText.includes(String(item.year))) leaked.push(String(item.year));
     }
     check("Share text with mark row is spoiler-free against the day's actual pairs",
-      leaked.length === 0 && markedText.split("\n").length === 2,
-      leaked.length === 0 ? "no pair name or year appears; text is first line + mark row only" : `leaked: ${leaked.join(", ")}`);
+      leaked.length === 0 && markedText.split("\n").length === 3,
+      leaked.length === 0 ? "no pair name or year appears; text is header + mark row + domain only" : `leaked: ${leaked.join(", ")}`);
 
     // recordOutcome: the pure recorder used by the Daily pick handler.
     const start = [];
