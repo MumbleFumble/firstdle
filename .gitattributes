@@ -6,3 +6,5 @@ tasks export-ignore
 tasks/** export-ignore
 reports export-ignore
 reports/** export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
