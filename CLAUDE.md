@@ -75,7 +75,7 @@ You cannot see the rendered site the way the manager pass does. Therefore:
 ## Tests
 
 Run the project suite and quote the actual result in the report:
-`tests.html` (served, opened in a browser — 250/250 at v62, Dec 14) plus
+`tests.html` (served, opened in a browser — 259/259 at v63, Dec 14) plus
 the `scripts/` checks (`test_validate.js`, `validate_dataset.js`,
 `test_stats_worker.mjs`, `check_deploy.js --self-test`,
 `precache_window.js --check`). No browser available ⇒ say so and mark

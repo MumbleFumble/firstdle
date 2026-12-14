@@ -20,7 +20,7 @@
 // caches. Image precaching is best-effort per file: a missing
 // photograph must never fail the shell install.
 
-const CACHE_NAME = "firstdle-v62";
+const CACHE_NAME = "firstdle-v63";
 const SHELL = ["./", "style.css", "gallery-architecture.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json", "fonts/source-serif-4-latin-opsz-normal.woff2", "fonts/source-serif-4-latin-opsz-italic.woff2", "sprites.js", "afterhours.js"];
 // Exhibit photographs for the deploy date + the next 7 days: every
 // photograph the Daily (both schedule segments, merged) and the

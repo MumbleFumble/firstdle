@@ -616,7 +616,7 @@ function currentRunElapsedMs() {
 }
 function persistDailyProgress() {
   if (mode !== "daily" || !dailyProgressActive || !dailyDate) return;
-  saveDailyProgress(window.localStorage, dailyDate, dailyAnswers, currentRunElapsedMs());
+  saveDailyProgress(gameStorage(), dailyDate, dailyAnswers, currentRunElapsedMs());
 }
 // --- Answered-rounds strip (inc-067) ---
 // One settled mini-entry per answered round, in the wall-label idiom:
@@ -813,6 +813,113 @@ function pairsFromFrozen(entries) {
 function getDailyPairs(dateString, schedule) {
   if (schedule && schedule[dateString]) return pairsFromFrozen(schedule[dateString]);
   return generateDailyPairs(dateString);
+}
+
+// --- Guarded game storage (inc-079) ---
+// The game paths reach localStorage only through gameStorage(), so a
+// browser that refuses storage never throws into the middle of a run.
+// Two refusals are handled:
+//  - storage unreadable (site data blocked: even reading
+//    window.localStorage throws) -> an in-memory store for this page
+//    load; play works, nothing persists past the page;
+//  - writes refused (a full quota, a read-only store) -> the real store
+//    stays in use for reads, so every existing record and streak still
+//    shows; a write that fails is kept in a per-page overlay so the run
+//    stays consistent for the rest of the visit (a just-finished Daily
+//    still locks), and is simply not persisted.
+// Keys and record formats are unchanged. One console.warn per page
+// load names the reason; there is no player-facing notice here.
+// Pure functions keep taking `storage` as a parameter; only their
+// callers pass gameStorage().
+const STORAGE_PROBE_KEY = "firstdle.storage-probe";
+let storageWarned = false;
+function warnStorageOnce(reason) {
+  if (storageWarned) return;
+  storageWarned = true;
+  if (typeof console !== "undefined" && console.warn) {
+    console.warn(`Firstdle: browser storage unavailable (${reason}); this visit's progress will not be saved.`);
+  }
+}
+function errorReason(e) {
+  return e && (e.name || e.message) ? String(e.name || e.message) : "unknown error";
+}
+
+// A Storage-shaped in-memory store (getItem/setItem/removeItem/key/length).
+function makeMemoryStorage() {
+  const data = new Map();
+  return {
+    get length() { return data.size; },
+    key(i) { const keys = [...data.keys()]; return i >= 0 && i < keys.length ? keys[i] : null; },
+    getItem(k) { k = String(k); return data.has(k) ? data.get(k) : null; },
+    setItem(k, v) { data.set(String(k), String(v)); },
+    removeItem(k) { data.delete(String(k)); },
+    clear() { data.clear(); }
+  };
+}
+
+// Wrap a readable real store: reads pass through (a read that throws
+// answers null), writes that throw land in the overlay instead.
+function guardStorage(real, onWriteError) {
+  const overlay = new Map();     // keys whose last write failed -> value
+  const removed = new Set();     // keys whose last remove failed
+  const realKeys = () => {
+    const keys = [];
+    try { for (let i = 0; i < real.length; i++) { const k = real.key(i); if (k !== null) keys.push(k); } } catch (_) {}
+    return keys;
+  };
+  const allKeys = () => {
+    const keys = realKeys().filter(k => !removed.has(k));
+    for (const k of overlay.keys()) if (!keys.includes(k)) keys.push(k);
+    return keys;
+  };
+  return {
+    get length() { return allKeys().length; },
+    key(i) { const keys = allKeys(); return i >= 0 && i < keys.length ? keys[i] : null; },
+    getItem(k) {
+      k = String(k);
+      if (overlay.has(k)) return overlay.get(k);
+      if (removed.has(k)) return null;
+      try { return real.getItem(k); } catch (_) { return null; }
+    },
+    setItem(k, v) {
+      k = String(k); v = String(v);
+      try { real.setItem(k, v); overlay.delete(k); removed.delete(k); }
+      catch (e) { overlay.set(k, v); removed.delete(k); if (onWriteError) onWriteError(e); }
+    },
+    removeItem(k) {
+      k = String(k);
+      overlay.delete(k);
+      try { real.removeItem(k); removed.delete(k); }
+      catch (e) { removed.add(k); if (onWriteError) onWriteError(e); }
+    }
+  };
+}
+
+// Decide which store the game uses. getReal returns the real store (or
+// throws, as reading gameStorage() does when site data is blocked).
+// Probes once: a read decides real-vs-memory; a write probe only decides
+// whether to warn (writes are guarded either way).
+function resolveGameStorage(getReal) {
+  let real;
+  try {
+    real = getReal();
+    if (!real || typeof real.getItem !== "function") throw new Error("no localStorage");
+    real.getItem(STORAGE_PROBE_KEY);
+    void real.length;
+  } catch (e) {
+    warnStorageOnce(errorReason(e));
+    return { storage: makeMemoryStorage(), persistent: false };
+  }
+  let writable = true;
+  try { real.setItem(STORAGE_PROBE_KEY, "1"); real.removeItem(STORAGE_PROBE_KEY); }
+  catch (e) { writable = false; warnStorageOnce(errorReason(e)); }
+  return { storage: guardStorage(real, e => warnStorageOnce(errorReason(e))), persistent: writable };
+}
+
+let gameStorageResolved = null;
+function gameStorage() {
+  if (!gameStorageResolved) gameStorageResolved = resolveGameStorage(() => window.localStorage);
+  return gameStorageResolved.storage;
 }
 
 // --- Daily persistence: results + day streak in localStorage ---
@@ -1035,7 +1142,7 @@ function computeDailyStats(storage, todayString) {
 // Fill the start screen's stats panel from computeDailyStats.
 function renderStats() {
   if (!document.getElementById("stats-panel")) return;
-  const stats = computeDailyStats(window.localStorage, getTodayDateString());
+  const stats = computeDailyStats(gameStorage(), getTodayDateString());
   const isEmpty = stats.gamesPlayed === 0;
   document.getElementById("stats-empty").hidden = !isEmpty;
   document.getElementById("stats-body").hidden = isEmpty;
@@ -1697,12 +1804,12 @@ function nextRound() {
       // Streak celebration inputs (inc-036), captured before the save:
       // whether today was already recorded (a replay cannot increase
       // the streak) and the streak ending yesterday.
-      const hadToday = getSavedDailyDates(window.localStorage).includes(dailyDate);
-      const streakBefore = streakEndingOn(window.localStorage, previousDateString(dailyDate));
-      endDayStreak = completeDailyRun(window.localStorage, dailyDate, score);
+      const hadToday = getSavedDailyDates(gameStorage()).includes(dailyDate);
+      const streakBefore = streakEndingOn(gameStorage(), previousDateString(dailyDate));
+      endDayStreak = completeDailyRun(gameStorage(), dailyDate, score);
       // The in-progress record converts (inc-065): the completed
       // record written above is now the day's only record.
-      clearDailyProgress(window.localStorage, dailyDate);
+      clearDailyProgress(gameStorage(), dailyDate);
       dailyProgressActive = false;
       runSegmentStartMs = null;
       renderStats(); // keep the start screen's panel current after a Daily run
@@ -1743,7 +1850,7 @@ function startGame(selectedMode) {
   // Daily lockout guard (inc-044): both entry points (the start
   // screen's Daily button and Play Again) come through here, and a
   // completed daily turns back to the start screen's locked state.
-  if (selectedMode === "daily" && isDailyLocked(window.localStorage, getTodayDateString())) {
+  if (selectedMode === "daily" && isDailyLocked(gameStorage(), getTodayDateString())) {
     showStartScreen(false);
     return;
   }
@@ -1791,8 +1898,8 @@ function startGame(selectedMode) {
       // cleared, today's resumes where it left off. A record with
       // every round answered (the player reloaded on the last reveal,
       // before "See results") completes through the normal path.
-      clearStaleDailyProgress(window.localStorage, dailyDate);
-      const progress = loadDailyProgress(window.localStorage, dailyDate);
+      clearStaleDailyProgress(gameStorage(), dailyDate);
+      const progress = loadDailyProgress(gameStorage(), dailyDate);
       dailyProgressActive = true;
       runSegmentStartMs = Date.now();
       if (progress && progress.answers.length > 0) {
@@ -1876,14 +1983,14 @@ function showStartScreen(moveFocus) {
   // button disables with a plain label and the date line says when
   // the next puzzle arrives. Quiet, no nagging; the other modes
   // stay usable.
-  const lockedToday = isDailyLocked(window.localStorage, todayStr);
+  const lockedToday = isDailyLocked(gameStorage(), todayStr);
   const dailyBtn = document.getElementById("daily-btn");
   dailyBtn.disabled = lockedToday;
   dailyBtn.textContent = lockedToday ? "Done for today" : "Daily Puzzle";
   document.getElementById("daily-date").textContent = lockedToday
     ? "Done for today — next puzzle tomorrow"
     : `Today's puzzle: ${todayStr}`;
-  const dayStreak = loadDayStreak(window.localStorage, todayStr);
+  const dayStreak = loadDayStreak(gameStorage(), todayStr);
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = dayStreak > 0 ? `Day streak: ${dayStreak}` : "";
   streakEl.hidden = dayStreak <= 0;
@@ -2424,7 +2531,7 @@ function renderTimelineHud() {
     }
   }
   tlPrevLives = tlRun.lives;
-  const best = loadTimelineBest(window.localStorage);
+  const best = loadTimelineBest(gameStorage());
   document.getElementById("tl-best").textContent = tlMode === "daily" && tlDaily
     ? `Puzzle #${timelineDailyPuzzleNumber(tlDaily.date)}`
     : best > 0 ? `Best: ${best}` : "";
@@ -2554,7 +2661,7 @@ function dealNextTimelineCard() {
 // unfinished run resumes the same day; a finished one locks.
 function persistTimelineDaily(done) {
   if (tlMode !== "daily" || !tlDaily) return;
-  saveTimelineDailyRecord(window.localStorage, tlDaily.date, {
+  saveTimelineDailyRecord(gameStorage(), tlDaily.date, {
     done: !!done,
     score: tlRun.score,
     lives: tlRun.lives,
@@ -2690,7 +2797,7 @@ function sweepTimelineLine() {
 // The daily end panel (inc-059), shared by the run's end and by
 // re-entering a finished (locked) daily.
 function showDailyEndPanel(rec, reason) {
-  const stats = timelineDailyStats(window.localStorage, tlDaily ? tlDaily.date : getTodayDateString());
+  const stats = timelineDailyStats(gameStorage(), tlDaily ? tlDaily.date : getTodayDateString());
   document.getElementById("tl-end-title").textContent = timelineEndHeading(reason);
   document.getElementById("tl-final-score").textContent = `You placed ${rec.score} of ${TIMELINE_DAILY_CARDS} correctly.`;
   document.getElementById("tl-final-best").textContent = `Daily best: ${stats.best}/${TIMELINE_DAILY_CARDS} · Day streak: ${stats.currentStreak}`;
@@ -2705,8 +2812,8 @@ function showDailyEndPanel(rec, reason) {
 function endTimelineRun(reason) {
   clearWrongGapMark();
   if (tlMode === "daily") persistTimelineDaily(true);
-  const bestBefore = loadTimelineBest(window.localStorage);
-  const best = tlMode === "daily" ? bestBefore : saveTimelineBest(window.localStorage, tlRun.score);
+  const bestBefore = loadTimelineBest(gameStorage());
+  const best = tlMode === "daily" ? bestBefore : saveTimelineBest(gameStorage(), tlRun.score);
   // Reserve the dealt area's exact height before clearing it
   // (inc-059-fix2): the strip no longer jumps up when the panel
   // arrives. Begin clears the reservation again.
@@ -2738,8 +2845,8 @@ function endTimelineRun(reason) {
     // The end summary replaces the last placement's status in the
     // live region (inc-056 stale-status fix) — it never lingers.
     announce(reason === "complete"
-      ? `Timeline complete. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(window.localStorage, tlDaily.date).best : best}.`
-      : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(window.localStorage, tlDaily.date).best : best}.`);
+      ? `Timeline complete. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(gameStorage(), tlDaily.date).best : best}.`
+      : `Out of lives. You placed ${tlRun.score} cards correctly. Best: ${tlMode === "daily" ? timelineDailyStats(gameStorage(), tlDaily.date).best : best}.`);
     document.getElementById(tlMode === "daily" ? "tl-share-btn" : "tl-again-btn").focus({ preventScroll: true });
   };
   const sweepMs = sweepTimelineLine();
@@ -2764,7 +2871,7 @@ function showTimelinePlay() {
 // record line, in the gallery manner.
 function renderTimelineChoice() {
   const date = getTodayDateString();
-  const rec = loadTimelineDailyRecord(window.localStorage, date);
+  const rec = loadTimelineDailyRecord(gameStorage(), date);
   const btn = document.getElementById("tl-daily-btn");
   const state = document.getElementById("tl-daily-state");
   const num = timelineDailyPuzzleNumber(date);
@@ -2781,7 +2888,7 @@ function renderTimelineChoice() {
     btn.disabled = false;
     state.textContent = `Puzzle #${num} is ready.`;
   }
-  const stats = timelineDailyStats(window.localStorage, date);
+  const stats = timelineDailyStats(gameStorage(), date);
   document.getElementById("tl-records").textContent = stats.played > 0
     ? `Daily record — played ${stats.played} · best ${stats.best}/${TIMELINE_DAILY_CARDS} · streak ${stats.currentStreak} (best ${stats.bestStreak})`
     : "";
@@ -2810,7 +2917,7 @@ function beginTimelineDaily(index) {
   tlUpcoming = null;
   tlDealAnimatedFor = null;
   tlPool = pool;
-  const rec = loadTimelineDailyRecord(window.localStorage, date);
+  const rec = loadTimelineDailyRecord(gameStorage(), date);
   document.getElementById("tl-deal").style.minHeight = "";
   document.getElementById("tl-prompt").style.minHeight = "";
   document.getElementById("tl-end").hidden = true;
@@ -3036,7 +3143,7 @@ function resetDailyStats() {
 // screen exactly as it was (the box stays hidden and empty).
 async function loadDailyStats(dateString, scoreValue) {
   resetDailyStats();
-  const stats = await submitDailyStats(window.localStorage, dateString, scoreValue,
+  const stats = await submitDailyStats(gameStorage(), dateString, scoreValue,
     (u, o) => fetchWithTimeout(u, o), STATS_BASE);
   if (!stats) return;
   dailyPercentile = betterThanPercent(stats.counts, scoreValue);
