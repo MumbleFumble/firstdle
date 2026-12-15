@@ -2063,6 +2063,22 @@ function findDatasetItem(item) {
 // hard-coded per item. The winner uses the same rule as the game logic
 // (earlier year wins; dataset years are all distinct).
 // [Adapted from a Claude draft, inc-009 — see report for what changed.]
+// The reveal's margin placard (inc-078): a pair whose years sit within
+// this many years of each other is "close" and gets the short form.
+const MARGIN_CLOSE_YEARS = 10;
+const MARGIN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+// The margin line, in the reveal's placard register. Ordinary pairs
+// state the winner and the exact margin and nothing more; close pairs
+// get the short form ("Four years in it."). A tie — impossible with
+// the shipped dataset, whose years are all distinct — is stated
+// honestly rather than naming a winner.
+function marginLine(correctItem, a, b, gap) {
+  if (gap === 0) return `Nothing in it — both from ${a.year}.`;
+  if (gap <= MARGIN_CLOSE_YEARS) return `${MARGIN_WORDS[gap]} year${gap === 1 ? "" : "s"} in it.`;
+  return `${correctItem.name} came first, by ${gap} years.`;
+}
+
 function buildRevealFacts(pair) {
   const [a, b] = pair;
   const correctItem = a.year < b.year ? a : b;
@@ -2073,7 +2089,7 @@ function buildRevealFacts(pair) {
   return {
     correctItem,
     yearsText: `${a.name}: ${a.year} — ${b.name}: ${b.year}`,
-    gapText: `${correctItem.name} came first, by ${gap} year${gap === 1 ? "" : "s"}.`,
+    gapText: marginLine(correctItem, a, b, gap),
     noteText: yearNote ? `${correctItem.name}: ${yearNote}` : "",
     sourceText: source ? `Source: ${source}` : ""
   };
@@ -3292,7 +3308,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, MARGIN_CLOSE_YEARS };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {

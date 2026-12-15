@@ -125,6 +125,15 @@
     facts1.yearsText.includes("1876") && facts1.yearsText.includes("1879"), facts1.yearsText);
   check("Reveal winner is the earlier item, in either pair order",
     facts1.correctItem.name === "Telephone" && buildRevealFacts([bulb, tel]).correctItem.name === "Telephone");
+  check("Margin placard (inc-078): ordinary, close, threshold-edge and smallest gaps read exactly",
+    buildRevealFacts([tel, INVENTIONS.find(i => i.name === "Television")]).gapText === "Telephone came first, by 51 years." &&
+    facts1.gapText === "Three years in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1910 }]).gapText === "Ten years in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1911 }]).gapText === "Alpha came first, by 11 years." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1901 }]).gapText === "One year in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1900 }]).gapText === "Nothing in it — both from 1900." &&
+    MARGIN_CLOSE_YEARS === 10,
+    "winner + exact margin for ordinary pairs; the spelled-out short form at gap <= 10; a tie stated honestly");
   check("Reveal noteText is the winner's yearNote from the data",
     facts1.noteText === `${tel.name}: ${tel.yearNote}`);
   check("Reveal sourceText is the winner's source from the data",
@@ -564,7 +573,7 @@
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 0 &&
       JSON.stringify(imgEntries) === JSON.stringify([...imgEntries].sort()),
       `IMG_PRECACHE = ${imgEntries.length} colour photos, 0 cyanotypes, all in images.json; window ${windowMatch ? windowMatch[1] + " .. " + windowMatch[2] : "(no Window line)"} (${windowDays} days)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v64)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v66)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -666,8 +675,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v63 must end up with exactly the firstdle-v64
-  // shell (plus the precached exhibit photos) and no v63 cache. ---
+  // populated firstdle-v65 must end up with exactly the firstdle-v66
+  // shell (plus the precached exhibit photos) and no v65 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -725,23 +734,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v63": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v65": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v64") ? [...envH.stores.get("firstdle-v64").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v66") ? [...envH.stores.get("firstdle-v66").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v63 is replaced by exactly the firstdle-v64 shell + precached photos, and an offline shell fetch is served from v64",
-      !namesAfter.includes("firstdle-v63") && namesAfter.includes("firstdle-v64") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v65 is replaced by exactly the firstdle-v66 shell + precached photos, and an offline shell fetch is served from v66",
+      !namesAfter.includes("firstdle-v65") && namesAfter.includes("firstdle-v66") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v64 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v64 network copy, not the seeded v63 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v66 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v66 network copy, not the seeded v65 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -760,7 +769,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v63": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v65": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -773,7 +782,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v64") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v66") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -815,7 +824,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "firstdle-v60": SHELL_KEYS, "firstdle-v61": SHELL_KEYS, "firstdle-v62": SHELL_KEYS, "firstdle-v63": SHELL_KEYS, "firstdle-v64": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "firstdle-v60": SHELL_KEYS, "firstdle-v61": SHELL_KEYS, "firstdle-v62": SHELL_KEYS, "firstdle-v63": SHELL_KEYS, "firstdle-v64": SHELL_KEYS, "firstdle-v65": SHELL_KEYS, "firstdle-v66": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");

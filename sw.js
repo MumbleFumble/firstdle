@@ -20,7 +20,7 @@
 // caches. Image precaching is best-effort per file: a missing
 // photograph must never fail the shell install.
 
-const CACHE_NAME = "firstdle-v64";
+const CACHE_NAME = "firstdle-v66";
 const SHELL = ["./", "style.css", "gallery-architecture.css", "script.js", "puzzles.json", "puzzles-v2.json", "images.json", "fonts/source-serif-4-latin-opsz-normal.woff2", "fonts/source-serif-4-latin-opsz-italic.woff2", "sprites.js", "afterhours.js"];
 // Exhibit photographs for the deploy date + the next 7 days: every
 // photograph the Daily (both schedule segments, merged) and the
@@ -30,9 +30,8 @@ const SHELL = ["./", "style.css", "gallery-architecture.css", "script.js", "puzz
 // image path below. Generated, never hand-edited: before each
 // deploy run `node scripts/precache_window.js <deploy date> --write`
 // (rewrites this Window line and the array) and bump CACHE_NAME.
-// Window: 2026-12-14 .. 2026-12-21 (131 photographs)
+// Window: 2026-12-15 .. 2026-12-22 (134 photographs)
 const IMG_PRECACHE = [
-  "img/3d-printing.webp",
   "img/air-conditioning.webp",
   "img/airplane.webp",
   "img/artificial-satellite.webp",
@@ -45,7 +44,6 @@ const IMG_PRECACHE = [
   "img/barometer.webp",
   "img/bessemer-process.webp",
   "img/bicycle.webp",
-  "img/bitcoin.webp",
   "img/bluetooth.webp",
   "img/braille.webp",
   "img/celluloid.webp",
@@ -61,7 +59,6 @@ const IMG_PRECACHE = [
   "img/dvd.webp",
   "img/dynamic-ram.webp",
   "img/dynamite.webp",
-  "img/electric-battery.webp",
   "img/electromagnet.webp",
   "img/electron-microscope.webp",
   "img/electronic-computer-eniac.webp",
@@ -93,14 +90,17 @@ const IMG_PRECACHE = [
   "img/jet-engine.webp",
   "img/kevlar.webp",
   "img/large-hadron-collider.webp",
+  "img/laser.webp",
   "img/lawn-mower.webp",
   "img/led.webp",
   "img/light-bulb.webp",
   "img/lightning-rod.webp",
+  "img/liquid-fuel-rocket.webp",
   "img/lithium-ion-battery.webp",
   "img/marine-chronometer.webp",
   "img/matches.webp",
   "img/mechanical-calculator.webp",
+  "img/mechanical-reaper.webp",
   "img/microwave-oven.webp",
   "img/mobile-phone.webp",
   "img/movie-camera.webp",
@@ -114,13 +114,15 @@ const IMG_PRECACHE = [
   "img/pacemaker.webp",
   "img/parachute.webp",
   "img/pasteurization.webp",
+  "img/pendulum-clock.webp",
   "img/penicillin.webp",
   "img/personal-computer.webp",
   "img/phonograph.webp",
-  "img/photocopier.webp",
   "img/photography.webp",
+  "img/piano.webp",
   "img/post-it-note.webp",
-  "img/power-loom.webp",
+  "img/pressure-cooker.webp",
+  "img/printing-press.webp",
   "img/quantum-computer.webp",
   "img/radio.webp",
   "img/reusable-rocket.webp",
@@ -138,6 +140,7 @@ const IMG_PRECACHE = [
   "img/steam-engine.webp",
   "img/steam-locomotive.webp",
   "img/steam-turbine.webp",
+  "img/steamboat.webp",
   "img/stethoscope.webp",
   "img/submarine.webp",
   "img/tabulating-machine.webp",

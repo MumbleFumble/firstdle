@@ -14,7 +14,7 @@ end screen simply shows no graph.
 | KV binding name (in the Worker) | `STATS` |
 | Custom domain | `stats.firstdle.io` (Worker custom domain on the firstdle.io zone) |
 | Client base URL | `https://stats.firstdle.io` (the `STATS_BASE` constant in `script.js` — one place to correct if this lands differently) |
-| Endpoints | `POST /submit`, `GET /stats?date=YYYY-MM-DD` |
+| Endpoints | `POST /submit`, `GET /stats?date=YYYY-MM-DD`, `POST /pairs`, `GET /pairstats?date=YYYY-MM-DD` |
 
 ## Deploy steps (manager)
 
@@ -41,6 +41,18 @@ end screen simply shows no graph.
   identifiers, IPs, user agents or timestamps.
 - Validation is strict: a real calendar date in `YYYY-MM-DD` form
   and an integer score 0–6, or the request is a 400 with no write.
+- Per-pair stats (inc-079): `pairs:{YYYY-MM-DD}` →
+  `{"pairs":{"<pairKey>":{"n":N,"correct":C}}}`. A `/pairs`
+  submission must carry exactly 6 entries — each a `pairKey` (the
+  game's two item names sorted, joined by `|`) as a non-empty
+  string of at most 128 characters, a boolean `correct`, and no
+  duplicate keys — or it is a 400 with no write. The same anonymity
+  contract applies: nothing is stored beyond the date key and the
+  aggregate counts. **Keys are validated by shape only.** The
+  worker has no access to the frozen schedule and does not check
+  that a key names a pair actually dealt that day; a well-shaped
+  key for a pair never dealt would be counted. Accepted at this
+  scale, behind the same date window.
 - Date window (review-035, inc-061): submissions and reads are
   accepted only for dates from the stats launch (2026-12-05)
   through tomorrow (UTC); anything outside is a 400 with no
