@@ -30,7 +30,7 @@ TIMELINE_AVOID_FROM used: **2026-12-21** (matches the brief's header, set by the
 
 - From the date, every Daily Timeline sequence changes, because the anchor is drawn from the filtered pool.
 - The filtered pool never drops below `TIMELINE_DAILY_CARDS + 1`, so the fallback in `timelineDailySequence` is never used.
-- Every schedule entry has exactly `TOTAL_ROUNDS` (6) pairs, so `.slice(0, TOTAL_ROUNDS)` changes nothing today. It only guards against future schedules with more pairs.
+- **Correction (reviewer):** an earlier version of this report, repeating the brief, said every schedule entry has exactly `TOTAL_ROUNDS` (6) pairs. That is wrong: the 11 classic-segment days (2026-11-21..2026-12-01) have 10 pairs each. Every date from 2026-12-21 has 6, so `.slice(0, TOTAL_ROUNDS)` changes nothing for any date the fix affects. It guards against longer entries.
 
 ## Verification
 
@@ -70,6 +70,9 @@ TIMELINE_AVOID_FROM used: **2026-12-21** (matches the brief's header, set by the
   - v64 also carries inc-078 and inc-079 if v62/v63 haven't been deployed yet.
   - The precache window is 2026-12-14..21. If you deploy later, regenerate it with `node scripts/precache_window.js <deploy date> --write`.
 - A player whose schedule fetch fails on or after 2026-12-21 gets the no-avoid deal. This is rare, because the files are cached shell files.
+  - The null result is kept for the rest of that page load.
+  - If only one of the two schedule files loads, the avoid set comes from that partial schedule.
+- **Mid-run mismatch (reviewer):** a resumed run takes its remaining cards by index (script.js:2935). So a run started on or after 2026-12-21 under one avoid set and resumed under another gets cards from a different sequence for the rest of that run. This happens if the player later reloads with a good schedule after a failed fetch, or updates from v63 to v64 mid-run. Deploying v64 by 2026-12-19 keeps the v63 case to almost no one.
 - `TIMELINE_AVOID_FROM` must never move earlier. A date that has already been dealt would change mid-day and break resumed runs, which take upcoming cards by index.
 
 ## Noticed, not done
