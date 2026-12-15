@@ -389,7 +389,7 @@ body:has(#game:not([hidden]))::before {
   --pl-l: var(--pl-out); --pl-r: var(--pl-in);
 }
 #choice-b { --pl-l: var(--pl-in); --pl-r: var(--pl-out); }
-@media (max-width: 480px) {             /* stacked: both sides face the edge */
+@media (max-width: 480px) {             /* narrow pair: both pools stay in by the edge */
   .choice, #choice-b { --pl-l: var(--pl-out); --pl-r: var(--pl-out); }
 }
 .choice::before {

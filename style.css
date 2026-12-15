@@ -583,19 +583,40 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
   .card-back .plaque { padding: 10px 16px 8px; }
 }
 
-/* Narrow screens: exhibits hang one above the other; the mat slims,
-   the moulding lightens, the label drops to 48px. */
+/* Narrow screens (inc-081): the two exhibits hang side by side, as on
+   desktop, so both works and their labels are on the first screen of a
+   round. The faces go in flow (as in the desktop block) so a card is
+   exactly as tall as its frame and label; the mat and moulding slim
+   and the label sets smaller, with room for three lines of name. */
 @media (max-width: 480px) {
-  :root { --mat-w: 10px; --frame-w: 7px; }
-  .choices { flex-direction: column; gap: 10px; }
-  .choice { min-height: 80px; width: 100%; }
-  .card-inner { min-height: calc((100vw - 54px) * .75 + 138px); }
+  :root { --mat-w: 6px; --frame-w: 5px; }
+  .choices { flex-direction: row; gap: 4px; align-items: start; }
+  .choice { flex: 1 1 0; min-width: 0; min-height: 80px; }
+  .card-inner { display: grid; height: auto; min-height: 0; }
+  .card-face { position: relative; grid-area: 1 / 1; height: auto; }
+  .plate-area { padding: calc(var(--frame-w) + 5px) calc(var(--frame-w) + 2px) 6px; }
   .hud { gap: 4px 14px; }
-  .plaque { height: 48px; font-size: 1.06rem; margin-top: calc(var(--frame-w) + 12px); }
-  .card-back .plaque { height: auto; min-height: 48px; }
-  .spec-name { font-size: 1.3rem; }
-  .vs { flex-direction: row; font-size: 1.15rem; }
-  .vs::before, .vs::after { width: 44px; height: 1px; }
+  .plaque {
+    height: 64px; font-size: .9rem; line-height: 1.2; padding: 4px 8px 2px;
+    margin-top: calc(var(--frame-w) + 10px); align-items: center;
+  }
+  .accession-line { height: 22px; padding: 1px 8px 0; gap: 4px; font-size: .6rem; letter-spacing: .04em; background-position: 8px 0, 0 0; background-size: calc(100% - 16px) 1px, auto; }
+  .earliest-tag { font-size: .5rem; letter-spacing: .08em; padding: 0 4px; }
+  .card-back .plaque { height: 64px; min-height: 0; gap: 1px; padding: 4px 8px 2px; }
+  .card-back .plaque-name { font-size: .78rem; line-height: 1.15; }
+  .plaque-year { font-size: 1.2rem; }
+  .spec-name { font-size: 1rem; }
+  .spec-window { padding: 8px; gap: 4px; }
+  .spec-claim { font-size: .7rem; -webkit-line-clamp: 2; }
+  .vs { flex: 0 0 22px; flex-direction: column; gap: 6px; font-size: .95rem; margin-top: 18px; align-self: start; }
+  .vs::before, .vs::after { width: 1px; height: 26px; }
+}
+
+/* The narrowest phones (320px): the back label's name sets smaller so
+   the longest names keep two lines above the year (inc-081). */
+@media (max-width: 340px) {
+  .card-back .plaque-name { font-size: .7rem; }
+  .plaque-year { font-size: 1.1rem; }
 }
 
 /* ---------- Gallery II: Timeline ---------- */
