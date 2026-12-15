@@ -896,7 +896,7 @@ function guardStorage(real, onWriteError) {
 }
 
 // Decide which store the game uses. getReal returns the real store (or
-// throws, as reading gameStorage() does when site data is blocked).
+// throws, as reading window.localStorage does when site data is blocked).
 // Probes once: a read decides real-vs-memory; a write probe only decides
 // whether to warn (writes are guarded either way).
 function resolveGameStorage(getReal) {
@@ -2904,12 +2904,7 @@ function beginTimelineDaily(index) {
   const date = getTodayDateString();
   const pool = timelinePool(INVENTIONS, index);
   let avoid = null;
-  try {
-    if (frozenSchedule) {
-      avoid = new Set();
-      for (const pair of getDailyPairs(date, frozenSchedule)) { avoid.add(pair.a.name); avoid.add(pair.b.name); }
-    }
-  } catch (_) { avoid = null; }
+  try { avoid = timelineDailyAvoidSet(date, frozenSchedule); } catch (_) { avoid = null; }
   const sequence = timelineDailySequence(date, pool, avoid);
   if (!sequence) { showTimelineChoice(); return; }
   tlMode = "daily";
@@ -3165,6 +3160,26 @@ const TIMELINE_DAILY_START = "2026-12-06";
 const TIMELINE_DAILY_CARDS = 10;
 const TIMELINE_DAILY_PREFIX = "firstdle.timeline.daily.";
 
+// inc-080: from this date the Daily Timeline leaves out the day's Daily
+// items. Earlier dates keep the sequence they were dealt (the original
+// avoid loop read pair.a on array pairs, always threw, and so never
+// avoided anything). Changing a date that may already have been dealt
+// would break resumed runs, so this date never moves backwards.
+const TIMELINE_AVOID_FROM = "2026-12-21";
+
+// The names the Daily Timeline avoids on a date: the items the Daily
+// serves that day (its first TOTAL_ROUNDS pairs), or null before
+// TIMELINE_AVOID_FROM or without a schedule.
+function timelineDailyAvoidSet(dateString, schedule) {
+  if (!schedule || typeof dateString !== "string" || dateString < TIMELINE_AVOID_FROM) return null;
+  const names = new Set();
+  for (const [a, b] of getDailyPairs(dateString, schedule).slice(0, TOTAL_ROUNDS)) {
+    names.add(a.name);
+    names.add(b.name);
+  }
+  return names;
+}
+
 function timelineDailyKey(dateString) {
   return TIMELINE_DAILY_PREFIX + dateString;
 }
@@ -3277,7 +3292,7 @@ function buildTimelineShareText(dateString, scoreValue, history) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3340,7 +3355,12 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
   });
   document.getElementById("tl-daily-btn").addEventListener("click", () => {
-    if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineDaily(index); });
+    // inc-080: wait for the frozen schedule too, so the avoid list (from
+    // TIMELINE_AVOID_FROM) is the same whether or not the Daily was opened
+    // first. loadFrozenSchedule never rejects; on a failed fetch it gives
+    // null and the run deals without the avoid list.
+    if (tlIndexPromise) Promise.all([tlIndexPromise, loadFrozenSchedule()])
+      .then(([index]) => { setImageIndex(index); beginTimelineDaily(index); });
   });
   document.getElementById("tl-menu-btn").addEventListener("click", () => showTimelineChoice());
   document.getElementById("tl-share-btn").addEventListener("click", () => handleTimelineShare());
