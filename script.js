@@ -3329,7 +3329,7 @@ const CABINET_BANK_ALIASES = {
   "Personal Computer": "pc|home computer", "Integrated Circuit": "microchip|chip|silicon chip", "Liquid-Fuel Rocket": "rocket",
   "Artificial Satellite": "satellite|sputnik", "Vaccination": "vaccine|smallpox vaccine", "Photography": "camera|photograph|photo",
   "Matches": "match|friction match", "Printing Press": "printing|gutenberg press", "Compound Microscope": "microscope",
-  "Magnetic Compass": "compass", "Eyeglasses": "glasses|spectacles", "Pendulum Clock": "clock",
+  "Magnetic Compass": "compass", "Eyeglasses": "glasses|spectacles", "Pendulum Clock": "pendulum",
   "Video Cassette Recorder": "vcr|video recorder", "Audio Cassette": "cassette|cassette tape|tape cassette", "Compact Disc": "cd",
   "Microwave Oven": "microwave", "Air Conditioning": "air conditioner|aircon", "Vacuum Cleaner": "hoover|vacuum",
   "Zipper": "zip|zip fastener", "Velcro": "hook and loop", "Post-it Note": "sticky note|post it|postit",
@@ -3353,11 +3353,11 @@ const CABINET_BANK_ALIASES = {
 const CABINET_EXTRA = [
   ["Wheel", -3500, "the wheel"], ["Writing", -3200, "cuneiform|script"], ["Abacus", -2700, ""], ["Sundial", -1500, "sun dial"],
   ["Archimedes' Screw", -250, "archimedes screw|screw pump"], ["Astrolabe", -150, ""], ["Antikythera Mechanism", -100, "antikythera"],
-  ["Seismometer", 132, "seismoscope"], ["Movable Type", 1040, "moveable type"], ["Windmill", 1185, "post mill"], ["Mechanical Clock", 1300, ""],
+  ["Seismometer", 132, "seismoscope"], ["Movable Type", 1040, "moveable type"], ["Windmill", 1185, "post mill"], ["Mechanical Clock", 1300, "clock"],
   ["Flush Toilet", 1596, "toilet|water closet|loo"], ["Slide Rule", 1622, ""], ["Seed Drill", 1701, ""], ["Flying Shuttle", 1733, ""],
   ["Leyden Jar", 1745, "capacitor"], ["Jigsaw Puzzle", 1767, "jigsaw"], ["Water Frame", 1769, ""], ["Steam Carriage", 1769, "steam car|cugnot"],
   ["Eraser", 1770, "rubber eraser"], ["Toothbrush", 1780, ""], ["Bifocals", 1784, "bifocal glasses"], ["Hydraulic Press", 1795, ""],
-  ["Lithography", 1796, ""], ["Jacquard Loom", 1804, "punched card|punch card"], ["Metronome", 1815, ""], ["Kaleidoscope", 1816, ""],
+  ["Lithography", 1796, ""], ["Optical Telegraph", 1792, "semaphore|semaphore telegraph|chappe telegraph"], ["Jacquard Loom", 1804, "punched card|punch card"], ["Carbon Paper", 1806, ""], ["Metronome", 1815, ""], ["Kaleidoscope", 1816, ""],
   ["Fire Extinguisher", 1818, ""], ["Electric Motor", 1821, "motor"], ["Difference Engine", 1822, "babbage"], ["Portland Cement", 1824, "cement"],
   ["Refrigerator", 1834, "fridge|refrigeration"], ["Combine Harvester", 1835, "combine"], ["Analytical Engine", 1837, ""], ["Morse Code", 1838, "morse"],
   ["Daguerreotype", 1839, ""], ["Postage Stamp", 1840, "stamp|penny black"], ["Rubber Band", 1845, "elastic band"], ["Saxophone", 1846, "sax"],
@@ -3378,12 +3378,12 @@ const CABINET_EXTRA = [
   ["Seaplane", 1910, "floatplane"], ["Cloud Chamber", 1911, ""], ["Stainless Steel", 1913, ""], ["Assembly Line", 1913, "moving assembly line|production line"],
   ["Crossword", 1913, "crossword puzzle"], ["Pop-up Toaster", 1919, ""], ["Polygraph", 1921, "lie detector"], ["Blender", 1922, "liquidiser|liquidizer"],
   ["Loudspeaker", 1925, "speaker|speakers"], ["Magnetic Tape", 1928, "tape recorder|tape"], ["Electric Razor", 1928, "electric shaver|shaver"],
-  ["Sliced Bread", 1928, "bread slicer"], ["Electric Guitar", 1931, ""], ["Cyclotron", 1932, "particle accelerator"], ["Polyethylene", 1933, "polythene"],
+  ["Sliced Bread", 1928, "bread slicer"], ["Electric Guitar", 1931, ""], ["Cyclotron", 1931, "particle accelerator"], ["Polyethylene", 1933, "polythene"],
   ["Radar", 1935, ""], ["Parking Meter", 1935, ""], ["Monopoly", 1935, ""], ["Trampoline", 1936, ""], ["Shopping Cart", 1937, "shopping trolley|trolley|cart"],
   ["Ballpoint Pen", 1938, "biro|ballpoint|pen"], ["Teflon", 1938, "non-stick pan|nonstick"], ["Fluorescent Lamp", 1938, "fluorescent light|strip light"],
   ["Z3 Computer", 1941, "z3|zuse"], ["Polyester", 1941, ""], ["Superglue", 1942, "super glue"], ["Duct Tape", 1942, "gaffer tape"],
   ["Aqualung", 1943, "scuba|scuba gear"], ["Colossus Computer", 1943, "colossus"], ["Slinky", 1945, ""], ["Defibrillator", 1947, ""],
-  ["Remote Control", 1950, "tv remote|remote"], ["Colour Television", 1953, "color television|colour tv|color tv"], ["WD-40", 1953, "wd40"],
+  ["Pyrex", 1915, "borosilicate glass"], ["Remote Control", 1950, "tv remote|remote"], ["Colour Television", 1953, "color television|colour tv|color tv"], ["WD-40", 1953, "wd40"],
   ["Heart-Lung Machine", 1953, "bypass machine"], ["Nuclear Power Station", 1954, "nuclear power plant|nuclear power"], ["Electric Toothbrush", 1954, ""],
   ["Polio Vaccine", 1955, ""], ["Rice Cooker", 1955, ""], ["Hard Disk Drive", 1956, "hard drive|hard disk|hdd"], ["Shipping Container", 1956, "container"],
   ["Fortran", 1957, "programming language"], ["Bubble Wrap", 1957, ""], ["Video Game", 1958, "tennis for two|computer game"], ["Instant Noodles", 1958, "ramen|cup noodles|pot noodle"],
@@ -3501,9 +3501,24 @@ function cabinetPuzzleNumber(dateString) {
   const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
   return Math.floor((parse(dateString) - parse(CABINET_START)) / 86400000) + 1;
 }
+// How many catalogue entries (the anchor itself excluded) fall in each
+// tier for this anchor, in CABINET_TIERS order.
+function cabinetTierCounts(anchor) {
+  const counts = CABINET_TIERS.map(() => 0);
+  for (const e of cabinetCatalogue()) {
+    if (e.name === anchor.name) continue;
+    const g = Math.abs(e.year - anchor.year);
+    counts[CABINET_TIERS.findIndex((t) => g <= t.max)]++;
+  }
+  return counts;
+}
+// Anchors: photographed exhibits from 1700 on with 4+ bank neighbours
+// within 10 years, and at least one answer in every tier, Masterpiece
+// included.
 function cabinetAnchorPool(items) {
   return items.filter((a) => a.year >= 1700 &&
-    items.filter((b) => b !== a && Math.abs(b.year - a.year) <= 10).length >= 4);
+    items.filter((b) => b !== a && Math.abs(b.year - a.year) <= 10).length >= 4 &&
+    cabinetTierCounts(a).every((n) => n > 0));
 }
 // Seven anchors for a date, { anchor } each: photographed exhibits from
 // 1700 on with near neighbours, at least 15 years apart.
@@ -3602,27 +3617,132 @@ function buildCabinetListHTML(round, pickedName) {
     return `<li class="cab-row${o.name === pickedName ? " is-picked" : ""}"><span class="cab-row-name">${escapeHTML(o.name)} <span class="cab-row-year">${formatCabinetYear(o.year)}</span></span><span class="cab-row-gap">${g === 0 ? "same year" : cabinetGapText(o, round.anchor)}</span>${cabinetTagHTML(cabinetTier(g))}<span class="cab-pts">+${formatPoints(cabinetPoints(g))}</span></li>`;
   }).join("");
 }
-// The reveal scale: the anchor in the middle, the answer and the
-// closest catalogue entries within 25 years placed by year.
-function buildCabinetScaleHTML(round, pickedName) {
+// The reveal track (inc-084): a timeline centred on the anchor, one
+// band per tier on each side, widths fixed so every tier is visible.
+// Band edges fall half-way between whole years (1.5, 4.5, 10.5, 30.5).
+const CABINET_TRACK_BANDS = [
+  { to: 1.5, at: 6 }, { to: 4.5, at: 15 }, { to: 10.5, at: 25 }, { to: 30.5, at: 36 }, { to: 6000, at: 46 }
+];
+// Reveal beats (ms): the answer drops onto the anchor, travels to its
+// year, lands; then the tier and points, then the rest of the reveal.
+const CABINET_REVEAL_T = { drop: 420, hold: 160, travel: 1100, stamp: 320, count: 520, rest: 260 };
+// Horizontal position (percent of the track) for a year offset from
+// the anchor: 50 at the anchor, later years to the right.
+function cabinetTrackPos(offset) {
+  const g = Math.abs(offset);
+  let from = 0, at0 = 0, x = CABINET_TRACK_BANDS[CABINET_TRACK_BANDS.length - 1].at;
+  for (const [i, b] of CABINET_TRACK_BANDS.entries()) {
+    if (g <= b.to || i === CABINET_TRACK_BANDS.length - 1) {
+      const f = i === CABINET_TRACK_BANDS.length - 1 ? Math.log(g / from) / Math.log(b.to / from) : (g - from) / (b.to - from);
+      x = at0 + (b.at - at0) * Math.min(1, Math.max(0, f));
+      break;
+    }
+    from = b.to; at0 = b.at;
+  }
+  return Math.round((50 + Math.sign(offset) * x) * 100) / 100;
+}
+// The whole-year offset at a track position: the inverse of
+// cabinetTrackPos, so the year shown matches where the marker is.
+function cabinetTrackOffset(pos) {
+  const side = Math.sign(pos - 50);
+  if (!side) return 0;
+  let lo = 0, hi = 6000;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (Math.abs(cabinetTrackPos(mid) - 50) < Math.abs(pos - 50)) lo = mid; else hi = mid;
+  }
+  return side * Math.round(hi);
+}
+function cabinetTrackHTML(round, pickedName) {
   const a = round.anchor.year;
   const picked = cabinetFind(pickedName);
-  const shown = cabinetClosest(round, 3).filter((e) => e.name !== pickedName);
-  shown.push(picked);
-  const inRange = shown.filter((o) => Math.abs(o.year - a) <= 25);
-  const half = Math.max(5, ...inRange.map((o) => Math.abs(o.year - a))) + 1;
-  const pos = (y) => (50 + ((y - a) / half) * 45).toFixed(1) + "%";
-  const sorted = [...inRange].sort((x, y) => x.year - y.year);
-  const ticks = sorted.map((o, i) => {
-    const cls = `cab-tick ${i % 2 ? "is-low" : "is-high"}${o.name === pickedName ? " is-picked" : ""}`;
-    return `<span class="${cls}" style="left:${pos(o.year)}"><span class="cab-tick-year">${o.year}</span><span class="cab-dot"></span></span>`;
-  }).join("");
-  const offLine = Math.abs(picked.year - a) > 25
-    ? `<p class="cab-off">Your answer is off the scale: ${escapeHTML(picked.name)} ${formatCabinetYear(picked.year)}</p>` : "";
-  return `<div class="cab-scale" aria-hidden="true"><span class="cab-axis"></span><span class="cab-anchor-mark" style="left:50%"><span class="cab-anchor-year">${escapeHTML(round.anchor.name)} ${a}</span></span>${ticks}<span class="cab-edge cab-edge-l">${a - half}</span><span class="cab-edge cab-edge-r">${a + half}</span></div>${offLine}`;
+  const off = picked.year - a;
+  const tier = cabinetTier(Math.abs(off));
+  const pos = cabinetTrackPos(off);
+  const zones = [];
+  CABINET_TRACK_BANDS.forEach((b, i) => {
+    const inner = i === 0 ? 0 : CABINET_TRACK_BANDS[i - 1].at;
+    const id = CABINET_TIERS[i].id;
+    const hit = id === tier.id;
+    if (i === 0) zones.push(`<span class="cab-zone z-${id}${hit ? " is-hit" : ""}" style="left:${50 - b.at}%;width:${2 * b.at}%"></span>`);
+    else for (const side of [-1, 1]) {
+      const hitSide = hit && Math.sign(off) === side;
+      zones.push(`<span class="cab-zone z-${id}${hitSide ? " is-hit" : ""}" style="left:${side < 0 ? 50 - b.at : 50 + inner}%;width:${b.at - inner}%"></span>`);
+    }
+  });
+  const edges = [1, 4, 10, 30].flatMap((g) => [-g, g]).map((g) =>
+    `<span class="cab-edge-year" style="left:${cabinetTrackPos(g + Math.sign(g) * .5)}%">${a + g}</span>`).join("");
+  const ghosts = cabinetClosest(round, 3).filter((e) => e.name !== pickedName).map((e) =>
+    `<span class="cab-ghost" style="left:${cabinetTrackPos(e.year - a)}%" title="${escapeHTML(e.name)} ${formatCabinetYear(e.year)}"></span>`).join("");
+  const align = pos < 18 ? "is-left" : pos > 82 ? "is-right" : "";
+  return `<div class="cab-track" data-pos="${pos}" data-from="${a}" data-to="${picked.year}">` +
+    `<div class="cab-rail" aria-hidden="true">${zones.join("")}<span class="cab-rail-line"></span>${ghosts}` +
+    `<span class="cab-pin"><span class="cab-pin-label">${escapeHTML(round.anchor.name)} ${a}</span></span>${edges}` +
+    `<span class="cab-runner" style="--x:${pos - 50}%"><span class="cab-token ${align}"><span class="cab-token-name">${escapeHTML(picked.name)}</span>` +
+    `<span class="cab-token-year">${formatCabinetYear(picked.year)}</span></span><span class="cab-dot-big"></span></span></div>` +
+    `<p class="cab-landing">${cabinetTagHTML(tier)} <span class="cab-landing-pts">+${formatPoints(cabinetPoints(Math.abs(off)))}</span></p></div>`;
+}
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+// Plays the reveal on a track built by cabinetTrackHTML. With motion
+// reduced (or no animation frames) it shows the end state at once.
+// Calls done() when everything is shown. Returns a cancel function.
+function playCabinetReveal(track, points, scoreFrom, done) {
+  const T = CABINET_REVEAL_T;
+  const reduced = document.documentElement.getAttribute("data-motion") === "reduced" || typeof requestAnimationFrame !== "function";
+  const runner = track.querySelector(".cab-runner");
+  const yearEl = track.querySelector(".cab-token-year");
+  const ptsEl = track.querySelector(".cab-landing-pts");
+  const scoreEl = document.getElementById("cab-score");
+  const from = Number(track.dataset.from), to = Number(track.dataset.to);
+  const dx = Number(track.dataset.pos) - 50;
+  const finish = () => {
+    track.classList.add("is-dropped", "is-landed", "is-scored");
+    runner.style.transform = `translateX(${dx}%)`;
+    yearEl.textContent = formatCabinetYear(to);
+    ptsEl.textContent = `+${formatPoints(points)}`;
+    if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + points)}`;
+    done();
+  };
+  if (reduced) { finish(); return () => {}; }
+  let cancelled = false, raf = 0;
+  const timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(() => { if (!cancelled) fn(); }, ms));
+  if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom)}`;
+  runner.style.transform = "translateX(0%)";
+  yearEl.textContent = formatCabinetYear(from);
+  ptsEl.textContent = "+0";
+  track.classList.add("is-playing");
+  requestAnimationFrame(() => track.classList.add("is-dropped"));
+  const tween = (ms, step, then) => {
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (cancelled) return;
+      const t = Math.min(1, (now - t0) / ms);
+      step(t);
+      if (t < 1) raf = requestAnimationFrame(frame); else then();
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  later(T.drop + T.hold, () => tween(T.travel, (t) => {
+    const e = easeOutCubic(t);
+    runner.style.transform = `translateX(${(dx * e).toFixed(2)}%)`;
+    yearEl.textContent = formatCabinetYear(t === 1 ? to : from + cabinetTrackOffset(50 + dx * e));
+  }, () => {
+    track.classList.add("is-landed");
+    later(T.stamp, () => {
+      track.classList.add("is-scored");
+      tween(T.count, (t) => {
+        const p = Math.round(points * easeOutCubic(t));
+        ptsEl.textContent = `+${formatPoints(p)}`;
+        if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + p)}`;
+      }, () => later(T.rest, () => { track.classList.remove("is-playing"); done(); }));
+    });
+  }));
+  return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); finish(); };
 }
 
 let cabDate = null, cabRounds = null, cabPicks = [];
+let cabRevealCancel = null;
 
 function cabinetStorage() { return gameStorage(); }
 
@@ -3694,6 +3814,7 @@ function submitCabinetAnswer(typed) {
     document.getElementById("cab-input").focus();
     return;
   }
+  const scoreBefore = cabinetTotal(scoreCabinetPicks(cabRounds, cabPicks));
   cabPicks = [...cabPicks, entry.name];
   saveCabinetPicks(cabinetStorage(), cabDate, cabPicks);
   const res = scoreCabinetPicks(cabRounds, cabPicks)[cabPicks.length - 1];
@@ -3702,24 +3823,38 @@ function submitCabinetAnswer(typed) {
   document.getElementById("cab-form").hidden = true;
   document.getElementById("cab-suggest").hidden = true;
   document.getElementById("cab-anchor").innerHTML = cabinetCardHTML(r.anchor, true);
-  document.getElementById("cab-answer").innerHTML = cabinetCardHTML(entry, true);
   const best = cabinetClosest(r, 1)[0];
   const bestGap = Math.abs(best.year - r.anchor.year);
   const bestLine = res.gap <= bestGap ? "Nobody can beat that." : `Closest in the catalogue: ${best.name}, ${formatCabinetYear(best.year)}.`;
   const readAs = cabinetNorm(typed) !== cabinetNorm(entry.name) && !entry.labels.includes(cabinetNorm(typed))
     ? `<span class="cab-best">Read as ${escapeHTML(entry.name)}.</span><br>` : "";
   document.getElementById("cab-verdict").innerHTML =
-    `${readAs}${cabinetTagHTML(res.tier)} <strong>${escapeHTML(entry.name)}, ${formatCabinetYear(entry.year)}</strong> · ${cabinetGapText(entry, r.anchor)} ${escapeHTML(r.anchor.name)}. <strong>+${formatPoints(res.points)}</strong><br><span class="cab-best">${escapeHTML(bestLine)}</span>`;
-  document.getElementById("cab-scale-wrap").innerHTML = buildCabinetScaleHTML(r, entry.name);
+    `${readAs}<strong>${escapeHTML(entry.name)}, ${formatCabinetYear(entry.year)}</strong> · ${cabinetGapText(entry, r.anchor)} ${escapeHTML(r.anchor.name)}.<br><span class="cab-best">${escapeHTML(bestLine)}</span>`;
+  const wrap = document.getElementById("cab-scale-wrap");
+  wrap.innerHTML = cabinetTrackHTML(r, entry.name);
   document.getElementById("cab-list").innerHTML = buildCabinetListHTML(r, entry.name);
-  document.getElementById("cab-next").textContent = cabPicks.length >= CABINET_ROUNDS ? "See your cabinet" : "Next round";
-  document.getElementById("cab-reveal").hidden = false;
+  const next = document.getElementById("cab-next");
+  next.textContent = cabPicks.length >= CABINET_ROUNDS ? "See your cabinet" : "Next round";
+  const reveal = document.getElementById("cab-reveal");
+  reveal.classList.remove("is-done");
+  reveal.hidden = false;
+  const track = wrap.querySelector(".cab-track");
   const sr = document.getElementById("sr-status");
-  if (sr) sr.textContent = `${entry.name}, ${formatCabinetYear(entry.year)}: ${cabinetGapText(entry, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
-  document.getElementById("cab-next").focus();
+  const finish = () => {
+    cabRevealCancel = null;
+    track.removeEventListener("click", skip);
+    document.getElementById("cab-answer").innerHTML = cabinetCardHTML(entry, true);
+    reveal.classList.add("is-done");
+    if (sr) sr.textContent = `${entry.name}, ${formatCabinetYear(entry.year)}: ${cabinetGapText(entry, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
+    next.focus();
+  };
+  const skip = () => { if (cabRevealCancel) cabRevealCancel(); };
+  track.addEventListener("click", skip);
+  cabRevealCancel = playCabinetReveal(track, res.points, scoreBefore, finish);
 }
 
 function nextCabinet() {
+  if (cabRevealCancel) cabRevealCancel();
   if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
   else { showCabinetRound(); document.getElementById("cab-input").focus(); }
 }
@@ -3756,7 +3891,7 @@ async function handleCabinetShare() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, CABINET_ROUNDS, CABINET_MAX, CABINET_START, CABINET_PREFIX, CABINET_TIERS, CABINET_RANKS, CABINET_BANK_ALIASES, CABINET_EXTRA, cabinetNorm, cabinetCatalogue, cabinetFind, editDistance, cabinetResolve, cabinetSuggest, formatCabinetYear, cabinetRefusal, cabinetClosest, cabinetPoints, cabinetTier, cabinetRank, formatPoints, cabinetPuzzleNumber, cabinetAnchorPool, generateCabinet, cabinetKey, saveCabinetPicks, loadCabinetPicks, scoreCabinetPicks, cabinetTotal, buildCabinetShareText, cabinetGapText, buildCabinetScaleHTML, buildCabinetListHTML };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, CABINET_ROUNDS, CABINET_MAX, CABINET_START, CABINET_PREFIX, CABINET_TIERS, CABINET_RANKS, CABINET_BANK_ALIASES, CABINET_EXTRA, cabinetNorm, cabinetCatalogue, cabinetFind, editDistance, cabinetResolve, cabinetSuggest, formatCabinetYear, cabinetRefusal, cabinetClosest, cabinetPoints, cabinetTier, cabinetRank, formatPoints, cabinetPuzzleNumber, cabinetTierCounts, cabinetAnchorPool, generateCabinet, cabinetKey, saveCabinetPicks, loadCabinetPicks, scoreCabinetPicks, cabinetTotal, buildCabinetShareText, cabinetGapText, cabinetTrackPos, cabinetTrackOffset, cabinetTrackHTML, CABINET_TRACK_BANDS, CABINET_REVEAL_T, buildCabinetListHTML };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3827,6 +3962,7 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
   });
   document.getElementById("cab-share-btn").addEventListener("click", () => handleCabinetShare());
   document.getElementById("cab-quit-btn").addEventListener("click", () => {
+    if (cabRevealCancel) cabRevealCancel();
     showStartScreen(true);
     const sr = document.getElementById("sr-status");
     if (sr) sr.textContent = "";

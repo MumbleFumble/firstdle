@@ -2257,10 +2257,38 @@
         listNames.join(" | "));
       const near = cabinetClosest(rL, 1)[0];
       const listNear = buildCabinetListHTML(rL, near.name);
-      const scaleFar = buildCabinetScaleHTML(rL, far.name), scaleNear = buildCabinetScaleHTML(rL, near.name);
-      check("Cabinet: a near answer sits in the list once and on the scale; a far one gets the off-scale line",
-        (listNear.match(/<li class="cab-row/g) || []).length === 5 && scaleNear.includes("is-picked") && !scaleNear.includes("cab-off") &&
-        scaleFar.includes("cab-off") && !scaleFar.includes("is-picked"));
+      check("Cabinet: a near answer sits in the list once",
+        (listNear.match(/<li class="cab-row/g) || []).length === 5 && (listNear.match(/is-picked/g) || []).length === 1);
+
+      // Reveal track: fixed-width tier bands either side of the anchor.
+      const P = cabinetTrackPos;
+      const offs = Array.from({ length: 1201 }, (_, i) => i - 600);
+      check("Cabinet: track puts the anchor at 50%, later years right, mirror-symmetric, never past 4%-96%, never moving backwards",
+        P(0) === 50 && P(5) > 50 && P(-5) < 50 && offs.every(o => Math.abs((P(o) - 50) + (P(-o) - 50)) < 0.011) &&
+        offs.every(o => P(o) >= 4 && P(o) <= 96) && offs.every((o, i) => i === 0 || P(o) >= P(offs[i - 1])),
+        [0, 1, 2, 4, 5, 10, 11, 30, 31, 100, 600].map(g => `${g}:${P(g)}`).join(" "));
+      const bandOf = x => CABINET_TRACK_BANDS.findIndex(b => Math.abs(x - 50) <= b.at + 1e-9);
+      check("Cabinet: on the track every whole-year gap sits inside its own tier's band",
+        Array.from({ length: 200 }, (_, g) => g).every(g => bandOf(P(g)) === CABINET_TIERS.findIndex(t => g <= t.max) && bandOf(P(-g)) === bandOf(P(g))));
+      const trFar = cabinetTrackHTML(rL, far.name), trNear = cabinetTrackHTML(rL, near.name);
+      const gapNear = Math.abs(near.year - rL.anchor.year);
+      check("Cabinet: track marks exactly the zone the answer lands in, carries its position, tier and points",
+        (trFar.match(/is-hit/g) || []).length === 1 && trFar.includes("z-storage is-hit") &&
+        (trNear.match(/is-hit/g) || []).length === 1 && trNear.includes(`z-${cabinetTier(gapNear).id} is-hit`) &&
+        trNear.includes(`data-pos="${P(near.year - rL.anchor.year)}"`) && trNear.includes(`+${formatPoints(cabinetPoints(gapNear))}<`) &&
+        trFar.includes(`>${escapeHTML(far.name)}<`));
+      const T = CABINET_REVEAL_T;
+      const totalMs = T.drop + T.hold + T.travel + T.stamp + T.count + T.rest;
+      check("Cabinet: the reveal plays in about 2-3.5 seconds (drop, travel, stamp, count)",
+        totalMs >= 2000 && totalMs <= 3500 && T.travel >= 800, `${totalMs} ms`);
+
+      let thin = [];
+      for (let i = 0; i < 365; i++) {
+        const d = getTodayDateString(new Date(2026, 11, 16 + i));
+        generateCabinet(d).forEach(r => { if (!cabinetTierCounts(r.anchor).every(n => n > 0)) thin.push(`${d} ${r.anchor.name}`); });
+      }
+      check("Cabinet: every anchor on 365 days has at least one catalogue answer in each of the five tiers",
+        thin.length === 0, thin.slice(0, 3).join(", "));
 
       const idx = await (await fetch("index.html")).text();
       check("Cabinet: start screen has a Cabinet button; the room has a typing box, suggestions, a hint line and no six-option grid",
