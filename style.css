@@ -997,6 +997,14 @@ button.cab-option:hover .tl-label { background: var(--surface); }
 .cab-tick.is-picked .cab-tick-year { color: var(--accent-ink); font-weight: 600; }
 .cab-edge { position: absolute; top: 62px; font-family: var(--display); font-size: .72rem; color: var(--ink-soft); }
 .cab-edge-l { left: 4%; } .cab-edge-r { right: 4%; }
+.cab-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.cab-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name tag pts" "gap tag pts"; column-gap: 10px; align-items: center; padding: 6px 10px; background: var(--label); box-shadow: 0 0 0 1px var(--label-edge); font-family: var(--display); }
+.cab-row.is-picked { box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
+.cab-row-name { grid-area: name; font-weight: 600; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cab-row-year { font-weight: 400; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.cab-row-gap { grid-area: gap; font-size: .8rem; color: var(--ink-soft); }
+.cab-row .cab-tag { grid-area: tag; }
+.cab-row .cab-pts { grid-area: pts; min-width: 3.2em; text-align: right; }
 .cab-off { margin: 4px 0 14px; font-family: var(--display); font-size: .86rem; color: var(--ink-soft); }
 #cab-end { max-width: 600px; margin: 0 auto; padding: 8px 0 0; }
 .cab-rank-lead { margin: 0; color: var(--ink-soft); font-family: var(--display); }

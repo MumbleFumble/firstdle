@@ -2203,6 +2203,13 @@
       check("Cabinet: no share for an unfinished day; no number before CABINET_START",
         buildCabinetShareText("2026-12-20", res.slice(0, 6)) === "" && cabinetPuzzleNumber("2026-12-01") === null && cabinetPuzzleNumber(CABINET_START) === 1);
       check("Cabinet: formatPoints groups thousands", formatPoints(3499) === "3,499" && formatPoints(7000) === "7,000" && formatPoints(882) === "882");
+      const rL = generateCabinet("2026-12-20")[0];
+      const listHTML = buildCabinetListHTML(rL, rL.options[3].name);
+      const listNames = [...listHTML.matchAll(/class="cab-row-name">([^<]+) </g)].map(m => m[1].replace(/&amp;/g, "&"));
+      const byGap = [...rL.options].sort((x, y) => Math.abs(x.year - rL.anchor.year) - Math.abs(y.year - rL.anchor.year)).map(o => o.name);
+      check("Cabinet: the reveal lists all six options closest first, the pick marked",
+        JSON.stringify(listNames) === JSON.stringify(byGap) && (listHTML.match(/is-picked/g) || []).length === 1 && listHTML.includes(">+1,000<") === byGap.some(n => Math.abs(rL.options.find(o => o.name === n).year - rL.anchor.year) <= 1),
+        listNames.join(" | "));
       const idx = await (await fetch("index.html")).text();
       check("Cabinet: start screen has a Cabinet button and the page has the Cabinet room",
         idx.includes('id="cabinet-btn"') && idx.includes('id="cabinet-screen"') && idx.includes('id="cab-options"') && idx.includes('id="cab-share-btn"'));

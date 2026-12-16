@@ -1,8 +1,8 @@
 # Report: inc-082 — Cabinet, a new daily mode (game and share)
 
 Status: DONE (visual verification outstanding)
-Commit: e28614a (branch: inc-082-cabinet)
-Suite: tests.html 277/277 passing (headless Chrome, stats.firstdle.io blocked);
+Commit: FIXHASH (branch: inc-082-cabinet; first pass e28614a)
+Suite: tests.html 278/278 passing (headless Chrome, stats.firstdle.io blocked);
 scripts: test_validate PASSED, validate_dataset 12/12, test_stats_worker ALL PASS,
 check_deploy --self-test ALL PASS, precache_window --check PASS.
 
@@ -26,7 +26,10 @@ check_deploy --self-test ALL PASS, precache_window --check PASS.
   Start screen: the right-hand label now reads "Galleries II · III" with
   Cabinet under Timeline (desktop) or beside it (phone).
 - `sw.js`: `CACHE_NAME` firstdle-v66 (v65 is inc-081's). No SHELL change.
-- `tests.html`: 13 Cabinet assertions; the three cache-version tests
+- Review fix (reviewer FAIL on e28614a): the reveal now lists all six
+  options closest first (`buildCabinetListHTML`, `#cab-list`), each with
+  year, years before/after, tier and points, the pick outlined.
+- `tests.html`: 14 Cabinet assertions; the three cache-version tests
   moved from v64 to v66 (as inc-081 did for v65).
 
 ## Verification
