@@ -1999,6 +1999,8 @@ function showStartScreen(moveFocus) {
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
   document.getElementById("timeline-screen").hidden = true;
+  const cabScreen = document.getElementById("cabinet-screen");
+  if (cabScreen) cabScreen.hidden = true;
   // Returning via Change Mode: put focus on the title so keyboard/screen-
   // reader users land at the top of the screen they chose. Not done on
   // initial page load (no autofocus).
@@ -3291,8 +3293,275 @@ function buildTimelineShareText(dateString, scoreValue, history) {
   return `Firstdle Timeline #${n} · ${scoreValue}/${TIMELINE_DAILY_CARDS}` + (row ? `\n${row}` : "") + `\nfirstdle.io`;
 }
 
+// --- Cabinet (inc-082): a daily where each round names an invention
+// (year hidden) and the player picks, from six photographed
+// inventions, the one made closest in date. Points fall smoothly with
+// the years off; each pick gets a museum tier and the day a rank.
+// Same seven rounds for everyone on a date; picks persist per date.
+const CABINET_ROUNDS = 7;
+const CABINET_OPTIONS = 6;
+const CABINET_MAX = CABINET_ROUNDS * 1000;
+// Date of Cabinet No. 1 — set by the owner before the first deploy.
+const CABINET_START = "2026-12-16";
+const CABINET_PREFIX = "firstdle.cabinet.";
+const CABINET_ANCHOR_GAP = 15;
+const CABINET_TIERS = [
+  { id: "masterpiece", name: "Masterpiece", max: 1 },
+  { id: "gallery", name: "Same Gallery", max: 4 },
+  { id: "wing", name: "Same Wing", max: 10 },
+  { id: "giftshop", name: "Gift Shop", max: 30 },
+  { id: "storage", name: "Lost in Storage", max: Infinity }
+];
+const CABINET_RANKS = [
+  { name: "Visitor", below: 1500 },
+  { name: "Docent", below: 3000 },
+  { name: "Curator", below: 4500 },
+  { name: "Keeper", below: 6000 },
+  { name: "Director", below: Infinity }
+];
+
+function cabinetPoints(gap) {
+  const g = Math.max(1, Math.abs(Math.round(gap)));
+  return Math.round(1000 * Math.exp(-(g - 1) / 8));
+}
+function cabinetTier(gap) {
+  const g = Math.abs(gap);
+  return CABINET_TIERS.find((t) => g <= t.max);
+}
+function cabinetRank(total) {
+  return CABINET_RANKS.find((r) => total < r.below).name;
+}
+function formatPoints(n) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function cabinetPuzzleNumber(dateString) {
+  if (typeof dateString !== "string" || dateString < CABINET_START) return null;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.floor((parse(dateString) - parse(CABINET_START)) / 86400000) + 1;
+}
+function cabinetAnchorPool(items) {
+  return items.filter((a) => a.year >= 1700 &&
+    items.filter((b) => b !== a && Math.abs(b.year - a.year) <= 10).length >= 4);
+}
+
+// Seven rounds for a date: { anchor, options[6] } with dataset items.
+// Options: two within 6 years, two at 7-20, two at 21-150; the closest
+// is unique; no item twice in a day; shuffled with the same RNG.
+function generateCabinet(dateString) {
+  const rng = mulberry32(seedFromDate("cabinet:" + dateString));
+  const take = (arr) => arr.splice(Math.floor(rng() * arr.length), 1)[0];
+  const eligible = cabinetAnchorPool(INVENTIONS);
+  const used = new Set();
+  const rounds = [];
+  for (let tries = 0; rounds.length < CABINET_ROUNDS && tries < 400; tries++) {
+    const pool = eligible.filter((a) => !used.has(a.name) &&
+      rounds.every((r) => Math.abs(r.anchor.year - a.year) >= CABINET_ANCHOR_GAP));
+    if (pool.length === 0) break;
+    const anchor = pool[Math.floor(rng() * pool.length)];
+    const gap = (b) => Math.abs(b.year - anchor.year);
+    const free = INVENTIONS.filter((b) => b !== anchor && !used.has(b.name));
+    const near = free.filter((b) => gap(b) <= 6);
+    const mid = free.filter((b) => gap(b) >= 7 && gap(b) <= 20);
+    const far = free.filter((b) => gap(b) >= 21 && gap(b) <= 150);
+    if (near.length < 2 || mid.length < 2 || far.length < 2) continue;
+    const options = [take(near), take(near), take(mid), take(mid), take(far), take(far)];
+    const gaps = options.map(gap).sort((x, y) => x - y);
+    if (gaps[0] === gaps[1]) continue;
+    for (let i = options.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [options[i], options[j]] = [options[j], options[i]];
+    }
+    used.add(anchor.name);
+    options.forEach((o) => used.add(o.name));
+    rounds.push({ anchor, options });
+  }
+  return rounds;
+}
+
+function cabinetKey(dateString) {
+  return CABINET_PREFIX + dateString;
+}
+function saveCabinetPicks(storage, dateString, picks) {
+  try { storage.setItem(cabinetKey(dateString), JSON.stringify({ v: 1, picks })); } catch (_) {}
+}
+// Picks stored for the date, validated against that date's rounds:
+// stops at the first entry that is not one of its round's options.
+function loadCabinetPicks(storage, dateString, rounds) {
+  let rec = null;
+  try { rec = JSON.parse(storage.getItem(cabinetKey(dateString))); } catch (_) { rec = null; }
+  if (!rec || !Array.isArray(rec.picks)) return [];
+  const out = [];
+  for (let i = 0; i < rec.picks.length && i < rounds.length; i++) {
+    if (!rounds[i].options.some((o) => o.name === rec.picks[i])) break;
+    out.push(rec.picks[i]);
+  }
+  return out;
+}
+// One result per answered round: the picked item, years off, points, tier.
+function scoreCabinetPicks(rounds, picks) {
+  return picks.map((name, i) => {
+    const r = rounds[i];
+    const item = r.options.find((o) => o.name === name);
+    const gap = Math.abs(item.year - r.anchor.year);
+    return { item, anchor: r.anchor, gap, points: cabinetPoints(gap), tier: cabinetTier(gap) };
+  });
+}
+function cabinetTotal(results) {
+  return results.reduce((s, r) => s + r.points, 0);
+}
+// Spoiler-free share: number, score, rank, one square per round
+// (green within 10 years, black otherwise). No names, no years.
+function buildCabinetShareText(dateString, results) {
+  if (!Array.isArray(results) || results.length !== CABINET_ROUNDS) return "";
+  const n = cabinetPuzzleNumber(dateString);
+  const total = cabinetTotal(results);
+  const head = n === null ? "Firstdle Cabinet" : `Firstdle Cabinet No. ${n}`;
+  const squares = results.map((r) => (r.gap <= 10 ? "🟩" : "⬛")).join("");
+  return `${head}\n${formatPoints(total)} / ${formatPoints(CABINET_MAX)} · ${cabinetRank(total)}\n${squares}\nfirstdle.io`;
+}
+function cabinetDateLabel(dateString) {
+  const [y, m, d] = dateString.split("-").map(Number);
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${d} ${months[m - 1]} ${y}`;
+}
+function cabinetGapText(item, anchor) {
+  const g = Math.abs(item.year - anchor.year);
+  return `${g} ${g === 1 ? "year" : "years"} ${item.year > anchor.year ? "after" : "before"}`;
+}
+function cabinetTagHTML(tier) {
+  return `<span class="cab-tag tier-${tier.id}">${escapeHTML(tier.name)}</span>`;
+}
+// The reveal scale: the anchor in the middle, options within 25 years
+// placed by year; the rest named as off the scale.
+function buildCabinetScaleHTML(round, pickedName) {
+  const a = round.anchor.year;
+  const inRange = round.options.filter((o) => Math.abs(o.year - a) <= 25);
+  const off = round.options.filter((o) => Math.abs(o.year - a) > 25).sort((x, y) => x.year - y.year);
+  const half = Math.max(5, ...inRange.map((o) => Math.abs(o.year - a))) + 1;
+  const pos = (y) => (50 + ((y - a) / half) * 45).toFixed(1) + "%";
+  const sorted = [...inRange].sort((x, y) => x.year - y.year);
+  const ticks = sorted.map((o, i) => {
+    const cls = `cab-tick ${i % 2 ? "is-low" : "is-high"}${o.name === pickedName ? " is-picked" : ""}`;
+    return `<span class="${cls}" style="left:${pos(o.year)}"><span class="cab-tick-year">${o.year}</span><span class="cab-dot"></span></span>`;
+  }).join("");
+  const offLine = off.length
+    ? `<p class="cab-off">Off the scale: ${off.map((o) => `${escapeHTML(o.name)} ${o.year}`).join(", ")}</p>` : "";
+  return `<div class="cab-scale" aria-hidden="true"><span class="cab-axis"></span><span class="cab-anchor-mark" style="left:50%"><span class="cab-anchor-year">${escapeHTML(round.anchor.name)} ${a}</span></span>${ticks}<span class="cab-edge cab-edge-l">${a - half}</span><span class="cab-edge cab-edge-r">${a + half}</span></div>${offLine}`;
+}
+
+let cabDate = null, cabRounds = null, cabPicks = [];
+
+function cabinetStorage() { return gameStorage(); }
+
+function startCabinet() {
+  document.getElementById("start-screen").hidden = true;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = true;
+  document.getElementById("cabinet-screen").hidden = false;
+  cabDate = getTodayDateString();
+  cabRounds = generateCabinet(cabDate);
+  cabPicks = loadCabinetPicks(cabinetStorage(), cabDate, cabRounds);
+  const n = cabinetPuzzleNumber(cabDate);
+  document.getElementById("cabinet-title").textContent = n === null ? "Cabinet" : `Cabinet No. ${n}`;
+  const go = () => {
+    if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+    else showCabinetRound();
+    document.getElementById("cabinet-title").focus();
+  };
+  loadImageIndex(fetch).then((index) => { setImageIndex(index); go(); }).catch(go);
+}
+
+function renderCabinetHud() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  document.getElementById("cab-round").textContent = `Round ${Math.min(cabPicks.length + 1, CABINET_ROUNDS)} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-score").textContent = `Score: ${formatPoints(cabinetTotal(results))}`;
+  document.getElementById("cab-pips").innerHTML = cabRounds.map((_, i) =>
+    `<span class="cab-pip${i < cabPicks.length ? " is-done" : ""}${i === cabPicks.length ? " is-now" : ""}"></span>`).join("");
+}
+
+function showCabinetRound() {
+  const r = cabRounds[cabPicks.length];
+  document.getElementById("cab-play").hidden = false;
+  document.getElementById("cab-end").hidden = true;
+  document.getElementById("cab-reveal").hidden = true;
+  renderCabinetHud();
+  document.getElementById("cab-anchor").innerHTML = timelineCardHTML(r.anchor, false);
+  document.getElementById("cab-prompt").textContent = `Pick the invention made closest in date to: ${r.anchor.name}`;
+  const box = document.getElementById("cab-options");
+  box.innerHTML = r.options.map((o, i) =>
+    `<button type="button" class="cab-option" data-i="${i}" aria-label="${escapeHTML(o.name)}">${timelineCardHTML(o, false)}</button>`).join("");
+  box.querySelectorAll(".cab-option").forEach((b) =>
+    b.addEventListener("click", () => handleCabinetPick(Number(b.dataset.i))));
+}
+
+function handleCabinetPick(i) {
+  if (cabPicks.length >= CABINET_ROUNDS) return;
+  const r = cabRounds[cabPicks.length];
+  const picked = r.options[i];
+  if (!picked) return;
+  cabPicks = [...cabPicks, picked.name];
+  saveCabinetPicks(cabinetStorage(), cabDate, cabPicks);
+  const res = scoreCabinetPicks(cabRounds, cabPicks)[cabPicks.length - 1];
+  renderCabinetHud();
+  document.getElementById("cab-round").textContent = `Round ${cabPicks.length} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-anchor").innerHTML = timelineCardHTML(r.anchor, true);
+  const box = document.getElementById("cab-options");
+  box.innerHTML = r.options.map((o) => {
+    const t = cabinetTier(Math.abs(o.year - r.anchor.year));
+    return `<div class="cab-option is-revealed${o.name === picked.name ? " is-picked" : ""}">${timelineCardHTML(o, true)}${cabinetTagHTML(t)}</div>`;
+  }).join("");
+  const best = [...r.options].sort((x, y) => Math.abs(x.year - r.anchor.year) - Math.abs(y.year - r.anchor.year))[0];
+  const bestLine = best.name === picked.name ? "The closest of the six."
+    : `Closest was ${best.name}, ${best.year}: ${cabinetTier(Math.abs(best.year - r.anchor.year)).name}.`;
+  document.getElementById("cab-verdict").innerHTML =
+    `${cabinetTagHTML(res.tier)} <strong>${escapeHTML(picked.name)}, ${picked.year}</strong> · ${cabinetGapText(picked, r.anchor)} ${escapeHTML(r.anchor.name)}. <strong>+${formatPoints(res.points)}</strong><br><span class="cab-best">${escapeHTML(bestLine)}</span>`;
+  document.getElementById("cab-scale-wrap").innerHTML = buildCabinetScaleHTML(r, picked.name);
+  document.getElementById("cab-next").textContent = cabPicks.length >= CABINET_ROUNDS ? "See your cabinet" : "Next round";
+  document.getElementById("cab-reveal").hidden = false;
+  const sr = document.getElementById("sr-status");
+  if (sr) sr.textContent = `${picked.name}, ${picked.year}: ${cabinetGapText(picked, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
+  document.getElementById("cab-next").focus();
+}
+
+function nextCabinet() {
+  if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+  else { showCabinetRound(); document.getElementById("cabinet-title").focus(); }
+}
+
+function showCabinetEnd() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  const total = cabinetTotal(results);
+  document.getElementById("cab-play").hidden = true;
+  document.getElementById("cab-end").hidden = false;
+  document.getElementById("cab-rank").textContent = cabinetRank(total);
+  document.getElementById("cab-total").textContent = `${formatPoints(total)} of ${formatPoints(CABINET_MAX)}`;
+  const close = results.reduce((b, r) => (r.gap < b.gap ? r : b), results[0]);
+  document.getElementById("cab-case").innerHTML = results.map((r) =>
+    `<div class="cab-cell${r.tier.id === "storage" ? " is-lost" : ""}">${timelineCardHTML(r.item, true)}<span class="cab-cell-gap">${r.gap} ${r.gap === 1 ? "yr" : "yrs"} from ${escapeHTML(r.anchor.name)}</span><span class="cab-cell-foot">${cabinetTagHTML(r.tier)}<span class="cab-pts">+${formatPoints(r.points)}</span></span></div>`
+  ).join("") + `<div class="cab-cell cab-plaque"><span class="cab-plaque-title">${escapeHTML(document.getElementById("cabinet-title").textContent)}</span><span>${escapeHTML(cabinetDateLabel(cabDate))}</span><span>Closest: ${close.gap} ${close.gap === 1 ? "year" : "years"} off</span></div>`;
+  document.getElementById("cab-share-status").textContent = "";
+  document.getElementById("cab-share-text").hidden = true;
+  const sr = document.getElementById("sr-status");
+  if (sr) sr.textContent = `Cabinet complete. ${formatPoints(total)} of ${formatPoints(CABINET_MAX)}. You rank as ${cabinetRank(total)}.`;
+  document.getElementById("cab-rank").focus();
+}
+
+async function handleCabinetShare() {
+  const text = buildCabinetShareText(cabDate, scoreCabinetPicks(cabRounds, cabPicks));
+  if (!text) return;
+  const shareFn = typeof navigator !== "undefined" && typeof navigator.share === "function" ? (d) => navigator.share(d) : null;
+  const outcome = await shareText(text, shareFn, typeof navigator !== "undefined" ? navigator.clipboard : undefined);
+  const status = document.getElementById("cab-share-status");
+  const ta = document.getElementById("cab-share-text");
+  if (outcome === "shared") status.textContent = "Shared.";
+  else if (outcome === "copied") status.textContent = "Copied to clipboard.";
+  else if (outcome === "cancelled") status.textContent = "";
+  else { status.textContent = "Copy the result below:"; ta.value = text; ta.hidden = false; ta.select(); }
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, CABINET_ROUNDS, CABINET_OPTIONS, CABINET_MAX, CABINET_START, CABINET_PREFIX, CABINET_TIERS, CABINET_RANKS, cabinetPoints, cabinetTier, cabinetRank, formatPoints, cabinetPuzzleNumber, cabinetAnchorPool, generateCabinet, cabinetKey, saveCabinetPicks, loadCabinetPicks, scoreCabinetPicks, cabinetTotal, buildCabinetShareText, cabinetGapText, buildCabinetScaleHTML };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3351,6 +3620,14 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     }
   }).catch(() => {});
   document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
+  document.getElementById("cabinet-btn").addEventListener("click", () => startCabinet());
+  document.getElementById("cab-next").addEventListener("click", () => nextCabinet());
+  document.getElementById("cab-share-btn").addEventListener("click", () => handleCabinetShare());
+  document.getElementById("cab-quit-btn").addEventListener("click", () => {
+    showStartScreen(true);
+    const sr = document.getElementById("sr-status");
+    if (sr) sr.textContent = "";
+  });
   document.getElementById("tl-endless-btn").addEventListener("click", () => {
     if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
   });

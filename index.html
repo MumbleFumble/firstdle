@@ -51,6 +51,7 @@
       <button id="free-play-btn" type="button">Free Play</button>
       <button id="practice-btn" type="button">Practice</button>
       <button id="timeline-btn" type="button">Timeline</button>
+      <button id="cabinet-btn" type="button">Cabinet</button>
     </div>
     <p id="daily-date" class="daily-date"></p>
     <p id="day-streak" hidden></p>
@@ -176,6 +177,38 @@
     <p class="motion-row"><button id="tl-menu-btn" type="button">Timeline menu</button></p>
     </div>
     <p class="motion-row"><button id="tl-quit-btn" type="button">Change mode</button></p>
+  </section>
+
+  <section id="cabinet-screen" aria-labelledby="cabinet-title" hidden>
+    <h2 id="cabinet-title" tabindex="-1">Cabinet</h2>
+    <div id="cab-play">
+      <div class="hud cab-hud">
+        <span id="cab-round">Round 1 / 7</span>
+        <span id="cab-score">Score: 0</span>
+      </div>
+      <div id="cab-pips" class="cab-pips" aria-hidden="true"></div>
+      <div class="cab-anchor-row">
+        <div id="cab-anchor" class="cab-anchor"></div>
+        <p id="cab-prompt" class="cab-prompt"></p>
+      </div>
+      <div id="cab-options" class="cab-options" role="group" aria-label="Six inventions: pick the one made closest in date"></div>
+      <div id="cab-reveal" class="cab-reveal" hidden>
+        <p id="cab-verdict" class="cab-verdict"></p>
+        <div id="cab-scale-wrap"></div>
+        <button id="cab-next" type="button">Next round</button>
+      </div>
+    </div>
+    <div id="cab-end" class="cab-end" hidden>
+      <p class="cab-rank-lead">Today you rank as</p>
+      <h3 id="cab-rank" tabindex="-1"></h3>
+      <p id="cab-total" class="cab-total"></p>
+      <div id="cab-case" class="cab-case"></div>
+      <button id="cab-share-btn" type="button">Share</button>
+      <p id="cab-share-status"></p>
+      <textarea id="cab-share-text" readonly hidden rows="4" cols="40"></textarea>
+      <p class="cab-tomorrow">Next cabinet tomorrow</p>
+    </div>
+    <p class="motion-row"><button id="cab-quit-btn" type="button">Change mode</button></p>
   </section>
 
   <section id="end-screen" hidden>
