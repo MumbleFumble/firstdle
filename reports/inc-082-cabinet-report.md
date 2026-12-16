@@ -1,7 +1,7 @@
 # Report: inc-082 — Cabinet, a new daily mode (game and share)
 
 Status: DONE (visual verification outstanding)
-Commit: FIXHASH (branch: inc-082-cabinet; first pass e28614a)
+Commit: 9885a52 (branch: inc-082-cabinet; first pass e28614a)
 Suite: tests.html 278/278 passing (headless Chrome, stats.firstdle.io blocked);
 scripts: test_validate PASSED, validate_dataset 12/12, test_stats_worker ALL PASS,
 check_deploy --self-test ALL PASS, precache_window --check PASS.
