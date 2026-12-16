@@ -3675,7 +3675,7 @@ function cabinetTrackHTML(round, pickedName) {
   const ghosts = cabinetClosest(round, 3).filter((e) => e.name !== pickedName).map((e) =>
     `<span class="cab-ghost" style="left:${cabinetTrackPos(e.year - a)}%" title="${escapeHTML(e.name)} ${formatCabinetYear(e.year)}"></span>`).join("");
   const align = pos < 18 ? "is-left" : pos > 82 ? "is-right" : "";
-  return `<div class="cab-track" data-pos="${pos}" data-from="${a}" data-to="${picked.year}">` +
+  return `<div class="cab-track" tabindex="-1" aria-label="Skip the animation" data-pos="${pos}" data-from="${a}" data-to="${picked.year}">` +
     `<div class="cab-rail" aria-hidden="true">${zones.join("")}<span class="cab-rail-line"></span>${ghosts}` +
     `<span class="cab-pin"><span class="cab-pin-label">${escapeHTML(round.anchor.name)} ${a}</span></span>${edges}` +
     `<span class="cab-runner" style="--x:${pos - 50}%"><span class="cab-token ${align}"><span class="cab-token-name">${escapeHTML(picked.name)}</span>` +
@@ -3697,6 +3697,7 @@ function playCabinetReveal(track, points, scoreFrom, done) {
   const dx = Number(track.dataset.pos) - 50;
   const finish = () => {
     track.classList.add("is-dropped", "is-landed", "is-scored");
+    track.classList.remove("is-playing");
     runner.style.transform = `translateX(${dx}%)`;
     yearEl.textContent = formatCabinetYear(to);
     ptsEl.textContent = `+${formatPoints(points)}`;
@@ -3843,14 +3844,18 @@ function submitCabinetAnswer(typed) {
   const finish = () => {
     cabRevealCancel = null;
     track.removeEventListener("click", skip);
+    track.removeEventListener("keydown", keySkip);
     document.getElementById("cab-answer").innerHTML = cabinetCardHTML(entry, true);
     reveal.classList.add("is-done");
     if (sr) sr.textContent = `${entry.name}, ${formatCabinetYear(entry.year)}: ${cabinetGapText(entry, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
     next.focus();
   };
   const skip = () => { if (cabRevealCancel) cabRevealCancel(); };
+  const keySkip = (ev) => { if (ev.key === "Enter" || ev.key === " " || ev.key === "Escape") { ev.preventDefault(); skip(); } };
   track.addEventListener("click", skip);
-  cabRevealCancel = playCabinetReveal(track, res.points, scoreBefore, finish);
+  track.addEventListener("keydown", keySkip);
+  const cancel = playCabinetReveal(track, res.points, scoreBefore, finish);
+  if (!reveal.classList.contains("is-done")) { cabRevealCancel = cancel; track.focus({ preventScroll: true }); }
 }
 
 function nextCabinet() {

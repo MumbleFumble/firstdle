@@ -1001,6 +1001,7 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
    answer drops onto the anchor, travels to its year, then lands. */
 .cab-track { position: relative; margin: 4px 0 10px; padding: 44px 0 0; cursor: default; }
 .cab-track.is-playing { cursor: pointer; }
+.cab-track:focus { outline: none; }
 .cab-rail { position: relative; height: 70px; background: var(--label); box-shadow: 0 0 0 1px var(--label-edge); }
 .cab-zone { position: absolute; top: 0; bottom: 0; transition: background-color calc(var(--m) * 260ms) ease; }
 .cab-zone.z-masterpiece { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -1019,8 +1020,8 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 /* The runner spans the rail, so translateX(n%) moves it n% of the rail. */
 .cab-runner { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; will-change: transform; }
 .cab-dot-big { position: absolute; left: 50%; top: 29px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
-.cab-token { position: absolute; left: 50%; bottom: calc(100% - 26px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 3px 9px 4px; background: var(--frame); color: var(--trim); font-family: var(--display); line-height: 1.15; white-space: nowrap; box-shadow: var(--hang-near, 0 2px 6px rgba(0,0,0,.25)); }
-.cab-token::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 8px; background: var(--frame); }
+.cab-token { position: absolute; left: 50%; bottom: calc(100% - 26px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 3px 9px 4px; background: var(--btn-bg); color: var(--btn-text); font-family: var(--display); line-height: 1.15; white-space: nowrap; box-shadow: var(--hang-near, 0 2px 6px rgba(0,0,0,.25)); }
+.cab-token::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 8px; background: var(--btn-bg); }
 .cab-token.is-left { transform: translateX(-12px); } .cab-token.is-left::after { left: 12px; }
 .cab-token.is-right { transform: translateX(calc(-100% + 12px)); } .cab-token.is-right::after { left: calc(100% - 12px); }
 .cab-token-name { font-size: .8rem; font-weight: 600; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; }
@@ -1059,7 +1060,7 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 .cab-cell-gap { font-family: var(--display); font-size: .78rem; color: var(--ink-soft); line-height: 1.25; }
 .cab-cell-foot { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
 .cab-pts { font-family: var(--display); font-size: .78rem; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
-.cab-plaque { justify-content: center; gap: 6px; background: var(--frame); color: var(--trim); border-bottom-color: var(--frame); font-family: var(--display); font-size: .82rem; }
+.cab-plaque { justify-content: center; gap: 6px; background: var(--btn-bg); color: var(--btn-text); border-bottom-color: var(--frame); font-family: var(--display); font-size: .82rem; }
 .cab-plaque-title { font-weight: 600; font-size: .95rem; }
 #cab-share-status { min-height: 1.2em; }
 .cab-tomorrow { color: var(--ink-soft); font-family: var(--display); font-style: italic; }
