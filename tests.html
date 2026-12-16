@@ -2136,65 +2136,107 @@
       "1 accessor line + 4 try-wrapped theme/motion lines; every game path calls gameStorage()");
   }
 
-  // --- Cabinet (inc-082) ---
+  // --- Cabinet (inc-082, free typing inc-083) ---
   {
     const has = typeof generateCabinet === "function";
-    check("Cabinet: helpers exist (generateCabinet, cabinetPoints, cabinetTier, cabinetRank, buildCabinetShareText)",
-      has && typeof cabinetPoints === "function" && typeof cabinetTier === "function" && typeof cabinetRank === "function" && typeof buildCabinetShareText === "function");
+    check("Cabinet: helpers exist (generateCabinet, cabinetResolve, cabinetSuggest, cabinetPoints, cabinetTier, cabinetRank, buildCabinetShareText)",
+      has && typeof cabinetResolve === "function" && typeof cabinetSuggest === "function" && typeof cabinetPoints === "function" &&
+      typeof cabinetTier === "function" && typeof cabinetRank === "function" && typeof buildCabinetShareText === "function");
     if (has) {
       check("Cabinet: points are 1000·e^(-(gap-1)/8): 1→1000, 2→882, 5→607, 10→325, 30→27, 106→0",
         [[1,1000],[2,882],[5,607],[10,325],[30,27],[106,0]].every(([g,p]) => cabinetPoints(g) === p),
         [1,2,5,10,30,106].map(g => `${g}:${cabinetPoints(g)}`).join(" "));
-      check("Cabinet: points never rise as the gap grows (1..200)",
-        Array.from({ length: 199 }, (_, i) => cabinetPoints(i + 2) <= cabinetPoints(i + 1)).every(Boolean));
+      check("Cabinet: points never rise as the gap grows (1..200); a same-year answer scores 1000",
+        Array.from({ length: 199 }, (_, i) => cabinetPoints(i + 2) <= cabinetPoints(i + 1)).every(Boolean) && cabinetPoints(0) === 1000);
       const tierAt = g => cabinetTier(g).name;
       check("Cabinet: tier boundaries 1 / 2-4 / 5-10 / 11-30 / 31+",
-        tierAt(1) === "Masterpiece" && tierAt(2) === "Same Gallery" && tierAt(4) === "Same Gallery" && tierAt(5) === "Same Wing" &&
+        tierAt(0) === "Masterpiece" && tierAt(1) === "Masterpiece" && tierAt(2) === "Same Gallery" && tierAt(4) === "Same Gallery" && tierAt(5) === "Same Wing" &&
         tierAt(10) === "Same Wing" && tierAt(11) === "Gift Shop" && tierAt(30) === "Gift Shop" && tierAt(31) === "Lost in Storage" && tierAt(500) === "Lost in Storage");
       check("Cabinet: rank thresholds 1500 / 3000 / 4500 / 6000",
         cabinetRank(0) === "Visitor" && cabinetRank(1499) === "Visitor" && cabinetRank(1500) === "Docent" && cabinetRank(3499) === "Curator" &&
         cabinetRank(4500) === "Keeper" && cabinetRank(5999) === "Keeper" && cabinetRank(6000) === "Director" && cabinetRank(7000) === "Director");
-      const seqC = r => JSON.stringify(r.map(x => [x.anchor.name, x.options.map(o => o.name)]));
-      check("Cabinet: same date gives the identical seven rounds; another date differs",
+
+      // Catalogue: every bank item plus the extra list, each name and other name pointing at one entry.
+      const cat = cabinetCatalogue();
+      const owner = new Map(); const clashes = []; const badYear = []; const names = new Set(); const dupNames = [];
+      cat.forEach(e => {
+        if (names.has(e.name)) dupNames.push(e.name); names.add(e.name);
+        if (!Number.isInteger(e.year) || e.year > new Date().getFullYear() || e.year < -10000) badYear.push(e.name);
+        e.labels.forEach(l => { if (owner.has(l) && owner.get(l) !== e.name) clashes.push(`${l}: ${owner.get(l)} / ${e.name}`); owner.set(l, e.name); });
+      });
+      const strayAliases = Object.keys(CABINET_BANK_ALIASES).filter(k => !INVENTIONS.some(i => i.name === k));
+      check("Cabinet: catalogue holds every bank item and 300+ inventions, no name twice, no name or other name on two entries, whole-number years",
+        INVENTIONS.every(i => cat.some(e => e.name === i.name && e.year === i.year)) && cat.length >= 300 &&
+        dupNames.length === 0 && clashes.length === 0 && badYear.length === 0 && strayAliases.length === 0,
+        `${cat.length} entries; dup ${dupNames.join(",")}; clash ${clashes.slice(0, 3).join(" | ")}; year ${badYear.join(",")}; stray ${strayAliases.join(",")}`);
+
+      // Typed answers: exact names, other names, case, articles, punctuation and small slips.
+      const R = t => { const e = cabinetResolve(t); return e ? e.name : null; };
+      const want = [["iPhone", "iPhone"], ["  the IPHONE ", "iPhone"], ["iphon", "iPhone"], ["Fax", "Fax Machine"], ["cell phone", "Mobile Phone"],
+        ["coke", "Coca-Cola"], ["Rubik's cube", "Rubik's Cube"], ["rubiks cube", "Rubik's Cube"], ["Bluetoth", "Bluetooth"], ["the wheel", "Wheel"]];
+      const gotR = want.map(([t]) => R(t));
+      check("Cabinet: typed answers resolve by name, other name, any case, with 'the', apostrophes and one small slip",
+        want.every(([, n], i) => gotR[i] === n), want.map(([t], i) => `${t}→${gotR[i]}`).join(" · "));
+      check("Cabinet: nonsense, empty, short slips and two-way slips resolve to nothing",
+        R("") === null && R("   ") === null && R("qwertyuiop") === null && R("zz") === null && R("ipho") === null && R("flying carpet") === null);
+      const sug = cabinetSuggest("tele", 6), sugShort = cabinetSuggest("t", 6), sugNone = cabinetSuggest("qqqq", 6);
+      check("Cabinet: suggestions start at two letters, give at most six names, prefix matches first, and never show a year",
+        sugShort.length === 0 && sugNone.length === 0 && sug.length > 0 && sug.length <= 6 && cabinetNorm(sug[0]).startsWith("tele") &&
+        cabinetSuggest("e", 6).length === 0 && cabinetSuggest("phone", 10).every(n => !/\d{3,4}/.test(n) || cat.some(e => e.name === n)) &&
+        cabinetSuggest("in", 50).length <= 50, sug.join(" | "));
+      const r0 = { anchor: INVENTIONS.find(i => i.name === "iPhone") || INVENTIONS[0] };
+      check("Cabinet: an unknown answer, the round's own invention, and one already used today are refused; others are taken",
+        cabinetRefusal(null, r0, []) === "unknown" && cabinetRefusal(cabinetFind(r0.anchor.name), r0, []) === "anchor" &&
+        cabinetRefusal(cabinetFind("Wheel"), r0, ["Wheel"]) === "repeat" && cabinetRefusal(cabinetFind("Wheel"), r0, ["Fax Machine"]) === "");
+      const cl = cabinetClosest(r0, 5);
+      const clGaps = cl.map(e => Math.abs(e.year - r0.anchor.year));
+      check("Cabinet: closest catalogue entries come nearest first and never include the anchor",
+        cl.length === 5 && !cl.some(e => e.name === r0.anchor.name) && clGaps.every((g, i) => i === 0 || g >= clGaps[i - 1]) &&
+        cat.filter(e => e.name !== r0.anchor.name).every(e => Math.abs(e.year - r0.anchor.year) >= clGaps[0]), cl.map(e => `${e.name} ${e.year}`).join(", "));
+
+      const seqC = r => JSON.stringify(r.map(x => x.anchor.name));
+      check("Cabinet: same date gives the identical seven anchors; another date differs",
         seqC(generateCabinet("2026-12-16")) === seqC(generateCabinet("2026-12-16")) && seqC(generateCabinet("2026-12-16")) !== seqC(generateCabinet("2026-12-17")));
       let bad = [], days = 0;
       const base = new Date(2026, 11, 16);
       for (let i = 0; i < 365; i++) {
         const d = getTodayDateString(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i));
         const rs = generateCabinet(d); days++;
-        const names = [];
-        let ok = rs.length === CABINET_ROUNDS;
-        rs.forEach(r => {
-          const gaps = r.options.map(o => Math.abs(o.year - r.anchor.year)).sort((a, b) => a - b);
-          ok = ok && r.options.length === CABINET_OPTIONS && !r.options.includes(r.anchor) && gaps[0] < gaps[1] && gaps[0] <= 6 &&
-            gaps.filter(g => g <= 6).length >= 2 && gaps.filter(g => g >= 21).length >= 2 && gaps[5] <= 150 &&
-            r.options.every(o => INVENTIONS.includes(o)) && INVENTIONS.includes(r.anchor);
-          names.push(r.anchor.name, ...r.options.map(o => o.name));
-        });
-        ok = ok && new Set(names).size === names.length;
+        let ok = rs.length === CABINET_ROUNDS && rs.every(r => INVENTIONS.includes(r.anchor) && r.anchor.year >= 1700 &&
+          cabinetClosest(r, 4).every(e => Math.abs(e.year - r.anchor.year) <= 10));
         ok = ok && rs.every((r, j) => rs.every((q, k) => j === k || Math.abs(r.anchor.year - q.anchor.year) >= 15));
         if (!ok) bad.push(d);
       }
-      check("Cabinet: 365 days from 2026-12-16 each give 7 rounds of 6 options, a unique closest within 6 years, no item twice a day, anchors 15+ years apart",
+      check("Cabinet: 365 days from 2026-12-16 each give 7 photographed anchors from 1700 on, 15+ years apart, each with 4+ catalogue neighbours within 10 years",
         bad.length === 0, `${days} days, ${bad.length} bad${bad.length ? ": " + bad.slice(0, 3).join(", ") : ""}`);
+
       const cs = { _map: new Map(), getItem(k) { return this._map.has(k) ? this._map.get(k) : null; }, setItem(k, v) { this._map.set(k, String(v)); }, removeItem(k) { this._map.delete(k); } };
       const rsS = generateCabinet("2026-12-20");
-      const picks3 = rsS.slice(0, 3).map(r => r.options[2].name);
+      const pool = cat.filter(e => !rsS.some(r => r.anchor.name === e.name));
+      const picks3 = [pool[0].name, pool[1].name, pool[2].name];
       saveCabinetPicks(cs, "2026-12-20", picks3);
-      check("Cabinet: picks survive a save and load (answered rounds stay answered)",
+      check("Cabinet: answers survive a save and load (answered rounds stay answered); another day starts empty",
         JSON.stringify(loadCabinetPicks(cs, "2026-12-20", rsS)) === JSON.stringify(picks3) && loadCabinetPicks(cs, "2026-12-21", generateCabinet("2026-12-21")).length === 0);
-      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 1, picks: [picks3[0], "Not An Option", picks3[2]] }));
-      const truncated = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [picks3[0], "Not An Invention", picks3[2]] }));
+      const t1 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [picks3[0], picks3[0]] }));
+      const t2 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [rsS[0].anchor.name] }));
+      const t3 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 1, picks: picks3 }));
+      const t4 = loadCabinetPicks(cs, "2026-12-20", rsS);
       cs.setItem(cabinetKey("2026-12-20"), "{broken");
-      check("Cabinet: a stored pick that is not that round's option ends the record there; broken JSON loads as no picks",
-        truncated.length === 1 && truncated[0] === picks3[0] && loadCabinetPicks(cs, "2026-12-20", rsS).length === 0);
-      const allPicks = rsS.map(r => r.options[0].name);
+      check("Cabinet: a stored answer that could not have been taken (unknown, repeated, the anchor) ends the record; old-format and broken records load as none",
+        t1.length === 1 && t1[0] === picks3[0] && t2.length === 1 && t3.length === 0 && t4.length === 0 && loadCabinetPicks(cs, "2026-12-20", rsS).length === 0);
+
+      const allPicks = rsS.map((r, i) => cabinetClosest(r, 7).filter(e => !rsS.some(q => q.anchor.name === e.name))[0].name)
+        .map((n, i, arr) => arr.indexOf(n) === i ? n : pool[10 + i].name);
       const res = scoreCabinetPicks(rsS, allPicks);
       const share = buildCabinetShareText("2026-12-20", res);
       const lines = share.split("\n");
       const squares = [...lines[2]];
-      const leaks = INVENTIONS.filter(i => share.includes(i.name) || share.includes(String(i.year)));
-      check("Cabinet: share is number, score / 7,000 · rank, seven green-or-black squares, firstdle.io, and names no item or year",
+      const leaks = cat.filter(e => share.includes(e.name) || (e.year > 999 && share.includes(String(e.year))));
+      check("Cabinet: share is number, score / 7,000 · rank, seven green-or-black squares, firstdle.io, and names no invention or year",
         lines.length === 4 && lines[0] === `Firstdle Cabinet No. ${cabinetPuzzleNumber("2026-12-20")}` &&
         lines[1] === `${formatPoints(cabinetTotal(res))} / 7,000 · ${cabinetRank(cabinetTotal(res))}` &&
         squares.length === 7 && squares.every(c => c === "🟩" || c === "⬛") &&
@@ -2202,17 +2244,28 @@
         JSON.stringify(share));
       check("Cabinet: no share for an unfinished day; no number before CABINET_START",
         buildCabinetShareText("2026-12-20", res.slice(0, 6)) === "" && cabinetPuzzleNumber("2026-12-01") === null && cabinetPuzzleNumber(CABINET_START) === 1);
-      check("Cabinet: formatPoints groups thousands", formatPoints(3499) === "3,499" && formatPoints(7000) === "7,000" && formatPoints(882) === "882");
-      const rL = generateCabinet("2026-12-20")[0];
-      const listHTML = buildCabinetListHTML(rL, rL.options[3].name);
-      const listNames = [...listHTML.matchAll(/class="cab-row-name">([^<]+) </g)].map(m => m[1].replace(/&amp;/g, "&"));
-      const byGap = [...rL.options].sort((x, y) => Math.abs(x.year - rL.anchor.year) - Math.abs(y.year - rL.anchor.year)).map(o => o.name);
-      check("Cabinet: the reveal lists all six options closest first, the pick marked",
-        JSON.stringify(listNames) === JSON.stringify(byGap) && (listHTML.match(/is-picked/g) || []).length === 1 && listHTML.includes(">+1,000<") === byGap.some(n => Math.abs(rL.options.find(o => o.name === n).year - rL.anchor.year) <= 1),
+      check("Cabinet: formatPoints groups thousands; BC years are written as BC", formatPoints(3499) === "3,499" && formatPoints(7000) === "7,000" &&
+        formatPoints(882) === "882" && formatCabinetYear(-3500) === "3500 BC" && formatCabinetYear(1886) === "1886");
+
+      const rL = rsS[0];
+      const far = cat.filter(e => e.name !== rL.anchor.name).sort((x, y) => Math.abs(y.year - rL.anchor.year) - Math.abs(x.year - rL.anchor.year))[0];
+      const listHTML = buildCabinetListHTML(rL, far.name);
+      const listNames = [...listHTML.matchAll(/class="cab-row-name">([^<]+) </g)].map(m => m[1].replace(/&amp;/g, "&").replace(/&#39;/g, "'"));
+      const expect = [...cabinetClosest(rL, 5).map(e => e.name), far.name];
+      check("Cabinet: the reveal lists the five closest in the catalogue plus a far-off answer, nearest first, the answer marked",
+        JSON.stringify(listNames) === JSON.stringify(expect) && (listHTML.match(/is-picked/g) || []).length === 1,
         listNames.join(" | "));
+      const near = cabinetClosest(rL, 1)[0];
+      const listNear = buildCabinetListHTML(rL, near.name);
+      const scaleFar = buildCabinetScaleHTML(rL, far.name), scaleNear = buildCabinetScaleHTML(rL, near.name);
+      check("Cabinet: a near answer sits in the list once and on the scale; a far one gets the off-scale line",
+        (listNear.match(/<li class="cab-row/g) || []).length === 5 && scaleNear.includes("is-picked") && !scaleNear.includes("cab-off") &&
+        scaleFar.includes("cab-off") && !scaleFar.includes("is-picked"));
+
       const idx = await (await fetch("index.html")).text();
-      check("Cabinet: start screen has a Cabinet button and the page has the Cabinet room",
-        idx.includes('id="cabinet-btn"') && idx.includes('id="cabinet-screen"') && idx.includes('id="cab-options"') && idx.includes('id="cab-share-btn"'));
+      check("Cabinet: start screen has a Cabinet button; the room has a typing box, suggestions, a hint line and no six-option grid",
+        idx.includes('id="cabinet-btn"') && idx.includes('id="cabinet-screen"') && idx.includes('id="cab-form"') && idx.includes('id="cab-input"') &&
+        idx.includes('id="cab-suggest"') && idx.includes('id="cab-hint"') && idx.includes('id="cab-answer"') && !idx.includes('id="cab-options"') && idx.includes('id="cab-share-btn"'));
     }
   }
 

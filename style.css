@@ -254,17 +254,17 @@ h1 {
 #cabinet-title::before { content: "Gallery III"; content: "Gallery III" / ""; }
 
 /* ---------- Buttons: signage plaques ---------- */
-#daily-btn, #free-play-btn, #practice-btn, #timeline-btn, #cabinet-btn, #cab-next, #cab-share-btn, #tl-daily-btn, #tl-endless-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn {
+#daily-btn, #free-play-btn, #practice-btn, #timeline-btn, #cabinet-btn, #cab-next, #cab-submit, #cab-share-btn, #tl-daily-btn, #tl-endless-btn, #next-btn, #play-again-btn, #change-mode-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn {
   min-height: 44px; padding: 10px 22px;
   font-family: var(--display); font-size: 1.04rem; font-weight: 560; letter-spacing: .01em;
   border: 1px solid var(--ink); border-radius: 0; cursor: pointer;
   transition: background-color calc(var(--m) * 160ms) ease;
 }
-#daily-btn, #next-btn, #play-again-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn, #cab-next, #cab-share-btn { background: var(--btn-bg); color: var(--btn-text); }
+#daily-btn, #next-btn, #play-again-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn, #cab-next, #cab-submit, #cab-share-btn { background: var(--btn-bg); color: var(--btn-text); }
 /* The brass fillet inside a primary plaque. Zero specificity, so
    :focus-visible always wins the outline. */
-:where(#daily-btn, #next-btn, #play-again-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn, #cab-next, #cab-share-btn):not(:disabled) { outline: 1px solid var(--brass-a); outline-offset: -5px; }
-#daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover, #tl-share-btn:hover, #tl-again-btn:hover, #tl-play-endless-btn:hover, #cab-next:hover, #cab-share-btn:hover { background: var(--btn-hover); }
+:where(#daily-btn, #next-btn, #play-again-btn, #share-btn, #tl-share-btn, #tl-again-btn, #tl-play-endless-btn, #cab-next, #cab-submit, #cab-share-btn):not(:disabled) { outline: 1px solid var(--brass-a); outline-offset: -5px; }
+#daily-btn:hover, #next-btn:hover, #play-again-btn:hover, #share-btn:hover, #tl-share-btn:hover, #tl-again-btn:hover, #tl-play-endless-btn:hover, #cab-next:hover, #cab-submit:hover, #cab-share-btn:hover { background: var(--btn-hover); }
 #free-play-btn, #practice-btn, #timeline-btn, #cabinet-btn, #tl-daily-btn, #tl-endless-btn, #change-mode-btn { background: var(--surface); color: var(--ink); }
 #free-play-btn:hover, #practice-btn:hover, #timeline-btn:hover, #cabinet-btn:hover, #tl-daily-btn:hover, #tl-endless-btn:hover, #change-mode-btn:hover { background: var(--surface-hover); }
 
@@ -968,15 +968,27 @@ fieldset.difficulty { border: 1px solid var(--wall-line); margin: 14px 0; paddin
 .cab-pip { width: 22px; height: 4px; background: var(--wall-line); }
 .cab-pip.is-done { background: var(--ink-soft); }
 .cab-pip.is-now { background: var(--accent); }
-.cab-anchor-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px auto 16px; max-width: 560px; }
+.cab-anchor-row { display: flex; align-items: flex-start; justify-content: center; gap: 16px; margin: 4px auto 12px; max-width: 560px; }
 .cab-anchor .tl-card { width: 150px; --mat-w: 7px; --frame-w: 4px; box-shadow: 0 0 0 2px var(--accent); }
-.cab-prompt { flex: 1 1 0; margin: 0; text-align: left; font-family: var(--display); font-size: 1.05rem; line-height: 1.35; }
-.cab-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 14px; max-width: 600px; margin: 0 auto; }
-.cab-option { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: center; }
-.cab-option .tl-card { width: 100%; }
-button.cab-option:hover .tl-label { background: var(--surface); }
-.cab-option.is-revealed { cursor: default; }
-.cab-option.is-picked .tl-card { box-shadow: 0 0 0 2px var(--accent); }
+.cab-answer:empty { display: none; }
+/* Most typed answers have no photograph: their specification plate
+   is set small enough to fit a 118-150px frame. */
+:is(.cab-anchor, .cab-answer, .cab-cell) .spec-window { padding: 8px; box-shadow: inset 0 0 0 4px var(--surface-2), inset 0 0 0 5px var(--line); }
+:is(.cab-anchor, .cab-answer, .cab-cell) .spec-name { font-size: .9rem; overflow-wrap: anywhere; hyphens: auto; }
+.cab-answer .tl-card { width: 150px; --mat-w: 7px; --frame-w: 4px; }
+.cab-prompt { max-width: 560px; margin: 0 auto 12px; font-family: var(--display); font-size: 1.05rem; line-height: 1.35; }
+.cab-form { max-width: 480px; margin: 0 auto; text-align: left; }
+.cab-form[hidden] { display: none; }
+.cab-label { display: block; margin: 0 0 4px; font-family: var(--display); font-size: .82rem; color: var(--ink-soft); }
+.cab-field { display: flex; gap: 8px; }
+#cab-input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 8px 12px; font: inherit; font-family: var(--display); font-size: 1.05rem; color: var(--ink); background: var(--surface); border: 1px solid var(--ink); border-radius: 0; }
+#cab-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#cab-submit { flex: 0 0 auto; padding: 10px 16px; }
+.cab-suggest { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cab-suggest[hidden] { display: none; }
+.cab-sugg { min-height: 36px; padding: 4px 12px; font-family: var(--display); font-size: .92rem; color: var(--ink); background: var(--label); border: 1px solid var(--label-edge); border-radius: 0; cursor: pointer; }
+.cab-sugg:hover { background: var(--surface); border-color: var(--ink-soft); }
+.cab-hint { min-height: 1.3em; margin: 8px 0 0; font-family: var(--display); font-size: .9rem; color: var(--accent-ink); }
 .cab-tag { align-self: center; display: inline-block; padding: 1px 7px; font-family: var(--display); font-size: .78rem; line-height: 1.5; white-space: nowrap; color: var(--ink-soft); box-shadow: 0 0 0 1px var(--wall-line); }
 .cab-tag.tier-masterpiece { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .cab-tag.tier-gallery { color: var(--accent-ink); background: var(--surface); box-shadow: 0 0 0 1px var(--accent); }
@@ -1027,7 +1039,6 @@ button.cab-option:hover .tl-label { background: var(--surface); }
 #cab-share-status { min-height: 1.2em; }
 .cab-tomorrow { color: var(--ink-soft); font-family: var(--display); font-style: italic; }
 @media (max-width: 560px) {
-  .cab-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
   .cab-case { grid-template-columns: repeat(2, minmax(0, 1fr)); border-width: 8px; }
-  .cab-anchor .tl-card { width: 118px; }
+  .cab-anchor .tl-card, .cab-answer .tl-card { width: 118px; }
 }

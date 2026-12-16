@@ -189,13 +189,22 @@
       <div id="cab-pips" class="cab-pips" aria-hidden="true"></div>
       <div class="cab-anchor-row">
         <div id="cab-anchor" class="cab-anchor"></div>
-        <p id="cab-prompt" class="cab-prompt"></p>
+        <div id="cab-answer" class="cab-answer"></div>
       </div>
-      <div id="cab-options" class="cab-options" role="group" aria-label="Six inventions: pick the one made closest in date"></div>
+      <p id="cab-prompt" class="cab-prompt"></p>
+      <form id="cab-form" class="cab-form" autocomplete="off">
+        <label for="cab-input" class="cab-label">Your invention</label>
+        <div class="cab-field">
+          <input id="cab-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type any invention" aria-describedby="cab-hint">
+          <button id="cab-submit" type="submit">Place it</button>
+        </div>
+        <ul id="cab-suggest" class="cab-suggest" aria-label="Suggestions" hidden></ul>
+        <p id="cab-hint" class="cab-hint" aria-live="polite"></p>
+      </form>
       <div id="cab-reveal" class="cab-reveal" hidden>
         <p id="cab-verdict" class="cab-verdict"></p>
         <div id="cab-scale-wrap"></div>
-        <ol id="cab-list" class="cab-list" aria-label="All six, closest first"></ol>
+        <ol id="cab-list" class="cab-list" aria-label="Closest in the catalogue"></ol>
         <button id="cab-next" type="button">Next round</button>
       </div>
     </div>
