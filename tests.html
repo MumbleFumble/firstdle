@@ -2195,9 +2195,9 @@
       check("Cabinet: years the source check corrected", stillWrong.length === 0, stillWrong.join(", "));
       // A brand or a general word must not answer as a different, differently dated invention.
       const ownYear = [["othello", 1971], ["nescafe", 1938], ["smarties", 1937], ["pot noodle", 1977], ["pampers", 1961], ["paracetamol", 1878],
-        ["lp record", 1948], ["vinyl", 1948], ["concrete", -150], ["cigarette", 1830], ["stealth bomber", 1989]];
+        ["lp record", 1948], ["vinyl", 1948], ["concrete", -150], ["cigarette", 1830], ["stealth bomber", 1989], ["whisky", 1405]];
       const noAnswer = ["lathe", "lock", "tap", "pizza", "chocolate", "ice cream", "boxing", "razor", "pen", "mars rover", "electric typewriter",
-        "kettle", "iron", "calendar", "database"];
+        "kettle", "iron", "calendar", "database", "gillette", "advil", "sword"];
       const misread = [...ownYear.filter(([t, y]) => (cabinetResolve(t) || {}).year !== y).map(([t]) => t),
         ...noAnswer.filter(t => cabinetResolve(t) !== null)];
       check("Cabinet: brands and general words are not read as an invention from another year", misread.length === 0, misread.join(", "));
