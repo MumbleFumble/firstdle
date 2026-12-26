@@ -1,14 +1,30 @@
-// firstdle-stats — Firstdle's tiny anonymous per-day score counter.
+// firstdle-stats — Firstdle's tiny anonymous per-day stats counter.
 //
 // One KV key per date:  day:{YYYY-MM-DD} -> {"counts":[c0..c6]}
-// (Daily scores 0-6). Nothing else is stored: no identifiers, no
-// IPs, no user agents, no timestamps beyond the date key itself.
+// (Daily scores 0-6), and (inc-079) one more:
+// pairs:{YYYY-MM-DD} -> {"pairs":{"<pairKey>":{"n":N,"correct":C}}}
+// (per-pair correctness for the day's six pairs). Nothing else is
+// stored: no identifiers, no IPs, no user agents, no timestamps
+// beyond the date key itself.
 //
 //   POST /submit  {"date":"YYYY-MM-DD","score":0..6}
 //       -> validates strictly, increments, returns the day stats
 //   GET  /stats?date=YYYY-MM-DD
 //       -> {"date","n","counts","average"} (average to 1 decimal;
 //          an unsubmitted day returns n=0 with zeroed counts)
+//   POST /pairs  {"date":"YYYY-MM-DD","pairs":[{"key","correct"} x6]}
+//       -> validates strictly, increments, returns the pair stats
+//   GET  /pairstats?date=YYYY-MM-DD
+//       -> {"date","pairs":{...}} (an unsubmitted day returns an
+//          empty pairs object)
+//
+// Pair keys are validated by SHAPE only (a non-empty string of
+// bounded length, exactly six entries, no duplicates, boolean
+// correctness). The worker has no access to the frozen schedule
+// and deliberately does not check keys against the day's actual
+// pairs — a well-shaped key for a pair that was never dealt would
+// be counted. That is accepted at this scale: submissions are
+// anonymous aggregates behind the same date window as the scores.
 //
 // CORS: only https://firstdle.io (plus http://localhost /
 // 127.0.0.1 origins for local testing). Other paths -> 404,
@@ -54,6 +70,31 @@ export function isValidDateString(s) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+// The First daily's run length (TOTAL_ROUNDS in the game). A pairs
+// submission covers exactly one run: one entry per pair.
+const PAIRS_PER_DAY = 6;
+// A pairKey is two item names joined by "|" — the dataset's names
+// keep real keys well under this bound; the bound exists so a key
+// cannot be used as a storage vector.
+const PAIR_KEY_MAX = 128;
+
+export function validatePairsSubmission(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  if (!isValidDateString(body.date)) return null;
+  if (!Array.isArray(body.pairs) || body.pairs.length !== PAIRS_PER_DAY) return null;
+  const seen = new Set();
+  const pairs = [];
+  for (const entry of body.pairs) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+    if (typeof entry.key !== "string" || entry.key.length === 0 || entry.key.length > PAIR_KEY_MAX) return null;
+    if (typeof entry.correct !== "boolean") return null;
+    if (seen.has(entry.key)) return null;
+    seen.add(entry.key);
+    pairs.push({ key: entry.key, correct: entry.correct });
+  }
+  return { date: body.date, pairs };
+}
+
 export function validateSubmission(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   if (!isValidDateString(body.date)) return null;
@@ -88,6 +129,19 @@ function json(data, status, origin) {
   });
 }
 
+function readPairStats(stored) {
+  const pairs = {};
+  if (stored && stored.pairs && typeof stored.pairs === "object" && !Array.isArray(stored.pairs)) {
+    for (const [key, v] of Object.entries(stored.pairs)) {
+      if (v && Number.isInteger(v.n) && Number.isInteger(v.correct) &&
+          v.n >= 0 && v.correct >= 0 && v.correct <= v.n) {
+        pairs[key] = { n: v.n, correct: v.correct };
+      }
+    }
+  }
+  return pairs;
+}
+
 function readCounts(stored) {
   return stored && Array.isArray(stored.counts) && stored.counts.length === 7 &&
     stored.counts.every(c => Number.isInteger(c) && c >= 0)
@@ -115,6 +169,31 @@ export async function handleRequest(request, env) {
     counts[sub.score] += 1;
     await env.STATS.put(key, JSON.stringify({ counts }));
     return json(summarise(sub.date, counts), 200, origin);
+  }
+  if (url.pathname === "/pairs") {
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405, origin);
+    let body;
+    try { body = await request.json(); } catch (_) { return json({ error: "invalid json" }, 400, origin); }
+    const sub = validatePairsSubmission(body);
+    if (!sub) return json({ error: "invalid submission" }, 400, origin);
+    if (!isInStatsWindow(sub.date)) return json({ error: "date out of window" }, 400, origin);
+    const key = `pairs:${sub.date}`;
+    const pairs = readPairStats(await env.STATS.get(key, "json"));
+    for (const entry of sub.pairs) {
+      const rec = pairs[entry.key] || (pairs[entry.key] = { n: 0, correct: 0 });
+      rec.n += 1;
+      if (entry.correct) rec.correct += 1;
+    }
+    await env.STATS.put(key, JSON.stringify({ pairs }));
+    return json({ date: sub.date, pairs }, 200, origin);
+  }
+  if (url.pathname === "/pairstats") {
+    if (request.method !== "GET") return json({ error: "method not allowed" }, 405, origin);
+    const date = url.searchParams.get("date");
+    if (!isValidDateString(date)) return json({ error: "invalid date" }, 400, origin);
+    if (!isInStatsWindow(date)) return json({ error: "date out of window" }, 400, origin);
+    const pairs = readPairStats(await env.STATS.get(`pairs:${date}`, "json"));
+    return json({ date, pairs }, 200, origin);
   }
   if (url.pathname === "/stats") {
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405, origin);

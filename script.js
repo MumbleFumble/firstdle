@@ -1999,6 +1999,8 @@ function showStartScreen(moveFocus) {
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
   document.getElementById("timeline-screen").hidden = true;
+  const cabScreen = document.getElementById("cabinet-screen");
+  if (cabScreen) cabScreen.hidden = true;
   // Returning via Change Mode: put focus on the title so keyboard/screen-
   // reader users land at the top of the screen they chose. Not done on
   // initial page load (no autofocus).
@@ -2063,6 +2065,22 @@ function findDatasetItem(item) {
 // hard-coded per item. The winner uses the same rule as the game logic
 // (earlier year wins; dataset years are all distinct).
 // [Adapted from a Claude draft, inc-009 — see report for what changed.]
+// The reveal's margin placard (inc-078): a pair whose years sit within
+// this many years of each other is "close" and gets the short form.
+const MARGIN_CLOSE_YEARS = 10;
+const MARGIN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+// The margin line, in the reveal's placard register. Ordinary pairs
+// state the winner and the exact margin and nothing more; close pairs
+// get the short form ("Four years in it."). A tie — impossible with
+// the shipped dataset, whose years are all distinct — is stated
+// honestly rather than naming a winner.
+function marginLine(correctItem, a, b, gap) {
+  if (gap === 0) return `Nothing in it — both from ${a.year}.`;
+  if (gap <= MARGIN_CLOSE_YEARS) return `${MARGIN_WORDS[gap]} year${gap === 1 ? "" : "s"} in it.`;
+  return `${correctItem.name} came first, by ${gap} years.`;
+}
+
 function buildRevealFacts(pair) {
   const [a, b] = pair;
   const correctItem = a.year < b.year ? a : b;
@@ -2073,7 +2091,7 @@ function buildRevealFacts(pair) {
   return {
     correctItem,
     yearsText: `${a.name}: ${a.year} — ${b.name}: ${b.year}`,
-    gapText: `${correctItem.name} came first, by ${gap} year${gap === 1 ? "" : "s"}.`,
+    gapText: marginLine(correctItem, a, b, gap),
     noteText: yearNote ? `${correctItem.name}: ${yearNote}` : "",
     sourceText: source ? `Source: ${source}` : ""
   };
@@ -3291,8 +3309,895 @@ function buildTimelineShareText(dateString, scoreValue, history) {
   return `Firstdle Timeline #${n} · ${scoreValue}/${TIMELINE_DAILY_CARDS}` + (row ? `\n${row}` : "") + `\nfirstdle.io`;
 }
 
+// --- Cabinet (inc-082; free typing inc-083): a daily where each round
+// names an invention (year hidden) and the player types any invention
+// they think was made closest in date to it. Answers come from the
+// catalogue: the 150 sourced exhibits plus CABINET_EXTRA below, each
+// with other names and spellings. Points fall smoothly with the years
+// off; each answer gets a museum tier and the day a rank. Same seven
+// anchors for everyone on a date; answers persist per date.
+const CABINET_ROUNDS = 7;
+const CABINET_MAX = CABINET_ROUNDS * 1000;
+// Date of Cabinet No. 1 — set by the owner before the first deploy.
+const CABINET_START = "2026-12-16";
+const CABINET_PREFIX = "firstdle.cabinet.";
+const CABINET_ANCHOR_GAP = 15;
+const CABINET_TIERS = [
+  { id: "masterpiece", name: "Masterpiece", max: 1 },
+  { id: "gallery", name: "Same Gallery", max: 4 },
+  { id: "wing", name: "Same Wing", max: 10 },
+  { id: "giftshop", name: "Gift Shop", max: 30 },
+  { id: "storage", name: "Lost in Storage", max: Infinity }
+];
+const CABINET_RANKS = [
+  { name: "Visitor", below: 1500 },
+  { name: "Docent", below: 3000 },
+  { name: "Curator", below: 4500 },
+  { name: "Keeper", below: 6000 },
+  { name: "Director", below: Infinity }
+];
+// Other names for the sourced exhibits ("|"-separated).
+const CABINET_BANK_ALIASES = {
+  "Fax Machine": "fax", "Mobile Phone": "cell phone|cellphone|cellular phone|mobile", "Automobile": "car|motor car|motorcar",
+  "Airplane": "aeroplane|plane|aircraft", "Steam Locomotive": "train|locomotive|railway|steam train", "Light Bulb": "lightbulb|incandescent light bulb|electric light",
+  "Television": "tv|telly", "Electric Battery": "battery|voltaic pile", "Electric Generator": "dynamo|generator",
+  "Internet (ARPANET)": "internet|arpanet", "World Wide Web": "www|the web|web", "Electronic Computer (ENIAC)": "eniac|computer|electronic computer",
+  "Personal Computer": "pc|home computer", "Integrated Circuit": "microchip|chip|silicon chip", "Liquid-Fuel Rocket": "rocket",
+  "Artificial Satellite": "satellite|sputnik", "Vaccination": "vaccine|smallpox vaccine", "Photography": "camera|photograph|photo",
+  "Matches": "match|friction match", "Printing Press": "printing|gutenberg press", "Compound Microscope": "microscope",
+  "Magnetic Compass": "compass", "Eyeglasses": "glasses|spectacles", "Pendulum Clock": "pendulum",
+  "Video Cassette Recorder": "vcr|video recorder", "Audio Cassette": "cassette|cassette tape|tape cassette", "Compact Disc": "cd",
+  "Microwave Oven": "microwave", "Air Conditioning": "air conditioner|aircon", "Vacuum Cleaner": "hoover|vacuum",
+  "Zipper": "zip|zip fastener", "Velcro": "hook and loop", "Post-it Note": "sticky note|post it|postit",
+  "Google Search": "google|search engine", "Web Browser": "browser", "Video Game Console": "games console|game console|console",
+  "Steamboat": "steamship|paddle steamer|steam ship", "Hot Air Balloon": "balloon", "Movie Camera": "film camera|cinema|movies",
+  "Radio": "wireless", "Telephone": "phone", "Wi-Fi": "wifi|wireless internet", "Band-Aid": "plaster|sticking plaster|adhesive bandage",
+  "Penicillin": "antibiotic|antibiotics", "MRI Scanner": "mri", "Hubble Space Telescope": "hubble", "Large Hadron Collider": "lhc",
+  "CRISPR Gene Editing": "crispr|gene editing", "mRNA Vaccine": "mrna|covid vaccine|mrna vaccines", "Optical Fibre": "optical fiber|fibre optics|fiber optics|fiber optic cable",
+  "LED": "light-emitting diode|light emitting diode", "Dynamic RAM": "dram|ram|memory chip", "Lithium-Ion Battery": "lithium battery|li-ion|lithium ion",
+  "3D Printing": "3d printer", "Reusable Rocket": "falcon 9", "GPS": "sat nav|satnav|global positioning system",
+  "Barcode": "bar code", "Spreadsheet": "visicalc", "Email": "e-mail", "Instant Camera": "polaroid|polaroid camera",
+  "Jet Engine": "jet|turbojet", "Traffic Light": "traffic lights|stop light|traffic signal", "ATM": "cash machine|cashpoint|cash point",
+  "Elevator": "lift", "Diesel Engine": "diesel", "Internal Combustion Engine": "combustion engine|petrol engine|gasoline engine",
+  "Pasteurization": "pasteurisation", "Vulcanised Rubber": "vulcanized rubber|rubber", "Dialysis Machine": "dialysis|kidney dialysis",
+  "Hypodermic Syringe": "syringe|hypodermic needle|needle", "Marine Chronometer": "chronometer", "Tin Can": "can|canned food|canning",
+  "Safety Lamp": "davy lamp|miners lamp", "Nuclear Reactor": "atomic reactor", "Electron Microscope": "", "Solar Cell": "solar panel|photovoltaic cell",
+  "Submarine": "", "Space Shuttle": "", "Telescope": "", "Electromagnet": "magnet", "Sonar": "", "Tank": "", "Escalator": "moving stairs"
+};
+// More dated inventions players may type: [name, year, other names],
+// oldest first; negative = BC. Each year is sourced (inc-086): article
+// and Wikidata item in scripts/cabinet-sources.json, matched entry for
+// entry by scripts/check_cabinet_sources.js. Change both together.
+const CABINET_EXTRA = [
+  ["Dice", -10000, "die"], ["Brick", -7500, "bricks|mud brick"], ["Mirror", -6000, "looking glass"], ["Skis", -6000, "ski|skiing"], ["Wine", -6000, ""],
+  ["Glass", -3600, ""], ["Potter's Wheel", -3500, "pottery wheel"], ["Wheel", -3500, ""], ["Bronze", -3300, "bronze age"], ["Writing", -3200, "cuneiform|script"],
+  ["Harp", -3000, ""], ["Soap", -2800, ""], ["Abacus", -2700, ""], ["Lyre", -2700, ""], ["Umbrella", -2450, "parasol|brolly"], ["Dictionary", -2300, ""],
+  ["Chariot", -2000, ""], ["Alphabet", -1850, "proto-sinaitic script"], ["Sundial", -1500, "sun dial"], ["Chopsticks", -1200, ""], ["Coin", -600, "coins|money|coinage"],
+  ["Go", -548, "go board game|weiqi|baduk"], ["Kite", -450, "kites"], ["Yo-Yo", -440, "yoyo"], ["Catapult", -399, ""], ["Archimedes' Screw", -250, "screw pump"],
+  ["Chain Mail", -250, "chainmail"], ["Pipe Organ", -250, "organ|church organ|water organ"], ["Watermill", -240, "water wheel|waterwheel|water mill"],
+  ["Lottery", -205, ""], ["Astrolabe", -150, ""], ["Roman Concrete", -150, "concrete"], ["Antikythera Mechanism", -100, "antikythera"], ["Aeolipile", 50, "hero's engine"],
+  ["Wheelbarrow", 100, ""], ["Seismometer", 132, "seismoscope"], ["Stirrup", 322, "stirrups"], ["Chess", 600, ""], ["Woodblock Printing", 650, "block printing"],
+  ["Greek Fire", 672, ""], ["Windmill", 850, ""], ["Horseshoe", 900, ""], ["Fire Lance", 950, ""], ["Canal Lock", 984, "lock gate|pound lock"],
+  ["Paper Money", 1024, "banknote|banknotes|bank note|paper currency|jiaozi"], ["Movable Type", 1040, "moveable type"], ["University", 1088, ""], ["Trebuchet", 1150, ""],
+  ["Land Mine", 1277, "landmine|mine"], ["Mechanical Clock", 1300, "clock"], ["Cannon", 1326, ""], ["Hourglass", 1338, "egg timer|sand timer|sandglass"],
+  ["Insurance", 1347, "insurance contract"], ["Harpsichord", 1390, ""], ["Whisky", 1405, "whiskey|scotch whisky"], ["Tarot", 1440, "tarot cards"], ["Rain Gauge", 1441, ""],
+  ["Anemometer", 1450, ""], ["Coffee", 1450, ""], ["Trombone", 1450, "sackbut"], ["Golf", 1457, ""], ["Hygrometer", 1480, ""], ["Globe", 1492, "erdapfel"],
+  ["Double-Entry Bookkeeping", 1494, ""], ["Rifle", 1498, "rifling"], ["Cello", 1500, "violoncello"], ["Watch", 1505, "pocket watch"], ["Etching", 1515, ""],
+  ["Violin", 1530, ""], ["Diving Bell", 1535, ""], ["Pencil", 1565, "graphite pencil|pencils"], ["Mercator Projection", 1569, "mercator map"], ["Atlas", 1570, ""],
+  ["Gregorian Calendar", 1582, ""], ["Stocking Frame", 1589, "knitting machine"], ["Thermoscope", 1593, ""], ["Flush Toilet", 1596, "toilet|water closet|loo"],
+  ["Cricket", 1597, ""], ["Opera", 1598, ""], ["Stock Exchange", 1602, "stock market"], ["Newspaper", 1605, "newspapers"], ["Bagel", 1610, ""], ["Flintlock", 1610, ""],
+  ["Logarithms", 1614, "logarithm|log tables"], ["Napier's Bones", 1617, ""], ["Slide Rule", 1622, ""], ["Vernier Scale", 1631, "vernier calipers|vernier"],
+  ["Backgammon", 1646, ""], ["Vacuum Pump", 1650, "air pump|von guericke"], ["Wheelchair", 1655, ""], ["Magic Lantern", 1659, ""], ["Spirit Level", 1661, "bubble level"],
+  ["Magazine", 1663, "magazines"], ["Reflecting Telescope", 1668, "newtonian telescope"], ["Universal Joint", 1676, ""], ["Museum", 1677, "ashmolean museum"],
+  ["Calculus", 1684, ""], ["Savery Steam Pump", 1698, "savery engine|steam pump"], ["Clarinet", 1700, ""], ["Seed Drill", 1701, ""], ["Eau de Cologne", 1709, "cologne"],
+  ["Tuning Fork", 1711, ""], ["Diving Suit", 1715, ""], ["Fire Extinguisher", 1723, ""], ["Fahrenheit Scale", 1724, "fahrenheit"], ["Stereotype Printing", 1725, ""],
+  ["Octant", 1731, ""], ["Flying Shuttle", 1733, ""], ["Pushchair", 1733, "pram|stroller|buggy|baby carriage"], ["Department Store", 1734, ""],
+  ["Celsius Scale", 1742, "celsius|centigrade"], ["Leyden Jar", 1745, "capacitor"], ["Zoo", 1752, "zoological garden"], ["Guinness", 1759, ""],
+  ["Jigsaw Puzzle", 1760, "jigsaw"], ["Roller Skates", 1760, "roller skate|rollerskates"], ["Restaurant", 1765, ""],
+  ["Carbonated Water", 1767, "soda water|fizzy water|sparkling water|soda"], ["Shower", 1767, ""], ["Circus", 1768, ""], ["Steam Carriage", 1769, "steam car|cugnot"],
+  ["Water Frame", 1769, ""], ["Dentures", 1770, "false teeth"], ["Eraser", 1770, "rubber eraser"], ["Traveller's Cheque", 1772, "travelers check|travellers cheques"],
+  ["Circular Saw", 1777, ""], ["Argand Lamp", 1780, ""], ["Pedometer", 1780, "step counter"], ["Toothbrush", 1780, ""], ["Bifocals", 1784, "bifocal glasses"],
+  ["Lifeboat", 1784, ""], ["Puddling Process", 1784, "puddling"], ["Shrapnel Shell", 1784, "shrapnel"], ["Threshing Machine", 1786, "thresher"], ["Gas Turbine", 1791, ""],
+  ["Absinthe", 1792, ""], ["Guillotine", 1792, ""], ["Optical Telegraph", 1792, "semaphore|semaphore telegraph|chappe telegraph"], ["Ambulance", 1793, "flying ambulance"],
+  ["Ball Bearing", 1794, "ball bearings"], ["Corkscrew", 1795, ""], ["Hydraulic Press", 1795, ""], ["Lithography", 1796, ""], ["Blowtorch", 1797, "blow torch"],
+  ["Paper Machine", 1799, "fourdrinier machine"], ["Clothes Dryer", 1800, "tumble dryer|tumble drier|dryer"], ["Screw-Cutting Lathe", 1800, ""],
+  ["Blackboard", 1801, "chalkboard"], ["Carbon Paper", 1801, ""], ["Suspension Bridge", 1801, ""], ["Arc Lamp", 1802, "arc light"], ["Icebox", 1802, "ice box"],
+  ["Jacquard Loom", 1804, "punched card|punch card"], ["Morphine", 1804, ""], ["Electroplating", 1805, ""], ["Mayonnaise", 1806, "mayo"],
+  ["Tram", 1807, "horse tram|horse-drawn tram"], ["Tachometer", 1810, "rev counter"], ["Tomato Ketchup", 1812, "ketchup"], ["Metronome", 1815, ""],
+  ["Kaleidoscope", 1816, ""], ["Stirling Engine", 1816, ""], ["Cardboard Box", 1817, "cardboard"], ["Potato Chips", 1817, "crisps|potato crisps|chips"],
+  ["Roller Coaster", 1817, "rollercoaster"], ["Blood Transfusion", 1818, "transfusion"], ["Treadmill", 1818, ""], ["Tunnelling Shield", 1818, "tunneling shield"],
+  ["Dental Floss", 1819, "floss"], ["Percolator", 1819, "coffee percolator"], ["Siren", 1819, ""], ["Galvanometer", 1820, ""], ["Macadam", 1820, "macadam road"],
+  ["Electric Motor", 1821, "motor"], ["Harmonica", 1821, "mouth organ"], ["Tape Measure", 1821, ""], ["Thermocouple", 1821, ""], ["Difference Engine", 1822, "babbage"],
+  ["Fresnel Lens", 1822, "lighthouse lens"], ["Mechanical Pencil", 1822, "propelling pencil"], ["Mustard Gas", 1822, ""], ["Bus", 1823, "omnibus|buses"],
+  ["Lighter", 1823, "cigarette lighter|dobereiners lamp"], ["Monorail", 1824, ""], ["Portland Cement", 1824, "cement"],
+  ["Raincoat", 1824, "macintosh coat|mac coat|mackintosh|waterproof coat"], ["Sushi", 1824, "nigiri"], ["Carburettor", 1826, "carburetor"],
+  ["Gas Stove", 1826, "gas cooker|gas oven|gas hob"], ["Water Turbine", 1826, ""], ["Differential Gear", 1827, "differential"], ["Fountain Pen", 1827, ""],
+  ["Hot Blast Furnace", 1828, "hot blast"], ["Pencil Sharpener", 1828, ""], ["Accordion", 1829, ""], ["Concertina", 1829, ""],
+  ["Corrugated Iron", 1829, "corrugated steel"], ["Cigarette", 1830, "cigarettes"], ["Doorbell", 1831, "electric doorbell|electric bell"],
+  ["Phenakistiscope", 1832, "phenakistoscope"], ["Waterbed", 1833, "water bed"], ["Refrigerator", 1834, "fridge|refrigeration"], ["Zoetrope", 1834, ""],
+  ["Combine Harvester", 1835, "combine"], ["Relay", 1835, "electrical relay"], ["Silvered Mirror", 1835, ""], ["Tuba", 1835, ""], ["Daniell Cell", 1836, ""],
+  ["Screw Propeller", 1836, "propeller|ship propeller|propellor"], ["Analytical Engine", 1837, ""], ["Custard Powder", 1837, ""], ["Electric Locomotive", 1837, ""],
+  ["Galvanised Steel", 1837, "galvanizing|galvanized steel"], ["Morse Code", 1837, "morse"], ["Pitman Shorthand", 1837, ""], ["Steel Plough", 1837, "john deere plow"],
+  ["Worcestershire Sauce", 1837, "worcester sauce|lea and perrins"], ["Stereoscope", 1838, "3d viewer"], ["Babbitt Metal", 1839, ""], ["Croissant", 1839, ""],
+  ["Daguerreotype", 1839, ""], ["Digestive Biscuit", 1839, ""], ["Microfilm", 1839, "microfiche"], ["Steam Hammer", 1839, ""], ["Steam Shovel", 1839, "excavator|digger"],
+  ["Postage Stamp", 1840, "stamp|penny black"], ["Postcard", 1840, ""], ["Whisk", 1840, "egg beater|rotary egg beater"], ["Paint Tube", 1841, ""],
+  ["Adjustable Spanner", 1842, "spanner|wrench|adjustable wrench|monkey wrench"], ["Cyanotype", 1842, "blueprint"], ["Grain Elevator", 1842, ""],
+  ["Superphosphate", 1842, ""], ["Baking Powder", 1843, ""], ["Christmas Card", 1843, "greeting card"], ["Ice Cream Maker", 1843, "ice cream machine"],
+  ["Rotary Printing Press", 1843, "rotary press"], ["Baseball", 1845, ""], ["Envelope", 1845, ""], ["Rubber Band", 1845, "elastic band"], ["Rugby", 1845, "rugby union"],
+  ["Anaesthesia", 1846, "anesthesia|anaesthetic|anesthetic|ether anaesthesia"], ["Guncotton", 1846, "nitrocellulose"], ["Kerosene", 1846, "paraffin"], ["Khaki", 1846, ""],
+  ["Oil Well", 1846, "oil drilling|drilled oil well"], ["Saxophone", 1846, "sax"], ["Spirometer", 1846, ""], ["Chloroform Anaesthetic", 1847, "chloroform"],
+  ["Chocolate Bar", 1847, "bar of chocolate"], ["Christmas Cracker", 1847, "cracker"], ["Nitroglycerin", 1847, "nitroglycerine"], ["Ring Doughnut", 1847, "donut|doughnut"],
+  ["Chewing Gum", 1848, "gum"], ["Pneumatic Drill", 1848, "jackhammer|pneumatic hammer"], ["Ophthalmoscope", 1851, ""],
+  ["Plaster Cast", 1851, "cast|plaster of paris cast"], ["Airship", 1852, "dirigible|blimp"], ["Gyroscope", 1852, ""], ["Paper Bag", 1852, ""],
+  ["Rubber Boots", 1852, "wellies|wellington boots|wellington boot"], ["Clothes Peg", 1853, "clothespin"], ["Glider", 1853, "hang glider"],
+  ["Kerosene Lamp", 1853, "paraffin lamp"], ["Reinforced Concrete", 1853, ""], ["Laryngoscope", 1854, ""], ["Life Jacket", 1854, "life vest|buoyancy aid"],
+  ["Periscope", 1854, ""], ["Pump-Action Shotgun", 1854, "pump action"], ["Can Opener", 1855, "tin opener"], ["Central Heating Radiator", 1855, "radiator"],
+  ["Cocaine", 1855, ""], ["Rubber Condom", 1855, ""], ["Condensed Milk", 1856, ""], ["Synthetic Dye", 1856, "mauveine|mauve"], ["Geissler Tube", 1857, ""],
+  ["Phonautograph", 1857, ""], ["Toilet Paper", 1857, "toilet roll|loo roll"], ["Ironing Board", 1858, ""], ["Mason Jar", 1858, "jam jar"], ["Tonic Water", 1858, ""],
+  ["Transatlantic Telegraph Cable", 1858, "undersea cable|atlantic cable"], ["Ironclad Warship", 1859, "ironclad"],
+  ["Lead-Acid Battery", 1859, "car battery|rechargeable battery"], ["Fish and Chips", 1860, ""], ["Linoleum", 1860, "lino"], ["Repeating Rifle", 1860, "henry rifle"],
+  ["Spark Plug", 1860, "sparkplug"], ["Colour Photography", 1861, "colour photograph|color photography"], ["Loudspeaker", 1861, "speaker|speakers"],
+  ["Pin Tumbler Lock", 1861, "yale lock|cylinder lock"], ["Weather Forecast", 1861, "weather forecasting"], ["Funicular", 1862, ""], ["Machine Gun", 1862, "gatling gun"],
+  ["Plastic", 1862, "parkesine"], ["Snellen Chart", 1862, "eye chart|eye test"], ["Breakfast Cereal", 1863, "granola|cereal"],
+  ["Football", 1863, "soccer|association football"], ["Sewing Pattern", 1863, ""], ["Underground Railway", 1863, "subway|metro|underground|tube"],
+  ["Electrical Fuse", 1864, "electric fuse|fuse"], ["Icebreaker", 1864, ""], ["Baby Formula", 1865, "infant formula"], ["Open-Hearth Furnace", 1865, ""],
+  ["Pullman Sleeping Car", 1865, ""], ["Clinical Thermometer", 1866, "medical thermometer"], ["Semaphore Flags", 1866, "flag semaphore"],
+  ["Torpedo", 1866, "whitehead torpedo"], ["Antiseptic Surgery", 1867, "antiseptic|antiseptics"], ["Hot Dog", 1867, "hotdog"], ["Paper Clip", 1867, "paperclip"],
+  ["Queensberry Rules", 1867, ""], ["Stock Ticker", 1867, "ticker tape"], ["Paternoster", 1868, ""], ["Tabasco Sauce", 1868, "tabasco"],
+  ["Air Brake", 1869, "air brakes|westinghouse brake"], ["Margarine", 1869, ""], ["Periodic Table", 1869, ""], ["Rickshaw", 1869, ""], ["Lipstick", 1870, "lipstick tube"],
+  ["Penny-Farthing", 1871, "high wheel bicycle"], ["Wind Tunnel", 1871, ""], ["Cream Cheese", 1872, "philadelphia"], ["Rowing Machine", 1872, "indoor rower"],
+  ["Vaseline", 1872, "petroleum jelly"], ["Badminton", 1873, ""], ["Cable Car", 1873, "cable cars"], ["Heineken", 1873, ""], ["Lawn Tennis", 1873, "tennis"],
+  ["QWERTY Keyboard", 1873, "qwerty|keyboard"], ["DDT", 1874, ""], ["Fire Sprinkler", 1874, "sprinkler system|sprinkler"], ["Baseball Glove", 1875, ""],
+  ["Electric Dental Drill", 1875, "dental drill|dentist drill"], ["Ice Hockey", 1875, "hockey"], ["Milk Chocolate", 1875, ""], ["Offset Printing", 1875, ""],
+  ["Snooker", 1875, ""], ["Budweiser", 1876, ""], ["Carpet Sweeper", 1876, ""], ["Dewey Decimal System", 1876, "dewey decimal"],
+  ["Four-Stroke Engine", 1876, "otto engine"], ["Mimeograph", 1876, ""], ["Root Beer", 1876, ""], ["Microphone", 1877, "mic"], ["Praxinoscope", 1877, ""],
+  ["Hydroelectric Power", 1878, "hydroelectricity|hydro power|hydroelectric dam"], ["Paracetamol", 1878, "acetaminophen"], ["Pelton Wheel", 1878, ""],
+  ["Telephone Exchange", 1878, "switchboard"], ["Autoclave", 1879, "steriliser|sterilizer"], ["Cash Register", 1879, "till"],
+  ["Electric Passenger Train", 1879, "electric train"], ["Saccharin", 1879, "artificial sweetener"], ["Bicycle Chain", 1880, "roller chain"],
+  ["Cigarette Machine", 1880, ""], ["Lip Balm", 1880, "chapstick"], ["Mixer Tap", 1880, ""], ["Photophone", 1880, ""], ["Safety Razor", 1880, ""],
+  ["Seismograph", 1880, ""], ["Ukulele", 1880, ""], ["Electric Tram", 1881, "streetcar|trolley car"], ["Gas Mantle", 1881, ""], ["Metal Detector", 1881, ""],
+  ["Overlocker", 1881, ""], ["Sphygmomanometer", 1881, "blood pressure cuff|blood pressure monitor"], ["Stereo Sound", 1881, "stereo|stereophonic sound"],
+  ["Voting Machine", 1881, ""], ["Welding", 1881, "arc welding"], ["Electric Fan", 1882, ""], ["Electric Iron", 1882, "clothes iron"],
+  ["Fairy Lights", 1882, "christmas lights|christmas tree lights"], ["Judo", 1882, ""], ["Power Station", 1882, "power plant"], ["Trolleybus", 1882, "trolley bus"],
+  ["Referee's Whistle", 1883, "referee whistle|police whistle"], ["Reversi", 1883, ""], ["Thermostat", 1883, ""], ["Vending Machine", 1883, "slot dispenser"],
+  ["Espresso Machine", 1884, "coffee machine|espresso"], ["Light Switch", 1884, "switch"], ["Maxim Gun", 1884, ""], ["Peanut Butter", 1884, ""],
+  ["Rayon", 1884, "artificial silk"], ["Single-Lens Reflex Camera", 1884, "slr camera|slr"], ["Smokeless Powder", 1884, ""], ["Time Zones", 1884, "time zone"],
+  ["Caravan", 1885, ""], ["Dr Pepper", 1885, ""], ["Motorcycle", 1885, "motorbike"], ["Photographic Film", 1885, "film|camera film|celluloid film"],
+  ["Popcorn Machine", 1885, "popcorn maker"], ["Rabies Vaccine", 1885, ""], ["Safety Bicycle", 1885, ""], ["Skyscraper", 1885, ""], ["Transformer", 1885, ""],
+  ["Aluminium Smelting", 1886, "hall-heroult process"], ["Celesta", 1886, ""], ["Coca-Cola", 1886, "coke|cola"],
+  ["Dry Cell Battery", 1886, "dry cell|dry battery|zinc-carbon battery"], ["Hole Punch", 1886, ""], ["Linotype Machine", 1886, "linotype"], ["Ring Binder", 1886, "binder"],
+  ["Tuxedo", 1886, "dinner jacket"], ["Comptometer", 1887, "adding machine"], ["Esperanto", 1887, ""], ["Gramophone", 1887, "record player|turntable"],
+  ["Petri Dish", 1887, ""], ["Wind Turbine", 1887, "wind power"], ["Ballpoint Pen", 1888, "ballpoint"], ["Contact Lens", 1888, "contact lenses|contacts"],
+  ["Coupon", 1888, "voucher"], ["Deodorant", 1888, "antiperspirant"], ["Drinking Straw", 1888, "straw|paper straw"],
+  ["Driving Licence", 1888, "drivers license|driving license"], ["Electric Car", 1888, "electric vehicle|ev"], ["Hair Dryer", 1888, "hairdryer|blow dryer"],
+  ["Ice Cream Cone", 1888, ""], ["International Phonetic Alphabet", 1888, "phonetic alphabet"], ["Kodak Camera", 1888, "kodak|box camera|roll film"],
+  ["Pneumatic Tyre", 1888, "pneumatic tire|tyre|tire|tires|tyres"], ["Revolving Door", 1888, ""], ["Sanitary Pad", 1888, "sanitary towel|menstrual pad"],
+  ["Speedometer", 1888, ""], ["Electric Drill", 1889, "power drill"], ["Golf Tee", 1889, "tee"], ["Gramophone Record", 1889, "record"], ["Instant Coffee", 1889, ""],
+  ["Jukebox", 1889, "juke box"], ["Payphone", 1889, "pay phone|phone box|telephone box"], ["Pizza Margherita", 1889, "margherita"],
+  ["Diphtheria Antitoxin", 1890, "antitoxin"], ["Electric Chair", 1890, ""], ["Plasterboard", 1890, "drywall"], ["Basketball", 1891, ""], ["Electric Kettle", 1891, ""],
+  ["Headphones", 1891, "headphone|earphones"], ["Kinetoscope", 1891, ""], ["Swiss Army Knife", 1891, "multi-tool"], ["Tattoo Machine", 1891, "tattoo gun"],
+  ["Taxi Meter", 1891, "taximeter"], ["Tesla Coil", 1891, ""], ["Toy Train", 1891, "model railway|train set"], ["Tyre Valve", 1891, "schrader valve"],
+  ["Camping Stove", 1892, "primus stove"], ["Crown Cork", 1892, "bottle cap|bottle top"], ["Electric Oven", 1892, "electric cooker|electric stove"],
+  ["Fingerprinting", 1892, "fingerprint|fingerprints"], ["Ice Cream Sundae", 1892, "sundae"], ["Rotary Dial", 1892, "rotary phone|dial telephone"],
+  ["Semi-Automatic Pistol", 1892, ""], ["Silencer", 1892, "suppressor"], ["Thermos", 1892, "vacuum flask|flask"], ["Tractor", 1892, ""], ["Viscose", 1892, ""],
+  ["Bra", 1893, "brassiere"], ["Bulletproof Vest", 1893, "bulletproof jacket|bullet proof vest"], ["Ferris Wheel", 1893, "big wheel"], ["Methamphetamine", 1893, ""],
+  ["Number Plate", 1893, "license plate|licence plate"], ["Pepsi", 1893, "pepsi-cola"], ["Toaster", 1893, "electric toaster"],
+  ["Cornflakes", 1894, "corn flakes|kellogg's corn flakes"], ["Spring Mousetrap", 1894, "mousetrap|mouse trap"], ["Surgical Gloves", 1894, "rubber gloves"],
+  ["Electric Bicycle", 1895, "e-bike|ebike"], ["Electric Hearing Aid", 1895, "hearing aids|hearing aid"], ["Film Projector", 1895, "projector|cinematographe"],
+  ["Heinz Baked Beans", 1895, "baked beans|heinz beans"], ["Slot Machine", 1895, "fruit machine|one armed bandit"], ["Volleyball", 1895, ""],
+  ["X-ray Imaging", 1895, "x-ray|x-rays|xray"], ["Light Dimmer", 1896, "dimmer|dimmer switch"], ["Ludo", 1896, ""], ["Pianola", 1896, "player piano"],
+  ["Radiotherapy", 1896, "radiation therapy"], ["Weather Balloon", 1896, ""], ["Cathode Ray Tube", 1897, "crt|oscilloscope"], ["Condensed Soup", 1897, "campbells soup"],
+  ["Cotton Candy", 1897, "candy floss|candyfloss"], ["Jell-O", 1897, "jello"], ["Heroin", 1898, ""], ["Magnetic Recording", 1898, "telegraphone|wire recorder"],
+  ["Radio Control", 1898, "rc car|remote control boat"], ["Flashlight", 1899, "torch|electric torch"], ["Nickel-Cadmium Battery", 1899, "nicad battery"],
+  ["Brownie Camera", 1900, "kodak brownie"], ["Cruise Ship", 1900, ""], ["Hamburger", 1900, "burger|cheeseburger"], ["Hershey Bar", 1900, ""],
+  ["Pacifier", 1900, "dummy|baby dummy"], ["Flamethrower", 1901, "flame thrower"], ["Irn-Bru", 1901, ""], ["Laparoscopy", 1901, "keyhole surgery"], ["Meccano", 1901, ""],
+  ["Parking Garage", 1901, "multi-storey car park"], ["Barbiturate", 1902, "barbital|sleeping pill"], ["Disc Brake", 1902, "disk brake"], ["Marmite", 1902, ""],
+  ["Tarmac", 1902, "tarmacadam"], ["Teddy Bear", 1902, ""], ["Clothes Hanger", 1903, "hanger|coat hanger"], ["Crayon", 1903, "crayons|crayola"],
+  ["Decaffeinated Coffee", 1903, "decaf|decaf coffee"], ["Electrocardiograph", 1903, "ecg|ekg|electrocardiogram"],
+  ["Laminated Glass", 1903, "safety glass|windscreen|windshield"], ["Tea Bag", 1903, "teabag"], ["Windscreen Wiper", 1903, "windshield wiper|wipers"],
+  ["Banana Split", 1904, ""], ["Continuous Track", 1904, "caterpillar track|caterpillar tracks|tractor tracks|tank tracks"],
+  ["Electric Washing Machine", 1904, "washer|washing machine"], ["Paper Plate", 1904, ""], ["Cadbury Dairy Milk", 1905, "dairy milk"], ["Chainsaw", 1905, "chain saw"],
+  ["Corneal Transplant", 1905, ""], ["Ice Lolly", 1905, "popsicle|ice pop"], ["Novocaine", 1905, "procaine|local anaesthetic|local anesthetic"],
+  ["Permanent Wave", 1905, "perm|hair perm"], ["Turbocharger", 1905, "turbo"], ["AM Radio Broadcast", 1906, "am radio"], ["HMS Dreadnought", 1906, "dreadnought"],
+  ["Hydrofoil", 1906, ""], ["Triode", 1906, "audion"], ["Autochrome", 1907, ""], ["Hair Dye", 1907, ""], ["Paper Cup", 1907, "dixie cup"],
+  ["Paper Towel", 1907, "kitchen roll|paper towels"], ["Animated Cartoon", 1908, "animation|cartoon|animated film"], ["Cellophane", 1908, ""],
+  ["Coffee Filter", 1908, "filter coffee|melitta"], ["Electric Mixer", 1908, "food mixer|stand mixer"], ["Ford Model T", 1908, "model t"], ["Gyrocompass", 1908, ""],
+  ["Joystick", 1908, ""], ["Monosodium Glutamate", 1908, "msg"], ["Ski Lift", 1908, ""], ["Toblerone", 1908, ""], ["Water Chlorination", 1908, ""],
+  ["Haber Process", 1909, "ammonia synthesis"], ["Hair Straightener", 1909, "hair iron"], ["IUD", 1909, "coil|intrauterine device"], ["Synthetic Rubber", 1909, ""],
+  ["Allen Key", 1910, "hex key"], ["Aluminium Foil", 1910, "tin foil|tinfoil|aluminum foil"], ["Binder Clip", 1910, "bulldog clip"],
+  ["Felt-Tip Pen", 1910, "marker pen|felt tip|marker"], ["Neon Sign", 1910, ""], ["Salvarsan", 1910, "arsphenamine"], ["Seaplane", 1910, "floatplane"],
+  ["Stock Cube", 1910, "oxo|oxo cube"], ["Teleprinter", 1910, "teletype"], ["Airmail", 1911, "air mail"], ["Cloud Chamber", 1911, ""],
+  ["Electric Starter", 1911, "starter motor|self starter"], ["Nivea", 1911, ""], ["Parachute Pack", 1911, ""], ["Wall Plug", 1911, "rawlplug"],
+  ["Autopilot", 1912, "auto pilot"], ["Ecstasy", 1912, "mdma"], ["Formica", 1912, "formica laminate"], ["Life Savers", 1912, ""], ["Oreo", 1912, ""],
+  ["Vitamin", 1912, "vitamins"], ["Assembly Line", 1913, "moving assembly line|production line"], ["Car Alarm", 1913, ""], ["Crossword", 1913, "crossword puzzle"],
+  ["Erector Set", 1913, "erector"], ["Mammography", 1913, "mammogram"], ["Stainless Steel", 1913, ""], ["Tear Gas", 1914, ""],
+  ["Electric Razor", 1915, "electric shaver|shaver"], ["Hand Grenade", 1915, "mills bomb"], ["Military Camouflage", 1915, "camouflage"], ["Milk Carton", 1915, "carton"],
+  ["Motor Scooter", 1915, "autoped"], ["Pyrex", 1915, "borosilicate glass"], ["Condenser Microphone", 1916, ""],
+  ["Daylight Saving Time", 1916, "summer time|clocks changing"], ["Depth Charge", 1916, ""], ["Lincoln Logs", 1916, ""],
+  ["Supermarket", 1916, "piggly wiggly|self service supermarket"], ["Technicolor", 1916, ""], ["Tow Truck", 1916, "breakdown truck"],
+  ["Trainers", 1916, "sneakers|keds|running shoes"], ["Converse All Star", 1917, "converse|chuck taylors"], ["Crystal Oscillator", 1917, ""],
+  ["Forklift", 1917, "forklift truck|fork lift"], ["Mascara", 1917, "maybelline"], ["Aircraft Carrier", 1918, ""], ["Enigma Machine", 1918, "enigma"],
+  ["Mass Spectrometer", 1918, ""], ["Submachine Gun", 1918, "tommy gun|thompson"], ["Superheterodyne Receiver", 1918, "superhet"],
+  ["Electric Wheelchair", 1919, "motorised wheelchair|motorized wheelchair"], ["KitchenAid", 1919, "kitchen aid"], ["Jungle Gym", 1920, "climbing frame|monkey bars"],
+  ["Pogo Stick", 1920, ""], ["Robot", 1920, "robots"], ["Theremin", 1920, ""], ["Bumper Cars", 1921, "dodgems"], ["Crop Duster", 1921, "crop dusting"],
+  ["Electric Hair Clippers", 1921, "hair clipper|clippers|beard trimmer|hair clippers"], ["Eskimo Pie", 1921, "choc ice"], ["Polygraph", 1921, "lie detector"],
+  ["Pop-up Toaster", 1921, ""], ["Tuberculosis Vaccine", 1921, "bcg|bcg vaccine|tb vaccine"], ["3D Film", 1922, "3d movie|3d glasses"],
+  ["Blender", 1922, "liquidiser|liquidizer"], ["Gummy Bears", 1922, "gummy bear|haribo"], ["Vegemite", 1922, ""], ["Water Skiing", 1922, "water skis|waterskiing"],
+  ["Aerial Refuelling", 1923, ""], ["Autogyro", 1923, "gyrocopter"], ["Bulldozer", 1923, ""], ["Rice Cooker", 1923, ""], ["Caesar Salad", 1924, ""],
+  ["Circuit Breaker", 1924, ""], ["EEG", 1924, "electroencephalogram|electroencephalograph|brain scan"], ["Kleenex", 1924, "tissues|facial tissue|tissue"],
+  ["Motorway", 1924, "freeway|highway|autobahn"], ["Corona Beer", 1925, "corona"], ["Leica Camera", 1925, "leica|35mm camera"], ["Masking Tape", 1925, ""],
+  ["Motel", 1925, ""], ["Photo Booth", 1925, "photobooth"], ["Snowblower", 1925, "snow blower"], ["Ultracentrifuge", 1925, ""], ["Garage Door Opener", 1926, ""],
+  ["PVC", 1926, "vinyl plastic|polyvinyl chloride"], ["Power Steering", 1926, ""], ["Aerosol Spray", 1927, "aerosol|aerosol can"], ["Breathalyser", 1927, "breathalyzer"],
+  ["Garbage Disposal", 1927, "waste disposal"], ["Liquid Shampoo", 1927, "shampoo"], ["Lucozade", 1927, ""], ["Negative Feedback Amplifier", 1927, ""], ["PEZ", 1927, ""],
+  ["Quartz Clock", 1927, ""], ["Sound Film", 1927, "talkies|talking pictures|the jazz singer"], ["Brylcreem", 1928, ""], ["Bubble Gum", 1928, "bubblegum"],
+  ["Freon", 1928, "cfc"], ["Iron Lung", 1928, ""], ["Magnetic Tape", 1928, "tape"], ["Ondes Martenot", 1928, ""],
+  ["Peanut Butter Cup", 1928, "reeses|reeses peanut butter cups"], ["Prestressed Concrete", 1928, ""], ["Sliced Bread", 1928, "bread slicer"], ["7 Up", 1929, "seven up"],
+  ["Bingo", 1929, ""], ["Flash Bulb", 1929, "flashbulb|camera flash"], ["Flight Simulator", 1929, "link trainer"], ["French Press", 1929, "cafetiere"],
+  ["Sunglasses", 1929, "shades"], ["Bathysphere", 1930, ""], ["Car Radio", 1930, "car stereo"], ["Drum Machine", 1930, "rhythmicon"], ["Neoprene", 1930, ""],
+  ["Snickers", 1930, "marathon bar"], ["Sticky Tape", 1930, "sellotape|scotch tape|cellotape|adhesive tape"], ["Aerogel", 1931, ""], ["Battleship", 1931, "battleships"],
+  ["Cyclotron", 1931, "particle accelerator"], ["Differential Analyser", 1931, "differential analyzer|analog computer"], ["Electric Guitar", 1931, ""],
+  ["Pinball", 1931, "pinball machine"], ["Polystyrene", 1931, ""], ["Tampon", 1931, "tampax"], ["Tube Map", 1931, "underground map"],
+  ["Anglepoise Lamp", 1932, "desk lamp"], ["Mars Bar", 1932, "mars"], ["Mentos", 1932, ""],
+  ["Phillips Screw", 1932, "phillips head|phillips head screwdriver|cross head screw"], ["Sunscreen", 1932, "sun cream|suncream|sun lotion"],
+  ["Zippo", 1932, "zippo lighter"], ["Comic Book", 1933, "comic|comics"], ["Drive-In Cinema", 1933, "drive-in|drive in movie"], ["Moka Pot", 1933, "bialetti"],
+  ["Plexiglass", 1933, "perspex|acrylic|acrylic glass|plexiglas"], ["Polyethylene", 1933, "polythene"], ["Acrylic Paint", 1934, ""], ["Cat's Eye", 1934, "cats eyes"],
+  ["Photomultiplier", 1934, ""], ["Telephone Answering Machine", 1934, "answering machine|answerphone"], ["Canned Beer", 1935, "beer can|drinks can|soda can"],
+  ["Hammond Organ", 1935, "electric organ"], ["Kit Kat", 1935, "kitkat"], ["Kodachrome", 1935, ""], ["Monopoly", 1935, ""],
+  ["Paperback", 1935, "penguin books|paperback book"], ["Parking Meter", 1935, ""], ["Radar", 1935, ""], ["Richter Scale", 1935, ""],
+  ["Sulfa Drug", 1935, "prontosil|sulfonamide"], ["Chair Lift", 1936, "chairlift"], ["Fibreglass", 1936, "fiberglass|glass fibre"],
+  ["Spitfire", 1936, "supermarine spitfire"], ["Trampoline", 1936, ""], ["Turing Machine", 1936, ""], ["999 Emergency Number", 1937, "999"], ["Baby Monitor", 1937, ""],
+  ["Blood Bank", 1937, ""], ["Electric Toothbrush", 1937, ""], ["Klystron", 1937, ""], ["Maltesers", 1937, ""], ["Radio Telescope", 1937, ""],
+  ["Shopping Cart", 1937, "shopping trolley|trolley|cart"], ["Smarties", 1937, ""], ["Snowmobile", 1937, ""], ["Spam", 1937, ""],
+  ["Steelpan", 1937, "steel drum|steel drums"], ["Vocoder", 1937, ""], ["Walkie-Talkie", 1937, ""], ["Biro", 1938, ""], ["Chocolate Chip Cookie", 1938, ""],
+  ["Electroconvulsive Therapy", 1938, "ect"], ["Fluorescent Lamp", 1938, "fluorescent light|strip light"], ["LSD", 1938, "acid"], ["Nescafé", 1938, ""],
+  ["Sarin", 1938, "nerve agent|nerve gas"], ["Snorkel", 1938, ""], ["Teflon", 1938, "nonstick"], ["Turboprop", 1938, ""], ["Volkswagen Beetle", 1938, "vw beetle|beetle"],
+  ["Automatic Transmission", 1939, "automatic gearbox"], ["Black Box", 1939, "flight recorder|black box recorder"], ["Night Vision", 1939, "night vision goggles"],
+  ["View-Master", 1939, "viewmaster"], ["Cavity Magnetron", 1940, "magnetron"], ["Ejection Seat", 1940, "ejector seat"], ["Fanta", 1940, ""],
+  ["Green Screen", 1940, "chroma key|blue screen"], ["Mountain Dew", 1940, ""], ["Paint Roller", 1940, ""], ["Cheerios", 1941, ""], ["Jeep", 1941, ""], ["M&M's", 1941, ""],
+  ["Polyester", 1941, ""], ["Z3 Computer", 1941, "z3|zuse"], ["Bazooka", 1942, "rocket launcher"], ["CCTV", 1942, "security camera|surveillance camera"],
+  ["Duct Tape", 1942, "gaffer tape"], ["LORAN", 1942, ""], ["Napalm", 1942, ""], ["Superglue", 1942, "super glue"], ["Aqualung", 1943, "scuba|scuba gear"],
+  ["Colossus Computer", 1943, "colossus"], ["Nachos", 1943, "nacho"], ["Silly Putty", 1943, ""], ["Streptomycin", 1943, ""], ["Traffic Cone", 1943, "road cone"],
+  ["Ballistic Missile", 1944, "v2 rocket|v2|missile"], ["Cluedo", 1944, "clue"], ["Cruise Missile", 1944, "v1 flying bomb|v1|doodlebug"], ["Harvard Mark I", 1944, ""],
+  ["Atomic Bomb", 1945, "atom bomb|nuclear bomb|nuclear weapon|a-bomb"], ["Fluoridated Water", 1945, "water fluoridation"], ["Slinky", 1945, ""], ["Bikini", 1946, ""],
+  ["Jigsaw Power Tool", 1946, "jig saw"], ["Laundry Detergent", 1946, "washing powder|tide|detergent"], ["Mobile Telephone Service", 1946, "car phone|carphone"],
+  ["Radial Tyre", 1946, "radial tire"], ["Radiocarbon Dating", 1946, "carbon dating"], ["Subbuteo", 1946, ""], ["Trackball", 1946, ""], ["Tupperware", 1946, ""],
+  ["Vespa", 1946, ""], ["AK-47", 1947, "kalashnikov|ak47"], ["Defibrillator", 1947, ""], ["Drive-Through", 1947, "drive thru"], ["Holography", 1947, "hologram"],
+  ["Hydraulic Fracturing", 1947, "fracking"], ["Plastic Bottle", 1947, ""], ["Radar Speed Gun", 1947, "speed gun"],
+  ["Supersonic Aircraft", 1947, "bell x-1|sound barrier|supersonic jet"], ["Bathyscaphe", 1948, ""], ["Cable Television", 1948, "cable tv"],
+  ["Cheetos", 1948, "cheesy puffs|cheese puffs"], ["Cruise Control", 1948, ""], ["Curta", 1948, ""], ["Disposable Nappy", 1948, "disposable diaper|diaper|nappy|nappies"],
+  ["Frisbee", 1948, "flying disc"], ["Hairspray", 1948, "hair spray"], ["Long-Playing Record", 1948, "lp|vinyl|vinyl record|lp record"],
+  ["Manchester Baby", 1948, "stored-program computer"], ["Polo Mints", 1948, "polo mint|polos"], ["Scrabble", 1948, ""], ["Candy Land", 1949, ""],
+  ["Cling Film", 1949, "clingfilm|saran wrap|plastic wrap"], ["Disposable Camera", 1949, "single use camera"], ["Intraocular Lens", 1949, "artificial lens"],
+  ["Jet Airliner", 1949, "de havilland comet|passenger jet"], ["Pager", 1949, "beeper|bleeper"], ["Spray Paint", 1949, "spray can"], ["Zamboni", 1949, "ice resurfacer"],
+  ["Bic Cristal", 1950, "bic biro|bic pen|bic"], ["Bin Bag", 1950, "garbage bag|trash bag"], ["Magic 8 Ball", 1950, ""], ["Nail Gun", 1950, ""],
+  ["Skateboard", 1950, "skateboarding"], ["TV Remote Control", 1950, "tv remote|remote|remote control"], ["Airbag", 1951, "air bag|air bags|airbags"],
+  ["Electric Bass", 1951, "bass guitar|electric bass guitar"], ["Magnetic Core Memory", 1951, "core memory"], ["Paint by Numbers", 1951, "paint by number"],
+  ["Tetra Pak", 1951, ""], ["UNIVAC", 1951, "univac i"], ["Zebra Crossing", 1951, "pedestrian crossing|crosswalk"], ["Apgar Score", 1952, ""], ["Bubble Chamber", 1952, ""],
+  ["Compiler", 1952, "grace hopper"], ["Gibson Les Paul", 1952, "les paul"], ["Hydrogen Bomb", 1952, "h-bomb|thermonuclear weapon"], ["Mr. Potato Head", 1952, ""],
+  ["Weber Grill", 1952, "barbecue grill"], ["Wetsuit", 1952, "wet suit"], ["Colour Television", 1953, "color television|colour tv|color tv"],
+  ["Heart-Lung Machine", 1953, "bypass machine"], ["Maser", 1953, ""], ["TV Dinner", 1953, "ready meal|frozen dinner"], ["Tetracycline", 1953, ""], ["WD-40", 1953, "wd40"],
+  ["Automatic Door", 1954, "automatic doors|sliding doors"], ["Fender Stratocaster", 1954, "stratocaster|strat"], ["Kidney Transplant", 1954, "organ transplant"],
+  ["Nuclear Power Station", 1954, "nuclear power plant|nuclear power"], ["Nuclear Submarine", 1954, "uss nautilus"],
+  ["Synthetic Diamond", 1954, "lab-grown diamond|artificial diamond"], ["Transistor Radio", 1954, "portable radio"], ["Catalytic Converter", 1955, ""],
+  ["Inhaler", 1955, "asthma inhaler"], ["Polio Vaccine", 1955, ""], ["Tylenol", 1955, ""], ["Artificial Intelligence", 1956, "ai"],
+  ["Correction Fluid", 1956, "liquid paper|wite-out|whiteout"], ["Go-Kart", 1956, "kart"], ["Hard Disk Drive", 1956, "hard drive|hard disk|hdd"],
+  ["Play-Doh", 1956, "playdoh|play dough|playdough"], ["Shipping Container", 1956, "container"], ["Shopping Mall", 1956, "mall|shopping centre"],
+  ["Snooze Button", 1956, "snooze alarm"], ["Yahtzee", 1956, ""], ["Bubble Wrap", 1957, ""], ["Cochlear Implant", 1957, "bionic ear"], ["Fortran", 1957, ""],
+  ["Helvetica", 1957, ""], ["ICBM", 1957, "intercontinental ballistic missile"], ["Image Scanner", 1957, "scanner|flatbed scanner"], ["Risk", 1957, ""],
+  ["Supercapacitor", 1957, ""], ["Thalidomide", 1957, ""], ["Wankel Engine", 1957, "rotary engine"], ["Hula Hoop", 1958, ""], ["Instant Noodles", 1958, ""],
+  ["Lego Brick", 1958, "lego"], ["Medical Ultrasound", 1958, "ultrasound|ultrasound scan"], ["Modem", 1958, ""], ["Spandex", 1958, "lycra|elastane"],
+  ["Video Game", 1958, "tennis for two|computer game"], ["Barbie", 1959, "barbie doll"], ["COBOL", 1959, ""], ["Fake Tan", 1959, "self tanner"],
+  ["Halogen Lamp", 1959, "halogen bulb"], ["Ion Thruster", 1959, "ion engine"], ["MOSFET", 1959, ""], ["Mini", 1959, ""],
+  ["Moon Probe (Luna 2)", 1959, "luna 2|moon probe"], ["Three-Point Seat Belt", 1959, "seat belt|seatbelt"], ["Tights", 1959, "pantyhose"], ["Xerox 914", 1959, "xerox"],
+  ["CPR", 1960, "cardiopulmonary resuscitation"], ["Contraceptive Pill", 1960, "the pill|birth control pill"], ["Coronary Bypass", 1960, "heart bypass"],
+  ["Dr. Martens", 1960, "doc martens"], ["Etch A Sketch", 1960, ""], ["Lisp", 1960, ""], ["The Game of Life", 1960, ""], ["Weather Satellite", 1960, "tiros-1"],
+  ["Crewed Spacecraft", 1961, "spaceship|spacecraft|vostok 1"], ["IBM Selectric", 1961, "golfball typewriter|selectric"], ["Ibuprofen", 1961, ""], ["Pampers", 1961, ""],
+  ["Robot Arm", 1961, "industrial robot|unimate|robotic arm"], ["Spacesuit", 1961, "space suit"], ["Sprite", 1961, ""], ["Breast Implant", 1962, "breast implants"],
+  ["Child Car Seat", 1962, "baby seat"], ["Hip Replacement", 1962, "artificial hip"], ["Ring Pull", 1962, "pull tab"], ["Satellite Television", 1962, "satellite tv"],
+  ["Spacewar!", 1962, ""], ["Telstar", 1962, "communications satellite"], ["ASCII", 1963, ""], ["Easy-Bake Oven", 1963, ""], ["Highlighter Pen", 1963, "highlighter"],
+  ["Lava Lamp", 1963, ""], ["Liver Transplant", 1963, ""], ["Measles Vaccine", 1963, ""], ["Mellotron", 1963, ""], ["Private Jet", 1963, "learjet|business jet"],
+  ["Push-Button Telephone", 1963, "touch-tone phone|push button phone"], ["Valium", 1963, "diazepam"], ["Zip Code", 1963, "zipcode"], ["BASIC", 1964, ""],
+  ["Beta Blocker", 1964, "propranolol|beta blockers"], ["Buffalo Wings", 1964, "buffalo wing"], ["Bullet Train", 1964, "shinkansen|high-speed train|high speed rail"],
+  ["Doritos", 1964, ""], ["Ford Mustang", 1964, "mustang"], ["GI Joe", 1964, "action figure"], ["Geostationary Satellite", 1964, "syncom"], ["Hover Mower", 1964, "flymo"],
+  ["Miniskirt", 1964, "mini skirt"], ["Nutella", 1964, ""], ["Plasma Screen", 1964, "plasma tv|plasma display"], ["Pop-Tarts", 1964, ""],
+  ["Super Ball", 1964, "bouncy ball"], ["Supercomputer", 1964, "cdc 6600"], ["Synthesizer", 1964, "moog|synth"], ["Videophone", 1964, "picturephone|video phone"],
+  ["Aspartame", 1965, ""], ["AstroTurf", 1965, "artificial grass|astro turf|fake grass"], ["Gatorade", 1965, "sports drink"], ["Hypertext", 1965, "hyperlink"],
+  ["Operation", 1965, ""], ["Pickleball", 1965, ""], ["Plastic Bag", 1965, "carrier bag"], ["Smoke Detector", 1965, "smoke alarm"], ["Snowboard", 1965, "snowboarding"],
+  ["Spirograph", 1965, ""], ["Super 8", 1965, "super 8 film"], ["Touchscreen", 1965, "touch screen"], ["Windsurfing", 1965, "windsurfer"],
+  ["Boombox", 1966, "ghetto blaster|boom box"], ["Hand Sanitiser", 1966, "hand gel|hand sanitizer"], ["Twister", 1966, ""], ["Wah-Wah Pedal", 1966, "wah pedal"],
+  ["Big Mac", 1967, ""], ["Harrier Jump Jet", 1967, "jump jet"], ["Heart Transplant", 1967, ""], ["Lite-Brite", 1967, ""], ["Saturn V", 1967, "moon rocket"],
+  ["Stylophone", 1967, ""], ["Twix", 1967, ""], ["911 Emergency Number", 1968, "911"], ["Caller ID", 1968, ""], ["Dot Matrix Printer", 1968, ""], ["Hot Wheels", 1968, ""],
+  ["Jacuzzi", 1968, ""], ["LCD", 1968, "liquid crystal display|flat screen|lcd screen"], ["Pringles", 1968, ""], ["Space Hopper", 1968, ""], ["Tupolev Tu-144", 1968, ""],
+  ["Virtual Reality Headset", 1968, "vr headset|vr|virtual reality"], ["Ziploc Bag", 1968, "ziploc|zip lock bag"], ["Boeing 747", 1969, "jumbo jet|747"],
+  ["CCD Image Sensor", 1969, "ccd|image sensor"], ["Concorde", 1969, ""], ["Glue Stick", 1969, "pritt stick"], ["Gore-Tex", 1969, "goretex"],
+  ["Lunar Module", 1969, "lunar lander|moon lander"], ["Nerf Ball", 1969, "nerf"], ["Quartz Watch", 1969, "quartz"], ["Rubella Vaccine", 1969, ""],
+  ["Tic Tac", 1969, "tic tacs"], ["Tiramisu", 1969, ""], ["Unix", 1969, ""], ["Blu Tack", 1970, "blutack"], ["IMAX", 1970, ""], ["Pascal", 1970, ""],
+  ["Pocket Calculator", 1970, "calculator"], ["Relational Database", 1970, ""], ["CT Scanner", 1971, "ct scan|cat scan|ct"], ["Computer Virus", 1971, "creeper"],
+  ["Cup Noodles", 1971, "cup noodle"], ["Floppy Disk", 1971, "floppy"], ["Glow Stick", 1971, "glowstick|glow sticks"], ["Karaoke Machine", 1971, "karaoke"],
+  ["Laser Printer", 1971, ""], ["MMR Vaccine", 1971, "mmr"], ["Mastermind", 1971, ""], ["Microprocessor", 1971, "cpu|intel 4004"],
+  ["Moon Rover", 1971, "lunar rover|moon buggy"], ["Othello", 1971, "othello game"], ["Pregnancy Test", 1971, ""], ["Skittles", 1971, ""],
+  ["Space Station", 1971, "salyut"], ["Strimmer", 1971, "string trimmer|weed whacker"], ["Uno", 1971, ""], ["Boggle", 1972, ""], ["C Language", 1972, "c lang"],
+  ["Digital Watch", 1972, "lcd watch"], ["Egg McMuffin", 1972, "mcmuffin"], ["Jet Ski", 1972, ""], ["Magnavox Odyssey", 1972, ""], ["Polaroid SX-70", 1972, ""],
+  ["Pong", 1972, ""], ["Pulse Oximeter", 1972, ""], ["Scientific Calculator", 1972, "hp-35"], ["Silly String", 1972, ""], ["Ethernet", 1973, ""],
+  ["Genetic Engineering", 1973, "gmo|recombinant dna|gene splicing"], ["Graphical User Interface", 1973, "gui"], ["RFID", 1973, ""], ["Skylab", 1973, ""],
+  ["Altair 8800", 1974, ""], ["Baileys", 1974, "irish cream"], ["Connect Four", 1974, "connect 4"], ["Dungeons & Dragons", 1974, "d&d|dnd"],
+  ["Glyphosate", 1974, "roundup|weedkiller"], ["PET Scan", 1974, "pet scanner|positron emission tomography"], ["Playmobil", 1974, ""],
+  ["Router", 1974, "internet router|network router"], ["Rubik's Cube", 1974, "rubik cube"], ["SQL", 1974, ""], ["Smart Card", 1974, "chip and pin|chip card"],
+  ["TCP/IP", 1974, ""], ["Taser", 1974, "stun gun"], ["Teletext", 1974, "ceefax"], ["Betamax", 1975, ""], ["Digital Camera", 1975, ""], ["Pet Rock", 1975, ""],
+  ["Steadicam", 1975, ""], ["Sunbed", 1975, "tanning bed"], ["Apple I", 1976, ""], ["Digital Sampler", 1976, "sampler"], ["Insulin Pump", 1976, ""],
+  ["Mars Lander (Viking 1)", 1976, "viking 1|mars lander"], ["Public-Key Cryptography", 1976, ""], ["Sucralose", 1976, ""], ["VHS", 1976, "video tape|videotape"],
+  ["Apple II", 1977, ""], ["Atari 2600", 1977, "atari"], ["Balloon Angioplasty", 1977, "angioplasty"], ["Commodore PET", 1977, ""], ["Pot Noodle", 1977, ""],
+  ["RSA Encryption", 1977, "rsa"], ["Sports Bra", 1977, "jogbra"], ["Voyager Probe", 1977, "voyager|voyager 1"], ["Cabbage Patch Kids", 1978, ""],
+  ["Electronic Anti-Lock Brakes", 1978, "abs|anti-lock brakes"], ["Hungry Hippos", 1978, "hungry hungry hippos"],
+  ["IVF", 1978, "in vitro fertilisation|in vitro fertilization|test tube baby"], ["LaserDisc", 1978, "laser disc"], ["Simon", 1978, "simon says"],
+  ["Space Invaders", 1978, ""], ["Speak & Spell", 1978, ""], ["Synthetic Insulin", 1978, "human insulin"], ["TeX", 1978, ""], ["Top Trumps", 1978, ""],
+  ["Asteroids", 1979, ""], ["Bungee Jumping", 1979, "bungee"], ["Fairlight CMI", 1979, ""], ["Ferrero Rocher", 1979, ""], ["Guess Who?", 1979, ""],
+  ["Happy Meal", 1979, ""], ["Mountain Bike", 1979, ""], ["Polar Fleece", 1979, "fleece"], ["Sudoku", 1979, "su doku"], ["Voicemail", 1979, ""],
+  ["Walkman", 1979, "sony walkman"], ["Defibrillator Implant", 1980, "implantable defibrillator"], ["MDF", 1980, ""], ["Minitel", 1980, ""], ["Pac-Man", 1980, "pacman"],
+  ["TR-808", 1980, "roland tr-808"], ["Usenet", 1980, ""], ["Artificial Skin", 1981, ""], ["BBC Micro", 1981, ""], ["Care Bears", 1981, ""], ["DeLorean", 1981, ""],
+  ["Donkey Kong", 1981, ""], ["Hepatitis B Vaccine", 1981, ""], ["IBM PC", 1981, "ibm personal computer"], ["Laptop", 1981, "portable computer|notebook computer"],
+  ["MS-DOS", 1981, "dos"], ["Paintball", 1981, ""], ["Scanning Tunnelling Microscope", 1981, "scanning tunneling microscope|stm"],
+  ["Stealth Aircraft", 1981, "stealth plane"], ["TGV", 1981, ""], ["Trivial Pursuit", 1981, ""], ["Artificial Heart", 1982, "jarvik-7"], ["AutoCAD", 1982, ""],
+  ["Commodore 64", 1982, "c64"], ["Diet Coke", 1982, ""], ["Emoticon", 1982, "smiley|smiley face"], ["My Little Pony", 1982, ""], ["Rollerblades", 1982, "rollerblade"],
+  ["ZX Spectrum", 1982, "sinclair spectrum|spectrum"], ["Camcorder", 1983, ""], ["Domain Name System", 1983, "dns"], ["Jenga", 1983, ""], ["Lotus 1-2-3", 1983, ""],
+  ["MIDI", 1983, ""], ["Microsoft Word", 1983, "ms word"], ["Nintendo Entertainment System", 1983, "nes|nintendo|famicom"],
+  ["PCR", 1983, "polymerase chain reaction|pcr test"], ["Selfie Stick", 1983, ""], ["Swatch", 1983, "swatch watch"], ["Warhammer", 1983, ""],
+  ["DNA Fingerprinting", 1984, "dna profiling|genetic fingerprinting|dna test"], ["Flash Memory", 1984, ""], ["LaTeX", 1984, "latex typesetting"], ["MATLAB", 1984, ""],
+  ["Macintosh", 1984, "mac|apple mac"], ["Maglev Train", 1984, "maglev"], ["Nicotine Patch", 1984, ""], ["Sony Discman", 1984, "discman|portable cd player"],
+  ["Transformers", 1984, ""], ["Amiga", 1985, "commodore amiga"], ["Atomic Force Microscope", 1985, ""], ["CD-ROM", 1985, ""],
+  ["Graphing Calculator", 1985, "graphic calculator"], ["Microsoft Excel", 1985, "excel|ms excel"], ["Microsoft Windows", 1985, "windows"], ["Pictionary", 1985, ""],
+  ["Quorn", 1985, ""], ["Super Mario Bros.", 1985, "super mario|mario"], ["Tetris", 1985, ""], ["Bubble Tea", 1986, "boba"], ["Mir", 1986, "mir space station"],
+  ["Nespresso", 1986, "coffee pod|coffee capsule"], ["Prozac", 1986, "fluoxetine"], ["Self-Checkout", 1986, ""], ["Stent", 1986, "coronary stent"],
+  ["The Legend of Zelda", 1986, "zelda"], ["Adobe Illustrator", 1987, "illustrator"], ["Digital Audio Tape", 1987, "dat"], ["EpiPen", 1987, "epi pen"], ["GIF", 1987, ""],
+  ["OLED", 1987, "oled tv"], ["Perl", 1987, ""], ["PowerPoint", 1987, "microsoft powerpoint"], ["Red Bull", 1987, ""], ["Statins", 1987, "statin|lovastatin"],
+  ["VGA", 1987, ""], ["Computer Worm", 1988, "morris worm"], ["Sega Mega Drive", 1988, "sega genesis|mega drive|sega"],
+  ["B-2 Stealth Bomber", 1989, "stealth bomber|b-2|b-2 spirit"], ["Botox", 1989, ""], ["Game Boy", 1989, "gameboy"], ["HDTV", 1989, "high-definition television|hd tv"],
+  ["LASIK", 1989, "laser eye surgery"], ["Nerf Gun", 1989, ""], ["Polly Pocket", 1989, ""], ["SimCity", 1989, ""], ["Super Soaker", 1989, ""],
+  ["Tilt-Rotor", 1989, "osprey"], ["Archie", 1990, ""], ["Game Gear", 1990, ""], ["Photoshop", 1990, "adobe photoshop"], ["Super Nintendo", 1990, "snes"],
+  ["2G", 1991, "gsm"], ["Carbon Nanotube", 1991, "carbon nanotubes"], ["HTTP", 1991, ""], ["Linux", 1991, ""], ["Python", 1991, ""], ["SIM Card", 1991, "sim"],
+  ["Solid-State Drive", 1991, "ssd"], ["Sonic the Hedgehog", 1991, "sonic"], ["Street Fighter II", 1991, "street fighter"], ["Unicode", 1991, ""],
+  ["Visual Basic", 1991, ""], ["Webcam", 1991, "web camera|web cam"], ["JPEG", 1992, "jpg"], ["K'Nex", 1992, ""], ["MiniDisc", 1992, "mini disc"],
+  ["Mortal Kombat", 1992, ""], ["Text Message", 1992, "sms|text|texting"], ["Apple Newton", 1993, "newton"], ["Beanie Babies", 1993, "beanie baby"], ["Blue LED", 1993, ""],
+  ["Doom", 1993, ""], ["Dyson Vacuum", 1993, "dyson|bagless vacuum cleaner|cyclone vacuum"], ["FIFA", 1993, ""], ["Fidget Spinner", 1993, ""], ["HTML", 1993, ""],
+  ["MP3", 1993, ""], ["Magic: The Gathering", 1993, ""], ["PDF", 1993, ""], ["Amazon", 1994, "amazon.com"], ["GM Tomato", 1994, "flavr savr|gm food|gm crops"],
+  ["Gift Card", 1994, ""], ["Memory Card", 1994, "compactflash"], ["Netscape Navigator", 1994, "netscape"], ["PlayStation", 1994, "playstation 1|ps1"],
+  ["QR Code", 1994, "qr"], ["Smartphone", 1994, "ibm simon"], ["Yahoo!", 1994, ""], ["AltaVista", 1995, ""], ["Catan", 1995, "settlers of catan"],
+  ["Computer-Animated Film", 1995, "toy story"], ["Craigslist", 1995, ""], ["Internet Explorer", 1995, ""], ["Java", 1995, ""], ["JavaScript", 1995, ""],
+  ["MySQL", 1995, ""], ["Opera Browser", 1995, ""], ["PHP", 1995, ""], ["Predator Drone", 1995, "military drone"], ["Ruby", 1995, ""], ["Virtual Boy", 1995, ""],
+  ["Wiki", 1995, "wikiwikiweb"], ["Windows 95", 1995, ""], ["Zip Drive", 1995, ""], ["eBay", 1995, ""], ["Ask Jeeves", 1996, "ask.com"],
+  ["Dolly the Sheep", 1996, "cloning|cloned sheep|cloned mammal"], ["Hotmail", 1996, "webmail"], ["Nintendo 64", 1996, "n64"], ["PNG", 1996, ""], ["Pokémon", 1996, ""],
+  ["Tamagotchi", 1996, ""], ["Tickle Me Elmo", 1996, ""], ["Tomb Raider", 1996, ""], ["USB", 1996, "universal serial bus"], ["Auto-Tune", 1997, "autotune"],
+  ["Blog", 1997, "weblog"], ["CAPTCHA", 1997, ""], ["Contactless Payment", 1997, "contactless|contactless card"], ["Deep Blue", 1997, ""],
+  ["E-Ink", 1997, "electronic paper|e-paper"], ["Grand Theft Auto", 1997, "gta"], ["Hybrid Car", 1997, "prius|toyota prius"], ["Netflix", 1997, ""],
+  ["PalmPilot", 1997, "palm pilot|palm"], ["Dreamcast", 1998, "sega dreamcast"], ["Furby", 1998, ""], ["Half-Life", 1998, ""], ["International Space Station", 1998, "iss"],
+  ["PayPal", 1998, ""], ["Viagra", 1998, "sildenafil"], ["iMac", 1998, ""], ["Alibaba", 1999, ""], ["BlackBerry", 1999, ""], ["Emoji", 1999, "emojis"],
+  ["Graphics Card", 1999, "gpu|graphics processing unit|geforce"], ["MSN Messenger", 1999, "msn"], ["Napster", 1999, ""], ["SD Card", 1999, "sd"],
+  ["TiVo", 1999, "dvr|digital video recorder"], ["Camera Phone", 2000, "cameraphone"], ["Da Vinci Surgical Robot", 2000, "da vinci robot"], ["Nokia 3310", 2000, "nokia"],
+  ["PlayStation 2", 2000, "ps2"], ["The Sims", 2000, ""], ["USB Flash Drive", 2000, "usb stick|thumb drive|flash drive"], ["3G", 2001, ""],
+  ["BitTorrent", 2001, "torrents"], ["GameCube", 2001, "nintendo gamecube"], ["Google Earth", 2001, ""], ["Halo", 2001, ""], ["Segway", 2001, ""], ["Wikipedia", 2001, ""],
+  ["Windows XP", 2001, ""], ["Xbox", 2001, ""], ["iPod", 2001, ""], ["Crocs", 2002, ""], ["HDMI", 2002, ""], ["NFC", 2002, "near-field communication"],
+  ["Roomba", 2002, ""], ["Tor Network", 2002, "tor"], ["Call of Duty", 2003, ""], ["E-Cigarette", 2003, "electronic cigarette|ecig|vaping|vape"], ["LinkedIn", 2003, ""],
+  ["Myspace", 2003, "my space"], ["Safari", 2003, ""], ["Skype", 2003, ""], ["Steam", 2003, ""], ["WordPress", 2003, ""], ["iTunes Store", 2003, "itunes"],
+  ["Facebook", 2004, ""], ["Firefox", 2004, "mozilla firefox"], ["Flickr", 2004, ""], ["Gmail", 2004, ""], ["GoPro", 2004, "action camera"],
+  ["Motorola Razr", 2004, "moto razr|razr phone"], ["Nintendo DS", 2004, "ds"], ["PSP", 2004, "playstation portable"], ["Podcast", 2004, "podcasting|podcasts"],
+  ["World of Warcraft", 2004, "wow"], ["Airbus A380", 2005, "a380"], ["Etsy", 2005, ""], ["Face Transplant", 2005, ""], ["Git", 2005, ""], ["Google Maps", 2005, ""],
+  ["Guitar Hero", 2005, ""], ["Reddit", 2005, ""], ["Self-Driving Car", 2005, "driverless car|autonomous car"], ["Xbox 360", 2005, ""], ["YouTube", 2005, ""],
+  ["Amazon Web Services", 2006, "aws"], ["Blu-ray", 2006, "bluray"], ["Google Docs", 2006, ""], ["Google Translate", 2006, ""], ["HPV Vaccine", 2006, ""],
+  ["MacBook", 2006, ""], ["PlayStation 3", 2006, "ps3"], ["Roblox", 2006, ""], ["Spotify", 2006, ""], ["Twitter", 2006, ""], ["Wii", 2006, "nintendo wii"],
+  ["Google Street View", 2007, "street view"], ["Hashtag", 2007, ""], ["Kindle", 2007, ""], ["M-Pesa", 2007, "mobile money"], ["SoundCloud", 2007, ""],
+  ["Tumblr", 2007, ""], ["Airbnb", 2008, ""], ["Android", 2008, ""], ["App Store", 2008, "apps|mobile app"], ["Dropbox", 2008, ""], ["DuckDuckGo", 2008, ""],
+  ["GitHub", 2008, ""], ["Google Chrome", 2008, "chrome"], ["Roku", 2008, "streaming stick"], ["Stack Overflow", 2008, ""], ["Tesla Roadster", 2008, "tesla"],
+  ["4G", 2009, ""], ["Angry Birds", 2009, ""], ["FarmVille", 2009, ""], ["Fitbit", 2009, "fitness tracker"], ["Go Language", 2009, "golang"],
+  ["Kickstarter", 2009, "crowdfunding"], ["Microsoft Bing", 2009, "bing"], ["Minecraft", 2009, ""], ["Uber", 2009, "ride hailing"], ["Venmo", 2009, ""],
+  ["WhatsApp", 2009, "whats app"], ["Air Fryer", 2010, "airfryer"], ["Camera Drone", 2010, "drone|quadcopter|parrot ar drone"], ["FaceTime", 2010, ""],
+  ["Instagram", 2010, ""], ["Instant Pot", 2010, ""], ["Kinect", 2010, ""], ["Loom Bands", 2010, "rainbow loom"], ["Pinterest", 2010, ""],
+  ["Samsung Galaxy S", 2010, "samsung galaxy"], ["iPad", 2010, "tablet"], ["Chromebook", 2011, ""], ["Curiosity Rover", 2011, ""], ["Duolingo", 2011, ""],
+  ["Siri", 2011, "voice assistant"], ["Smart Thermostat", 2011, "nest thermostat|nest"], ["Snapchat", 2011, ""], ["Thunderbolt", 2011, ""], ["Twitch", 2011, ""],
+  ["WeChat", 2011, ""], ["Candy Crush", 2012, "candy crush saga"], ["Lightning Cable", 2012, "lightning connector"], ["Raspberry Pi", 2012, ""], ["Tinder", 2012, ""],
+  ["Zoom", 2012, ""], ["Chromecast", 2013, ""], ["Docker", 2013, ""], ["Google Glass", 2013, "smart glasses"], ["Hoverboard", 2013, "self-balancing scooter|balance board"],
+  ["PlayStation 4", 2013, "ps4"], ["Slack", 2013, ""], ["Telegram App", 2013, "telegram"], ["Vine", 2013, ""], ["Xbox One", 2013, ""],
+  ["Amazon Echo", 2014, "alexa|smart speaker|amazon alexa"], ["Apple Pay", 2014, ""], ["NFT", 2014, "non-fungible token"], ["Signal", 2014, ""], ["Swift", 2014, ""],
+  ["USB-C", 2014, ""], ["AlphaGo", 2015, ""], ["Apple Watch", 2015, ""], ["Discord", 2015, ""], ["Ethereum", 2015, ""], ["Malaria Vaccine", 2015, ""],
+  ["Microsoft Edge", 2015, ""], ["Rust", 2015, "rust language"], ["AirPods", 2016, ""], ["Impossible Burger", 2016, ""], ["Oculus Rift", 2016, "oculus"],
+  ["PlayStation VR", 2016, ""], ["Pokémon Go", 2016, ""], ["TikTok", 2016, "tik tok"], ["Fortnite", 2017, ""], ["Nintendo Switch", 2017, ""],
+  ["Ozempic", 2017, "semaglutide|weight loss jab"], ["Transformer Model", 2017, "large language model|llm"], ["Among Us", 2018, ""], ["5G", 2019, ""],
+  ["Foldable Phone", 2019, "folding phone|galaxy fold"], ["Starlink", 2019, ""], ["GPT-3", 2020, ""], ["PlayStation 5", 2020, "ps5"], ["AirTag", 2021, "air tag"],
+  ["DALL-E", 2021, "dall-e 2|ai image generator"], ["James Webb Space Telescope", 2021, "jwst|webb telescope"], ["Mars Helicopter", 2021, "ingenuity"],
+  ["Wordle", 2021, ""], ["ChatGPT", 2022, "chat gpt"], ["Steam Deck", 2022, ""], ["Threads", 2023, ""], ["Apple Vision Pro", 2024, "vision pro"]
+];
+
+function cabinetNorm(s) {
+  return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/^(the|a|an) /, "");
+}
+let CABINET_CATALOGUE = null;
+// The catalogue: one entry per invention, { name, year, labels } where
+// labels are its normalised name and other names. Bank items first.
+function cabinetCatalogue() {
+  if (CABINET_CATALOGUE) return CABINET_CATALOGUE;
+  const entry = (item, aliases) => {
+    const labels = [item.name, ...String(aliases || "").split("|").filter(Boolean)].map(cabinetNorm);
+    return { ...item, labels: [...new Set(labels)] };
+  };
+  CABINET_CATALOGUE = [
+    ...INVENTIONS.map((i) => entry(i, CABINET_BANK_ALIASES[i.name])),
+    ...CABINET_EXTRA.map(([name, year, aliases]) => entry({ name, year }, aliases))
+  ];
+  return CABINET_CATALOGUE;
+}
+function cabinetFind(name) {
+  return cabinetCatalogue().find((e) => e.name === name) || null;
+}
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// What the player typed, read as a catalogue entry: an exact name or
+// other name first; else one close spelling (1 slip from 5 letters,
+// 2 from 9). null when nothing fits or two entries fit equally.
+function cabinetResolve(typed) {
+  const q = cabinetNorm(typed);
+  if (!q) return null;
+  const cat = cabinetCatalogue();
+  const exact = cat.find((e) => e.labels.includes(q));
+  if (exact) return exact;
+  if (q.length < 5) return null;
+  const limit = q.length >= 9 ? 2 : 1;
+  let best = null, bestD = limit + 1, tie = false;
+  for (const e of cat) {
+    for (const l of e.labels) {
+      const d = editDistance(q, l);
+      if (d < bestD) { best = e; bestD = d; tie = false; } else if (d === bestD && best !== e) tie = true;
+    }
+  }
+  return best && !tie ? best : null;
+}
+// Up to `limit` catalogue names for the typing box, best first: a
+// name or other name that starts with the text, then one with a word
+// that does. Names only, never years.
+function cabinetSuggest(typed, limit) {
+  const q = cabinetNorm(typed);
+  if (q.length < 2) return [];
+  const scored = [];
+  for (const e of cabinetCatalogue()) {
+    let s = 9;
+    e.labels.forEach((l, i) => {
+      if (l.startsWith(q)) s = Math.min(s, i === 0 ? 0 : 1);
+      else if ((" " + l).includes(" " + q)) s = Math.min(s, i === 0 ? 2 : 3);
+    });
+    if (s < 9) scored.push([s, e.name]);
+  }
+  scored.sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1]));
+  return scored.slice(0, limit || 6).map((x) => x[1]);
+}
+function formatCabinetYear(y) {
+  return y < 0 ? `${-y} BC` : String(y);
+}
+
+function cabinetPoints(gap) {
+  const g = Math.max(1, Math.abs(Math.round(gap)));
+  return Math.round(1000 * Math.exp(-(g - 1) / 8));
+}
+function cabinetTier(gap) {
+  const g = Math.abs(gap);
+  return CABINET_TIERS.find((t) => g <= t.max);
+}
+function cabinetRank(total) {
+  return CABINET_RANKS.find((r) => total < r.below).name;
+}
+function formatPoints(n) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function cabinetPuzzleNumber(dateString) {
+  if (typeof dateString !== "string" || dateString < CABINET_START) return null;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.floor((parse(dateString) - parse(CABINET_START)) / 86400000) + 1;
+}
+// How many catalogue entries (the anchor itself excluded) fall in each
+// tier for this anchor, in CABINET_TIERS order.
+function cabinetTierCounts(anchor) {
+  const counts = CABINET_TIERS.map(() => 0);
+  for (const e of cabinetCatalogue()) {
+    if (e.name === anchor.name) continue;
+    const g = Math.abs(e.year - anchor.year);
+    counts[CABINET_TIERS.findIndex((t) => g <= t.max)]++;
+  }
+  return counts;
+}
+// Anchors: photographed exhibits from 1700 on with 4+ bank neighbours
+// within 10 years, and at least one answer in every tier, Masterpiece
+// included.
+function cabinetAnchorPool(items) {
+  return items.filter((a) => a.year >= 1700 &&
+    items.filter((b) => b !== a && Math.abs(b.year - a.year) <= 10).length >= 4 &&
+    cabinetTierCounts(a).every((n) => n > 0));
+}
+// Seven anchors for a date, { anchor } each: photographed exhibits from
+// 1700 on with near neighbours, at least 15 years apart.
+function generateCabinet(dateString) {
+  const rng = mulberry32(seedFromDate("cabinet:" + dateString));
+  const eligible = cabinetAnchorPool(INVENTIONS);
+  const rounds = [];
+  while (rounds.length < CABINET_ROUNDS) {
+    const pool = eligible.filter((a) => rounds.every((r) => Math.abs(r.anchor.year - a.year) >= CABINET_ANCHOR_GAP));
+    if (pool.length === 0) break;
+    rounds.push({ anchor: pool[Math.floor(rng() * pool.length)] });
+  }
+  return rounds;
+}
+// Why an answer can't be taken for this round, or "" if it can.
+function cabinetRefusal(entry, round, earlierPicks) {
+  if (!entry) return "unknown";
+  if (entry.name === round.anchor.name) return "anchor";
+  if ((earlierPicks || []).includes(entry.name)) return "repeat";
+  return "";
+}
+// The closest catalogue entries to a round's anchor (the anchor itself
+// excluded), nearest first; ties by name.
+function cabinetClosest(round, n) {
+  const a = round.anchor.year;
+  return cabinetCatalogue().filter((e) => e.name !== round.anchor.name)
+    .sort((x, y) => Math.abs(x.year - a) - Math.abs(y.year - a) || x.name.localeCompare(y.name))
+    .slice(0, n);
+}
+
+function cabinetKey(dateString) {
+  return CABINET_PREFIX + dateString;
+}
+function saveCabinetPicks(storage, dateString, picks) {
+  try { storage.setItem(cabinetKey(dateString), JSON.stringify({ v: 2, picks })); } catch (_) {}
+}
+// Answers stored for the date, checked against the catalogue and the
+// day's anchors: stops at the first that could not have been taken.
+function loadCabinetPicks(storage, dateString, rounds) {
+  let rec = null;
+  try { rec = JSON.parse(storage.getItem(cabinetKey(dateString))); } catch (_) { rec = null; }
+  if (!rec || rec.v !== 2 || !Array.isArray(rec.picks)) return [];
+  const out = [];
+  for (let i = 0; i < rec.picks.length && i < rounds.length; i++) {
+    if (cabinetRefusal(cabinetFind(rec.picks[i]), rounds[i], out)) break;
+    out.push(rec.picks[i]);
+  }
+  return out;
+}
+function scoreCabinetPicks(rounds, picks) {
+  return picks.map((name, i) => {
+    const r = rounds[i];
+    const item = cabinetFind(name);
+    const gap = Math.abs(item.year - r.anchor.year);
+    return { item, anchor: r.anchor, gap, points: cabinetPoints(gap), tier: cabinetTier(gap) };
+  });
+}
+function cabinetTotal(results) {
+  return results.reduce((s, r) => s + r.points, 0);
+}
+// Spoiler-free share: number, score, rank, one square per round
+// (green within 10 years, black otherwise). No names, no years.
+function buildCabinetShareText(dateString, results) {
+  if (!Array.isArray(results) || results.length !== CABINET_ROUNDS) return "";
+  const n = cabinetPuzzleNumber(dateString);
+  const total = cabinetTotal(results);
+  const head = n === null ? "Firstdle Cabinet" : `Firstdle Cabinet No. ${n}`;
+  const squares = results.map((r) => (r.gap <= 10 ? "🟩" : "⬛")).join("");
+  return `${head}\n${formatPoints(total)} / ${formatPoints(CABINET_MAX)} · ${cabinetRank(total)}\n${squares}\nfirstdle.io`;
+}
+function cabinetDateLabel(dateString) {
+  const [y, m, d] = dateString.split("-").map(Number);
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${d} ${months[m - 1]} ${y}`;
+}
+function cabinetGapText(item, anchor) {
+  const g = Math.abs(item.year - anchor.year);
+  if (g === 0) return "the same year as";
+  return `${g} ${g === 1 ? "year" : "years"} ${item.year > anchor.year ? "after" : "before"}`;
+}
+function cabinetTagHTML(tier) {
+  return `<span class="cab-tag tier-${tier.id}">${escapeHTML(tier.name)}</span>`;
+}
+// A framed card; the year, when shown, written with BC for old ones.
+function cabinetCardHTML(item, withYear) {
+  return timelineCardHTML({ name: item.name, year: formatCabinetYear(item.year) }, withYear);
+}
+// The reveal's list: the closest catalogue entries plus the player's
+// answer, nearest first, each with year, years off, tier and points.
+function buildCabinetListHTML(round, pickedName) {
+  const rows = cabinetClosest(round, 5);
+  if (!rows.some((e) => e.name === pickedName)) rows.push(cabinetFind(pickedName));
+  const gapOf = (o) => Math.abs(o.year - round.anchor.year);
+  return rows.sort((x, y) => gapOf(x) - gapOf(y)).map((o) => {
+    const g = gapOf(o);
+    return `<li class="cab-row${o.name === pickedName ? " is-picked" : ""}"><span class="cab-row-name">${escapeHTML(o.name)} <span class="cab-row-year">${formatCabinetYear(o.year)}</span></span><span class="cab-row-gap">${g === 0 ? "same year" : cabinetGapText(o, round.anchor)}</span>${cabinetTagHTML(cabinetTier(g))}<span class="cab-pts">+${formatPoints(cabinetPoints(g))}</span></li>`;
+  }).join("");
+}
+// The reveal track (inc-084): a timeline centred on the anchor, one
+// band per tier on each side, widths fixed so every tier is visible.
+// Band edges fall half-way between whole years (1.5, 4.5, 10.5, 30.5).
+const CABINET_TRACK_BANDS = [
+  { to: 1.5, at: 6 }, { to: 4.5, at: 15 }, { to: 10.5, at: 25 }, { to: 30.5, at: 36 }, { to: 6000, at: 46 }
+];
+// Reveal beats (ms): the answer drops onto the anchor, travels to its
+// year, lands; then the tier and points, then the rest of the reveal.
+const CABINET_REVEAL_T = { drop: 420, hold: 160, travel: 1100, stamp: 320, count: 520, rest: 260 };
+// Horizontal position (percent of the track) for a year offset from
+// the anchor: 50 at the anchor, later years to the right.
+function cabinetTrackPos(offset) {
+  const g = Math.abs(offset);
+  let from = 0, at0 = 0, x = CABINET_TRACK_BANDS[CABINET_TRACK_BANDS.length - 1].at;
+  for (const [i, b] of CABINET_TRACK_BANDS.entries()) {
+    if (g <= b.to || i === CABINET_TRACK_BANDS.length - 1) {
+      const f = i === CABINET_TRACK_BANDS.length - 1 ? Math.log(g / from) / Math.log(b.to / from) : (g - from) / (b.to - from);
+      x = at0 + (b.at - at0) * Math.min(1, Math.max(0, f));
+      break;
+    }
+    from = b.to; at0 = b.at;
+  }
+  return Math.round((50 + Math.sign(offset) * x) * 100) / 100;
+}
+// The whole-year offset at a track position: the inverse of
+// cabinetTrackPos, so the year shown matches where the marker is.
+function cabinetTrackOffset(pos) {
+  const side = Math.sign(pos - 50);
+  if (!side) return 0;
+  let lo = 0, hi = 6000;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (Math.abs(cabinetTrackPos(mid) - 50) < Math.abs(pos - 50)) lo = mid; else hi = mid;
+  }
+  return side * Math.round(hi);
+}
+function cabinetTrackHTML(round, pickedName) {
+  const a = round.anchor.year;
+  const picked = cabinetFind(pickedName);
+  const off = picked.year - a;
+  const tier = cabinetTier(Math.abs(off));
+  const pos = cabinetTrackPos(off);
+  const zones = [];
+  CABINET_TRACK_BANDS.forEach((b, i) => {
+    const inner = i === 0 ? 0 : CABINET_TRACK_BANDS[i - 1].at;
+    const id = CABINET_TIERS[i].id;
+    const hit = id === tier.id;
+    if (i === 0) zones.push(`<span class="cab-zone z-${id}${hit ? " is-hit" : ""}" style="left:${50 - b.at}%;width:${2 * b.at}%"></span>`);
+    else for (const side of [-1, 1]) {
+      const hitSide = hit && Math.sign(off) === side;
+      zones.push(`<span class="cab-zone z-${id}${hitSide ? " is-hit" : ""}" style="left:${side < 0 ? 50 - b.at : 50 + inner}%;width:${b.at - inner}%"></span>`);
+    }
+  });
+  const edges = [1, 4, 10, 30].flatMap((g) => [-g, g]).map((g) =>
+    `<span class="cab-edge-year" style="left:${cabinetTrackPos(g + Math.sign(g) * .5)}%">${a + g}</span>`).join("");
+  const ghosts = cabinetClosest(round, 3).filter((e) => e.name !== pickedName).map((e) =>
+    `<span class="cab-ghost" style="left:${cabinetTrackPos(e.year - a)}%" title="${escapeHTML(e.name)} ${formatCabinetYear(e.year)}"></span>`).join("");
+  const align = pos < 18 ? "is-left" : pos > 82 ? "is-right" : "";
+  return `<div class="cab-track" tabindex="-1" aria-label="Skip the animation" data-pos="${pos}" data-from="${a}" data-to="${picked.year}">` +
+    `<div class="cab-rail" aria-hidden="true">${zones.join("")}<span class="cab-rail-line"></span>${ghosts}` +
+    `<span class="cab-pin"><span class="cab-pin-label">${escapeHTML(round.anchor.name)} ${a}</span></span>${edges}` +
+    `<span class="cab-runner" style="--x:${pos - 50}%"><span class="cab-token ${align}"><span class="cab-token-name">${escapeHTML(picked.name)}</span>` +
+    `<span class="cab-token-year">${formatCabinetYear(picked.year)}</span></span><span class="cab-dot-big"></span></span></div>` +
+    `<p class="cab-landing">${cabinetTagHTML(tier)} <span class="cab-landing-pts">+${formatPoints(cabinetPoints(Math.abs(off)))}</span></p></div>`;
+}
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+// Plays the reveal on a track built by cabinetTrackHTML. With motion
+// reduced (or no animation frames) it shows the end state at once.
+// Calls done() when everything is shown. Returns a cancel function.
+function playCabinetReveal(track, points, scoreFrom, done) {
+  const T = CABINET_REVEAL_T;
+  const reduced = document.documentElement.getAttribute("data-motion") === "reduced" || typeof requestAnimationFrame !== "function";
+  const runner = track.querySelector(".cab-runner");
+  const yearEl = track.querySelector(".cab-token-year");
+  const ptsEl = track.querySelector(".cab-landing-pts");
+  const scoreEl = document.getElementById("cab-score");
+  const from = Number(track.dataset.from), to = Number(track.dataset.to);
+  const dx = Number(track.dataset.pos) - 50;
+  const finish = () => {
+    track.classList.add("is-dropped", "is-landed", "is-scored");
+    track.classList.remove("is-playing");
+    runner.style.transform = `translateX(${dx}%)`;
+    yearEl.textContent = formatCabinetYear(to);
+    ptsEl.textContent = `+${formatPoints(points)}`;
+    if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + points)}`;
+    done();
+  };
+  if (reduced) { finish(); return () => {}; }
+  let cancelled = false, raf = 0;
+  const timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(() => { if (!cancelled) fn(); }, ms));
+  if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom)}`;
+  runner.style.transform = "translateX(0%)";
+  yearEl.textContent = formatCabinetYear(from);
+  ptsEl.textContent = "+0";
+  track.classList.add("is-playing");
+  requestAnimationFrame(() => track.classList.add("is-dropped"));
+  const tween = (ms, step, then) => {
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (cancelled) return;
+      const t = Math.min(1, (now - t0) / ms);
+      step(t);
+      if (t < 1) raf = requestAnimationFrame(frame); else then();
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  later(T.drop + T.hold, () => tween(T.travel, (t) => {
+    const e = easeOutCubic(t);
+    runner.style.transform = `translateX(${(dx * e).toFixed(2)}%)`;
+    yearEl.textContent = formatCabinetYear(t === 1 ? to : from + cabinetTrackOffset(50 + dx * e));
+  }, () => {
+    track.classList.add("is-landed");
+    later(T.stamp, () => {
+      track.classList.add("is-scored");
+      tween(T.count, (t) => {
+        const p = Math.round(points * easeOutCubic(t));
+        ptsEl.textContent = `+${formatPoints(p)}`;
+        if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + p)}`;
+      }, () => later(T.rest, () => { track.classList.remove("is-playing"); done(); }));
+    });
+  }));
+  return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); finish(); };
+}
+
+let cabDate = null, cabRounds = null, cabPicks = [];
+let cabRevealCancel = null;
+
+function cabinetStorage() { return gameStorage(); }
+
+function startCabinet() {
+  document.getElementById("start-screen").hidden = true;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = true;
+  document.getElementById("cabinet-screen").hidden = false;
+  cabDate = getTodayDateString();
+  cabRounds = generateCabinet(cabDate);
+  cabPicks = loadCabinetPicks(cabinetStorage(), cabDate, cabRounds);
+  const n = cabinetPuzzleNumber(cabDate);
+  document.getElementById("cabinet-title").textContent = n === null ? "Cabinet" : `Cabinet No. ${n}`;
+  const go = () => {
+    if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+    else { showCabinetRound(); document.getElementById("cab-input").focus(); }
+  };
+  loadImageIndex(fetch).then((index) => { setImageIndex(index); go(); }).catch(go);
+}
+
+function renderCabinetHud() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  document.getElementById("cab-round").textContent = `Round ${Math.min(cabPicks.length + 1, CABINET_ROUNDS)} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-score").textContent = `Score: ${formatPoints(cabinetTotal(results))}`;
+  document.getElementById("cab-pips").innerHTML = cabRounds.map((_, i) =>
+    `<span class="cab-pip${i < cabPicks.length ? " is-done" : ""}${i === cabPicks.length ? " is-now" : ""}"></span>`).join("");
+}
+
+function showCabinetRound() {
+  const r = cabRounds[cabPicks.length];
+  document.getElementById("cab-play").hidden = false;
+  document.getElementById("cab-end").hidden = true;
+  document.getElementById("cab-reveal").hidden = true;
+  document.getElementById("cab-form").hidden = false;
+  renderCabinetHud();
+  document.getElementById("cab-anchor").innerHTML = cabinetCardHTML(r.anchor, false);
+  document.getElementById("cab-prompt").textContent = `Name an invention made as close in date as you can to: ${r.anchor.name}`;
+  document.getElementById("cab-answer").innerHTML = "";
+  const input = document.getElementById("cab-input");
+  input.value = "";
+  input.disabled = false;
+  document.getElementById("cab-hint").textContent = "";
+  renderCabinetSuggestions();
+}
+
+function renderCabinetSuggestions() {
+  const box = document.getElementById("cab-suggest");
+  const names = cabinetSuggest(document.getElementById("cab-input").value, 6);
+  box.innerHTML = names.map((n) => `<li><button type="button" class="cab-sugg" data-name="${escapeHTML(n)}">${escapeHTML(n)}</button></li>`).join("");
+  box.hidden = names.length === 0;
+  box.querySelectorAll(".cab-sugg").forEach((b) =>
+    b.addEventListener("click", () => submitCabinetAnswer(b.dataset.name)));
+}
+
+const CABINET_REFUSAL_TEXT = {
+  unknown: "That isn't in the museum's catalogue yet. Try another name, or pick from the list.",
+  anchor: "That's the invention itself. Name a different one.",
+  repeat: "That's already in your cabinet today. Name a different one."
+};
+
+function submitCabinetAnswer(typed) {
+  if (cabPicks.length >= CABINET_ROUNDS) return;
+  const r = cabRounds[cabPicks.length];
+  const entry = cabinetResolve(typed);
+  const why = cabinetRefusal(entry, r, cabPicks);
+  if (why) {
+    document.getElementById("cab-hint").textContent = CABINET_REFUSAL_TEXT[why];
+    document.getElementById("cab-input").focus();
+    return;
+  }
+  const scoreBefore = cabinetTotal(scoreCabinetPicks(cabRounds, cabPicks));
+  cabPicks = [...cabPicks, entry.name];
+  saveCabinetPicks(cabinetStorage(), cabDate, cabPicks);
+  const res = scoreCabinetPicks(cabRounds, cabPicks)[cabPicks.length - 1];
+  renderCabinetHud();
+  document.getElementById("cab-round").textContent = `Round ${cabPicks.length} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-form").hidden = true;
+  document.getElementById("cab-suggest").hidden = true;
+  document.getElementById("cab-anchor").innerHTML = cabinetCardHTML(r.anchor, true);
+  const best = cabinetClosest(r, 1)[0];
+  const bestGap = Math.abs(best.year - r.anchor.year);
+  const bestLine = res.gap <= bestGap ? "Nobody can beat that." : `Closest in the catalogue: ${best.name}, ${formatCabinetYear(best.year)}.`;
+  const readAs = cabinetNorm(typed) !== cabinetNorm(entry.name) && !entry.labels.includes(cabinetNorm(typed))
+    ? `<span class="cab-best">Read as ${escapeHTML(entry.name)}.</span><br>` : "";
+  document.getElementById("cab-verdict").innerHTML =
+    `${readAs}<strong>${escapeHTML(entry.name)}, ${formatCabinetYear(entry.year)}</strong> · ${cabinetGapText(entry, r.anchor)} ${escapeHTML(r.anchor.name)}.<br><span class="cab-best">${escapeHTML(bestLine)}</span>`;
+  const wrap = document.getElementById("cab-scale-wrap");
+  wrap.innerHTML = cabinetTrackHTML(r, entry.name);
+  document.getElementById("cab-list").innerHTML = buildCabinetListHTML(r, entry.name);
+  const next = document.getElementById("cab-next");
+  next.textContent = cabPicks.length >= CABINET_ROUNDS ? "See your cabinet" : "Next round";
+  const reveal = document.getElementById("cab-reveal");
+  reveal.classList.remove("is-done");
+  reveal.hidden = false;
+  const track = wrap.querySelector(".cab-track");
+  const sr = document.getElementById("sr-status");
+  const finish = () => {
+    cabRevealCancel = null;
+    track.removeEventListener("click", skip);
+    track.removeEventListener("keydown", keySkip);
+    document.getElementById("cab-answer").innerHTML = cabinetCardHTML(entry, true);
+    reveal.classList.add("is-done");
+    if (sr) sr.textContent = `${entry.name}, ${formatCabinetYear(entry.year)}: ${cabinetGapText(entry, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
+    next.focus();
+  };
+  const skip = () => { if (cabRevealCancel) cabRevealCancel(); };
+  const keySkip = (ev) => { if (ev.key === "Enter" || ev.key === " " || ev.key === "Escape") { ev.preventDefault(); skip(); } };
+  track.addEventListener("click", skip);
+  track.addEventListener("keydown", keySkip);
+  const cancel = playCabinetReveal(track, res.points, scoreBefore, finish);
+  if (!reveal.classList.contains("is-done")) { cabRevealCancel = cancel; track.focus({ preventScroll: true }); }
+}
+
+function nextCabinet() {
+  if (cabRevealCancel) cabRevealCancel();
+  if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+  else { showCabinetRound(); document.getElementById("cab-input").focus(); }
+}
+
+function showCabinetEnd() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  const total = cabinetTotal(results);
+  document.getElementById("cab-play").hidden = true;
+  document.getElementById("cab-end").hidden = false;
+  document.getElementById("cab-rank").textContent = cabinetRank(total);
+  document.getElementById("cab-total").textContent = `${formatPoints(total)} of ${formatPoints(CABINET_MAX)}`;
+  const close = results.reduce((b, r) => (r.gap < b.gap ? r : b), results[0]);
+  document.getElementById("cab-case").innerHTML = results.map((r) =>
+    `<div class="cab-cell${r.tier.id === "storage" ? " is-lost" : ""}">${cabinetCardHTML(r.item, true)}<span class="cab-cell-gap">${r.gap} ${r.gap === 1 ? "yr" : "yrs"} from ${escapeHTML(r.anchor.name)}</span><span class="cab-cell-foot">${cabinetTagHTML(r.tier)}<span class="cab-pts">+${formatPoints(r.points)}</span></span></div>`
+  ).join("") + `<div class="cab-cell cab-plaque"><span class="cab-plaque-title">${escapeHTML(document.getElementById("cabinet-title").textContent)}</span><span>${escapeHTML(cabinetDateLabel(cabDate))}</span><span>Closest: ${close.gap} ${close.gap === 1 ? "year" : "years"} off</span></div>`;
+  document.getElementById("cab-share-status").textContent = "";
+  document.getElementById("cab-share-text").hidden = true;
+  const sr = document.getElementById("sr-status");
+  if (sr) sr.textContent = `Cabinet complete. ${formatPoints(total)} of ${formatPoints(CABINET_MAX)}. You rank as ${cabinetRank(total)}.`;
+  document.getElementById("cab-rank").focus();
+}
+
+async function handleCabinetShare() {
+  const text = buildCabinetShareText(cabDate, scoreCabinetPicks(cabRounds, cabPicks));
+  if (!text) return;
+  const shareFn = typeof navigator !== "undefined" && typeof navigator.share === "function" ? (d) => navigator.share(d) : null;
+  const outcome = await shareText(text, shareFn, typeof navigator !== "undefined" ? navigator.clipboard : undefined);
+  const status = document.getElementById("cab-share-status");
+  const ta = document.getElementById("cab-share-text");
+  if (outcome === "shared") status.textContent = "Shared.";
+  else if (outcome === "copied") status.textContent = "Copied to clipboard.";
+  else if (outcome === "cancelled") status.textContent = "";
+  else { status.textContent = "Copy the result below:"; ta.value = text; ta.hidden = false; ta.select(); }
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, CABINET_ROUNDS, CABINET_MAX, CABINET_START, CABINET_PREFIX, CABINET_TIERS, CABINET_RANKS, CABINET_BANK_ALIASES, CABINET_EXTRA, cabinetNorm, cabinetCatalogue, cabinetFind, editDistance, cabinetResolve, cabinetSuggest, formatCabinetYear, cabinetRefusal, cabinetClosest, cabinetPoints, cabinetTier, cabinetRank, formatPoints, cabinetPuzzleNumber, cabinetTierCounts, cabinetAnchorPool, generateCabinet, cabinetKey, saveCabinetPicks, loadCabinetPicks, scoreCabinetPicks, cabinetTotal, buildCabinetShareText, cabinetGapText, cabinetTrackPos, cabinetTrackOffset, cabinetTrackHTML, CABINET_TRACK_BANDS, CABINET_REVEAL_T, buildCabinetListHTML, MARGIN_CLOSE_YEARS };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3351,6 +4256,23 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     }
   }).catch(() => {});
   document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
+  document.getElementById("cabinet-btn").addEventListener("click", () => startCabinet());
+  document.getElementById("cab-next").addEventListener("click", () => nextCabinet());
+  document.getElementById("cab-input").addEventListener("input", () => {
+    document.getElementById("cab-hint").textContent = "";
+    renderCabinetSuggestions();
+  });
+  document.getElementById("cab-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitCabinetAnswer(document.getElementById("cab-input").value);
+  });
+  document.getElementById("cab-share-btn").addEventListener("click", () => handleCabinetShare());
+  document.getElementById("cab-quit-btn").addEventListener("click", () => {
+    if (cabRevealCancel) cabRevealCancel();
+    showStartScreen(true);
+    const sr = document.getElementById("sr-status");
+    if (sr) sr.textContent = "";
+  });
   document.getElementById("tl-endless-btn").addEventListener("click", () => {
     if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
   });

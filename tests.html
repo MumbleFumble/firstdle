@@ -125,6 +125,15 @@
     facts1.yearsText.includes("1876") && facts1.yearsText.includes("1879"), facts1.yearsText);
   check("Reveal winner is the earlier item, in either pair order",
     facts1.correctItem.name === "Telephone" && buildRevealFacts([bulb, tel]).correctItem.name === "Telephone");
+  check("Margin placard (inc-078): ordinary, close, threshold-edge and smallest gaps read exactly",
+    buildRevealFacts([tel, INVENTIONS.find(i => i.name === "Television")]).gapText === "Telephone came first, by 51 years." &&
+    facts1.gapText === "Three years in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1910 }]).gapText === "Ten years in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1911 }]).gapText === "Alpha came first, by 11 years." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1901 }]).gapText === "One year in it." &&
+    buildRevealFacts([{ name: "Alpha", year: 1900 }, { name: "Beta", year: 1900 }]).gapText === "Nothing in it — both from 1900." &&
+    MARGIN_CLOSE_YEARS === 10,
+    "winner + exact margin for ordinary pairs; the spelled-out short form at gap <= 10; a tie stated honestly");
   check("Reveal noteText is the winner's yearNote from the data",
     facts1.noteText === `${tel.name}: ${tel.yearNote}`);
   check("Reveal sourceText is the winner's source from the data",
@@ -564,7 +573,7 @@
       imgEntries.filter(u => u.endsWith("-cy.webp")).length === 0 &&
       JSON.stringify(imgEntries) === JSON.stringify([...imgEntries].sort()),
       `IMG_PRECACHE = ${imgEntries.length} colour photos, 0 cyanotypes, all in images.json; window ${windowMatch ? windowMatch[1] + " .. " + windowMatch[2] : "(no Window line)"} (${windowDays} days)`);
-    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v64)"/);
+    const cacheMatch = swText.match(/const CACHE_NAME = "(firstdle-v67)"/);
     check("Cache name is versioned and activate deletes superseded firstdle caches",
       !!cacheMatch && swText.includes('startsWith("firstdle-")') && swText.includes("caches.delete"),
       `CACHE_NAME = ${cacheMatch ? cacheMatch[1] : "(not found)"}`);
@@ -666,8 +675,8 @@
   // deploy-001): hermetic service-worker simulation. The real sw.js /
   // sw-kill.js sources are evaluated against stub CacheStorage / fetch
   // / self, in the style of inc-020's simulation: a browser holding a
-  // populated firstdle-v63 must end up with exactly the firstdle-v64
-  // shell (plus the precached exhibit photos) and no v63 cache. ---
+  // populated firstdle-v66 must end up with exactly the firstdle-v67
+  // shell (plus the precached exhibit photos) and no v66 cache. ---
   {
     const swSource2 = await (await fetch("sw.js")).text();
     const killSource = await (await fetch("sw-kill.js")).text();
@@ -725,23 +734,23 @@
       new Function("self", "caches", "fetch", "Request", "URL", "setTimeout", source)(env.self, env.caches, env.fetch, env.Request, URL, env.setTimeout || setTimeout);
     }
 
-    const envH = makeSwEnv({ "firstdle-v63": SHELL_KEYS, "other-app": ["thing"] });
+    const envH = makeSwEnv({ "firstdle-v66": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(swSource2, envH);
     await dispatch(envH, "install");
     await dispatch(envH, "activate");
     const namesAfter = await envH.caches.keys();
-    const v12Keys = envH.stores.has("firstdle-v64") ? [...envH.stores.get("firstdle-v64").keys()].sort() : [];
+    const v12Keys = envH.stores.has("firstdle-v67") ? [...envH.stores.get("firstdle-v67").keys()].sort() : [];
     const imgPrecache = [...swSource2.matchAll(/"img\/[\w.-]+\.webp"/g)].map(m => m[0].slice(1, -1));
     envH.online = false;
     const evFetch = { request: { url: "https://firstdle.test/index.html", method: "GET" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evFetch);
     const offlineResp = evFetch._resp ? await evFetch._resp : null;
     const shellUrls = [...SHELL_KEYS, ...imgPrecache].map(k => new URL(k, SW_BASE).href).sort();
-    check("Handover: populated firstdle-v63 is replaced by exactly the firstdle-v64 shell + precached photos, and an offline shell fetch is served from v64",
-      !namesAfter.includes("firstdle-v63") && namesAfter.includes("firstdle-v64") && namesAfter.includes("other-app") &&
+    check("Handover: populated firstdle-v66 is replaced by exactly the firstdle-v67 shell + precached photos, and an offline shell fetch is served from v67",
+      !namesAfter.includes("firstdle-v66") && namesAfter.includes("firstdle-v67") && namesAfter.includes("other-app") &&
       JSON.stringify(v12Keys) === JSON.stringify(shellUrls) &&
       !!offlineResp && offlineResp.body === "NET:" + new URL("./", SW_BASE).href,
-      `caches after handover: ${namesAfter.join(", ")}; v64 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v64 network copy, not the seeded v63 body)`);
+      `caches after handover: ${namesAfter.join(", ")}; v67 entries: ${v12Keys.length} (${SHELL_KEYS.length} shell + ${imgPrecache.length} photos); offline index.html body: ${offlineResp ? offlineResp.body : "(none)"} (v67 network copy, not the seeded v66 body)`);
     const evNav = { request: { url: "https://firstdle.test/some/deep/link", method: "GET", mode: "navigate" }, _resp: null, respondWith(p) { this._resp = p; } };
     envH.listeners.fetch(evNav);
     const navResp = evNav._resp ? await evNav._resp : null;
@@ -760,7 +769,7 @@
       env.windowClients.push(client);
       return client;
     }
-    const envR = makeSwEnv({ "firstdle-v63": SHELL_KEYS });
+    const envR = makeSwEnv({ "firstdle-v66": SHELL_KEYS });
     const stuckR = makeWindowClient(envR, "c-stuck", SW_BASE + "#last");
     const healthyR = makeWindowClient(envR, "c-healthy", SW_BASE);
     const goneR = makeWindowClient(envR, "c-gone", SW_BASE);
@@ -773,7 +782,7 @@
     envR.timers.forEach(fn => fn());
     await actR;
     check("Rescue: a silent surviving client is navigated to its own URL (fdv marker set, its #last hash preserved)",
-      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v64") && stuckR.navigations[0].endsWith("#last") &&
+      stuckR.navigations.length === 1 && stuckR.navigations[0].includes("fdv=v67") && stuckR.navigations[0].endsWith("#last") &&
       stuckR.messages.length === 1 && stuckR.messages[0].type === "firstdle-update-available",
       `navigations: ${JSON.stringify(stuckR.navigations)}`);
     check("Rescue: an acknowledging client and a client that went away are never navigated",
@@ -815,7 +824,7 @@
       !/localStorage/.test(codeOnly(swSource2)) && !/localStorage/.test(codeOnly(killSource)),
       "no localStorage reference in sw.js or sw-kill.js code (comments excluded); install/activate/fetch above completed with no storage in scope — saved Daily history is the page's, never the worker's");
 
-    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "firstdle-v60": SHELL_KEYS, "firstdle-v61": SHELL_KEYS, "firstdle-v62": SHELL_KEYS, "firstdle-v63": SHELL_KEYS, "firstdle-v64": SHELL_KEYS, "other-app": ["thing"] });
+    const envK = makeSwEnv({ "firstdle-v1": SHELL_KEYS, "firstdle-v2": SHELL_KEYS, "firstdle-v3": SHELL_KEYS, "firstdle-v4": SHELL_KEYS, "firstdle-v5": SHELL_KEYS, "firstdle-v6": SHELL_KEYS, "firstdle-v7": SHELL_KEYS, "firstdle-v8": SHELL_KEYS, "firstdle-v9": SHELL_KEYS, "firstdle-v10": SHELL_KEYS, "firstdle-v11": SHELL_KEYS, "firstdle-v12": SHELL_KEYS, "firstdle-v13": SHELL_KEYS, "firstdle-v14": SHELL_KEYS, "firstdle-v15": SHELL_KEYS, "firstdle-v16": SHELL_KEYS, "firstdle-v17": SHELL_KEYS, "firstdle-v18": SHELL_KEYS, "firstdle-v19": SHELL_KEYS, "firstdle-v20": SHELL_KEYS, "firstdle-v21": SHELL_KEYS, "firstdle-v22": SHELL_KEYS, "firstdle-v23": SHELL_KEYS, "firstdle-v24": SHELL_KEYS, "firstdle-v25": SHELL_KEYS, "firstdle-v26": SHELL_KEYS, "firstdle-v27": SHELL_KEYS, "firstdle-v28": SHELL_KEYS, "firstdle-v29": SHELL_KEYS, "firstdle-v30": SHELL_KEYS, "firstdle-v31": SHELL_KEYS, "firstdle-v32": SHELL_KEYS, "firstdle-v33": SHELL_KEYS, "firstdle-v34": SHELL_KEYS, "firstdle-v35": SHELL_KEYS, "firstdle-v36": SHELL_KEYS, "firstdle-v37": SHELL_KEYS, "firstdle-v38": SHELL_KEYS, "firstdle-v39": SHELL_KEYS, "firstdle-v40": SHELL_KEYS, "firstdle-v41": SHELL_KEYS, "firstdle-v42": SHELL_KEYS, "firstdle-v43": SHELL_KEYS, "firstdle-v44": SHELL_KEYS, "firstdle-v45": SHELL_KEYS, "firstdle-v46": SHELL_KEYS, "firstdle-v47": SHELL_KEYS, "firstdle-v48": SHELL_KEYS, "firstdle-v49": SHELL_KEYS, "firstdle-v50": SHELL_KEYS, "firstdle-v51": SHELL_KEYS, "firstdle-v52": SHELL_KEYS, "firstdle-v53": SHELL_KEYS, "firstdle-v54": SHELL_KEYS, "firstdle-v55": SHELL_KEYS, "firstdle-v56": SHELL_KEYS, "firstdle-v57": SHELL_KEYS, "firstdle-v58": SHELL_KEYS, "firstdle-v59": SHELL_KEYS, "firstdle-v60": SHELL_KEYS, "firstdle-v61": SHELL_KEYS, "firstdle-v62": SHELL_KEYS, "firstdle-v63": SHELL_KEYS, "firstdle-v64": SHELL_KEYS, "firstdle-v65": SHELL_KEYS, "firstdle-v66": SHELL_KEYS, "other-app": ["thing"] });
     loadWorker(killSource, envK);
     await dispatch(envK, "install");
     await dispatch(envK, "activate");
@@ -2134,6 +2143,192 @@
         const hits = code.filter(l => l.includes("window.localStorage"));
         return hits.length === 5 && hits.every(l => /resolveGameStorage\(\(\) => window\.localStorage\)|MOTION_KEY|THEME_KEY/.test(l)) && hits.filter(l => /MOTION_KEY|THEME_KEY/.test(l)).every(l => l.includes("try {")); },
       "1 accessor line + 4 try-wrapped theme/motion lines; every game path calls gameStorage()");
+  }
+
+  // --- Cabinet (inc-082, free typing inc-083) ---
+  {
+    const has = typeof generateCabinet === "function";
+    check("Cabinet: helpers exist (generateCabinet, cabinetResolve, cabinetSuggest, cabinetPoints, cabinetTier, cabinetRank, buildCabinetShareText)",
+      has && typeof cabinetResolve === "function" && typeof cabinetSuggest === "function" && typeof cabinetPoints === "function" &&
+      typeof cabinetTier === "function" && typeof cabinetRank === "function" && typeof buildCabinetShareText === "function");
+    if (has) {
+      check("Cabinet: points are 1000·e^(-(gap-1)/8): 1→1000, 2→882, 5→607, 10→325, 30→27, 106→0",
+        [[1,1000],[2,882],[5,607],[10,325],[30,27],[106,0]].every(([g,p]) => cabinetPoints(g) === p),
+        [1,2,5,10,30,106].map(g => `${g}:${cabinetPoints(g)}`).join(" "));
+      check("Cabinet: points never rise as the gap grows (1..200); a same-year answer scores 1000",
+        Array.from({ length: 199 }, (_, i) => cabinetPoints(i + 2) <= cabinetPoints(i + 1)).every(Boolean) && cabinetPoints(0) === 1000);
+      const tierAt = g => cabinetTier(g).name;
+      check("Cabinet: tier boundaries 1 / 2-4 / 5-10 / 11-30 / 31+",
+        tierAt(0) === "Masterpiece" && tierAt(1) === "Masterpiece" && tierAt(2) === "Same Gallery" && tierAt(4) === "Same Gallery" && tierAt(5) === "Same Wing" &&
+        tierAt(10) === "Same Wing" && tierAt(11) === "Gift Shop" && tierAt(30) === "Gift Shop" && tierAt(31) === "Lost in Storage" && tierAt(500) === "Lost in Storage");
+      check("Cabinet: rank thresholds 1500 / 3000 / 4500 / 6000",
+        cabinetRank(0) === "Visitor" && cabinetRank(1499) === "Visitor" && cabinetRank(1500) === "Docent" && cabinetRank(3499) === "Curator" &&
+        cabinetRank(4500) === "Keeper" && cabinetRank(5999) === "Keeper" && cabinetRank(6000) === "Director" && cabinetRank(7000) === "Director");
+
+      // Catalogue: every bank item plus the extra list, each name and other name pointing at one entry.
+      const cat = cabinetCatalogue();
+      const owner = new Map(); const clashes = []; const badYear = []; const names = new Set(); const dupNames = [];
+      cat.forEach(e => {
+        if (names.has(e.name)) dupNames.push(e.name); names.add(e.name);
+        if (!Number.isInteger(e.year) || e.year > new Date().getFullYear() || e.year < -10000) badYear.push(e.name);
+        e.labels.forEach(l => { if (owner.has(l) && owner.get(l) !== e.name) clashes.push(`${l}: ${owner.get(l)} / ${e.name}`); owner.set(l, e.name); });
+      });
+      const strayAliases = Object.keys(CABINET_BANK_ALIASES).filter(k => !INVENTIONS.some(i => i.name === k));
+      check("Cabinet: catalogue holds every bank item and 300+ inventions, no name twice, no name or other name on two entries, whole-number years",
+        INVENTIONS.every(i => cat.some(e => e.name === i.name && e.year === i.year)) && cat.length >= 300 &&
+        dupNames.length === 0 && clashes.length === 0 && badYear.length === 0 && strayAliases.length === 0,
+        `${cat.length} entries; dup ${dupNames.join(",")}; clash ${clashes.slice(0, 3).join(" | ")}; year ${badYear.join(",")}; stray ${strayAliases.join(",")}`);
+
+      // Sources (inc-086): each extra invention's year is the one in its source record.
+      const bankNames = new Set(INVENTIONS.map(i => i.name));
+      const extras = cat.filter(e => !bankNames.has(e.name));
+      const srcRes = await fetch("scripts/cabinet-sources.json");
+      const srcYear = new Map((srcRes.ok ? await srcRes.json() : []).map(r => [r.name, r.year]));
+      const unsourced = extras.filter(e => srcYear.get(e.name) !== e.year).map(e => e.name);
+      check("Cabinet: 1,500+ inventions, and every extra one has a source record with the same year",
+        cat.length >= 1500 && srcYear.size === extras.length && unsourced.length === 0,
+        `${cat.length} entries, ${srcYear.size} records; unmatched ${unsourced.slice(0, 5).join(", ")}`);
+      const corrected = { "Jigsaw Puzzle": 1760, "Fire Extinguisher": 1723, "Morse Code": 1837, "Oil Well": 1846, "Plastic": 1862, "Paper Clip": 1867,
+        "Pop-up Toaster": 1921, "Electric Razor": 1915, "Digital Watch": 1972, "Windmill": 850, "Fountain Pen": 1827, "Rice Cooker": 1923,
+        "Safety Razor": 1880, "Cruise Control": 1948, "Carbon Paper": 1801, "Can Opener": 1855, "Ballpoint Pen": 1888, "Biro": 1938, "Roller Coaster": 1817 };
+      const stillWrong = Object.entries(corrected).filter(([n, y]) => (cabinetFind(n) || {}).year !== y).map(([n]) => n);
+      check("Cabinet: years the source check corrected", stillWrong.length === 0, stillWrong.join(", "));
+      // A brand or a general word must not answer as a different, differently dated invention.
+      const ownYear = [["othello", 1971], ["nescafe", 1938], ["smarties", 1937], ["pot noodle", 1977], ["pampers", 1961], ["paracetamol", 1878],
+        ["lp record", 1948], ["vinyl", 1948], ["concrete", -150], ["cigarette", 1830], ["stealth bomber", 1989], ["whisky", 1405]];
+      const noAnswer = ["lathe", "lock", "tap", "pizza", "chocolate", "ice cream", "boxing", "razor", "pen", "mars rover", "electric typewriter",
+        "kettle", "iron", "calendar", "database", "gillette", "advil", "sword"];
+      const misread = [...ownYear.filter(([t, y]) => (cabinetResolve(t) || {}).year !== y).map(([t]) => t),
+        ...noAnswer.filter(t => cabinetResolve(t) !== null)];
+      check("Cabinet: brands and general words are not read as an invention from another year", misread.length === 0, misread.join(", "));
+
+      // Typed answers: exact names, other names, case, articles, punctuation and small slips.
+      const R = t => { const e = cabinetResolve(t); return e ? e.name : null; };
+      const want = [["iPhone", "iPhone"], ["  the IPHONE ", "iPhone"], ["iphon", "iPhone"], ["Fax", "Fax Machine"], ["cell phone", "Mobile Phone"],
+        ["coke", "Coca-Cola"], ["Rubik's cube", "Rubik's Cube"], ["rubiks cube", "Rubik's Cube"], ["Bluetoth", "Bluetooth"], ["the wheel", "Wheel"]];
+      const gotR = want.map(([t]) => R(t));
+      check("Cabinet: typed answers resolve by name, other name, any case, with 'the', apostrophes and one small slip",
+        want.every(([, n], i) => gotR[i] === n), want.map(([t], i) => `${t}→${gotR[i]}`).join(" · "));
+      check("Cabinet: nonsense, empty, short slips and two-way slips resolve to nothing",
+        R("") === null && R("   ") === null && R("qwertyuiop") === null && R("zz") === null && R("ipho") === null && R("flying carpet") === null);
+      const sug = cabinetSuggest("tele", 6), sugShort = cabinetSuggest("t", 6), sugNone = cabinetSuggest("qqqq", 6);
+      check("Cabinet: suggestions start at two letters, give at most six names, prefix matches first, and never show a year",
+        sugShort.length === 0 && sugNone.length === 0 && sug.length > 0 && sug.length <= 6 && cabinetNorm(sug[0]).startsWith("tele") &&
+        cabinetSuggest("e", 6).length === 0 && cabinetSuggest("phone", 10).every(n => !/\d{3,4}/.test(n) || cat.some(e => e.name === n)) &&
+        cabinetSuggest("in", 50).length <= 50, sug.join(" | "));
+      const r0 = { anchor: INVENTIONS.find(i => i.name === "iPhone") || INVENTIONS[0] };
+      check("Cabinet: an unknown answer, the round's own invention, and one already used today are refused; others are taken",
+        cabinetRefusal(null, r0, []) === "unknown" && cabinetRefusal(cabinetFind(r0.anchor.name), r0, []) === "anchor" &&
+        cabinetRefusal(cabinetFind("Wheel"), r0, ["Wheel"]) === "repeat" && cabinetRefusal(cabinetFind("Wheel"), r0, ["Fax Machine"]) === "");
+      const cl = cabinetClosest(r0, 5);
+      const clGaps = cl.map(e => Math.abs(e.year - r0.anchor.year));
+      check("Cabinet: closest catalogue entries come nearest first and never include the anchor",
+        cl.length === 5 && !cl.some(e => e.name === r0.anchor.name) && clGaps.every((g, i) => i === 0 || g >= clGaps[i - 1]) &&
+        cat.filter(e => e.name !== r0.anchor.name).every(e => Math.abs(e.year - r0.anchor.year) >= clGaps[0]), cl.map(e => `${e.name} ${e.year}`).join(", "));
+
+      const seqC = r => JSON.stringify(r.map(x => x.anchor.name));
+      check("Cabinet: same date gives the identical seven anchors; another date differs",
+        seqC(generateCabinet("2026-12-16")) === seqC(generateCabinet("2026-12-16")) && seqC(generateCabinet("2026-12-16")) !== seqC(generateCabinet("2026-12-17")));
+      let bad = [], days = 0;
+      const base = new Date(2026, 11, 16);
+      for (let i = 0; i < 365; i++) {
+        const d = getTodayDateString(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i));
+        const rs = generateCabinet(d); days++;
+        let ok = rs.length === CABINET_ROUNDS && rs.every(r => INVENTIONS.includes(r.anchor) && r.anchor.year >= 1700 &&
+          cabinetClosest(r, 4).every(e => Math.abs(e.year - r.anchor.year) <= 10));
+        ok = ok && rs.every((r, j) => rs.every((q, k) => j === k || Math.abs(r.anchor.year - q.anchor.year) >= 15));
+        if (!ok) bad.push(d);
+      }
+      check("Cabinet: 365 days from 2026-12-16 each give 7 photographed anchors from 1700 on, 15+ years apart, each with 4+ catalogue neighbours within 10 years",
+        bad.length === 0, `${days} days, ${bad.length} bad${bad.length ? ": " + bad.slice(0, 3).join(", ") : ""}`);
+
+      const cs = { _map: new Map(), getItem(k) { return this._map.has(k) ? this._map.get(k) : null; }, setItem(k, v) { this._map.set(k, String(v)); }, removeItem(k) { this._map.delete(k); } };
+      const rsS = generateCabinet("2026-12-20");
+      const pool = cat.filter(e => !rsS.some(r => r.anchor.name === e.name));
+      const picks3 = [pool[0].name, pool[1].name, pool[2].name];
+      saveCabinetPicks(cs, "2026-12-20", picks3);
+      check("Cabinet: answers survive a save and load (answered rounds stay answered); another day starts empty",
+        JSON.stringify(loadCabinetPicks(cs, "2026-12-20", rsS)) === JSON.stringify(picks3) && loadCabinetPicks(cs, "2026-12-21", generateCabinet("2026-12-21")).length === 0);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [picks3[0], "Not An Invention", picks3[2]] }));
+      const t1 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [picks3[0], picks3[0]] }));
+      const t2 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 2, picks: [rsS[0].anchor.name] }));
+      const t3 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), JSON.stringify({ v: 1, picks: picks3 }));
+      const t4 = loadCabinetPicks(cs, "2026-12-20", rsS);
+      cs.setItem(cabinetKey("2026-12-20"), "{broken");
+      check("Cabinet: a stored answer that could not have been taken (unknown, repeated, the anchor) ends the record; old-format and broken records load as none",
+        t1.length === 1 && t1[0] === picks3[0] && t2.length === 1 && t3.length === 0 && t4.length === 0 && loadCabinetPicks(cs, "2026-12-20", rsS).length === 0);
+
+      const allPicks = rsS.map((r, i) => cabinetClosest(r, 7).filter(e => !rsS.some(q => q.anchor.name === e.name))[0].name)
+        .map((n, i, arr) => arr.indexOf(n) === i ? n : pool[10 + i].name);
+      const res = scoreCabinetPicks(rsS, allPicks);
+      const share = buildCabinetShareText("2026-12-20", res);
+      const lines = share.split("\n");
+      const squares = [...lines[2]];
+      const leaks = cat.filter(e => share.includes(e.name) || (e.year > 999 && share.includes(String(e.year))));
+      check("Cabinet: share is number, score / 7,000 · rank, seven green-or-black squares, firstdle.io, and names no invention or year",
+        lines.length === 4 && lines[0] === `Firstdle Cabinet No. ${cabinetPuzzleNumber("2026-12-20")}` &&
+        lines[1] === `${formatPoints(cabinetTotal(res))} / 7,000 · ${cabinetRank(cabinetTotal(res))}` &&
+        squares.length === 7 && squares.every(c => c === "🟩" || c === "⬛") &&
+        squares.every((c, i) => (c === "🟩") === (res[i].gap <= 10)) && lines[3] === "firstdle.io" && leaks.length === 0,
+        JSON.stringify(share));
+      check("Cabinet: no share for an unfinished day; no number before CABINET_START",
+        buildCabinetShareText("2026-12-20", res.slice(0, 6)) === "" && cabinetPuzzleNumber("2026-12-01") === null && cabinetPuzzleNumber(CABINET_START) === 1);
+      check("Cabinet: formatPoints groups thousands; BC years are written as BC", formatPoints(3499) === "3,499" && formatPoints(7000) === "7,000" &&
+        formatPoints(882) === "882" && formatCabinetYear(-3500) === "3500 BC" && formatCabinetYear(1886) === "1886");
+
+      const rL = rsS[0];
+      const far = cat.filter(e => e.name !== rL.anchor.name).sort((x, y) => Math.abs(y.year - rL.anchor.year) - Math.abs(x.year - rL.anchor.year))[0];
+      const listHTML = buildCabinetListHTML(rL, far.name);
+      const listNames = [...listHTML.matchAll(/class="cab-row-name">([^<]+) </g)].map(m => m[1].replace(/&amp;/g, "&").replace(/&#39;/g, "'"));
+      const expect = [...cabinetClosest(rL, 5).map(e => e.name), far.name];
+      check("Cabinet: the reveal lists the five closest in the catalogue plus a far-off answer, nearest first, the answer marked",
+        JSON.stringify(listNames) === JSON.stringify(expect) && (listHTML.match(/is-picked/g) || []).length === 1,
+        listNames.join(" | "));
+      const near = cabinetClosest(rL, 1)[0];
+      const listNear = buildCabinetListHTML(rL, near.name);
+      check("Cabinet: a near answer sits in the list once",
+        (listNear.match(/<li class="cab-row/g) || []).length === 5 && (listNear.match(/is-picked/g) || []).length === 1);
+
+      // Reveal track: fixed-width tier bands either side of the anchor.
+      const P = cabinetTrackPos;
+      const offs = Array.from({ length: 1201 }, (_, i) => i - 600);
+      check("Cabinet: track puts the anchor at 50%, later years right, mirror-symmetric, never past 4%-96%, never moving backwards",
+        P(0) === 50 && P(5) > 50 && P(-5) < 50 && offs.every(o => Math.abs((P(o) - 50) + (P(-o) - 50)) < 0.011) &&
+        offs.every(o => P(o) >= 4 && P(o) <= 96) && offs.every((o, i) => i === 0 || P(o) >= P(offs[i - 1])),
+        [0, 1, 2, 4, 5, 10, 11, 30, 31, 100, 600].map(g => `${g}:${P(g)}`).join(" "));
+      check("Cabinet: the track's inverse gives back the exact year offset up to 100 years either way, within 1% out to 5,000",
+        Array.from({ length: 10001 }, (_, i) => i - 5000).every(g => Math.abs(g) <= 100 ? cabinetTrackOffset(P(g)) === g : Math.abs(cabinetTrackOffset(P(g)) - g) <= Math.abs(g) * 0.01));
+      const bandOf = x => CABINET_TRACK_BANDS.findIndex(b => Math.abs(x - 50) <= b.at + 1e-9);
+      check("Cabinet: on the track every whole-year gap sits inside its own tier's band",
+        Array.from({ length: 200 }, (_, g) => g).every(g => bandOf(P(g)) === CABINET_TIERS.findIndex(t => g <= t.max) && bandOf(P(-g)) === bandOf(P(g))));
+      const trFar = cabinetTrackHTML(rL, far.name), trNear = cabinetTrackHTML(rL, near.name);
+      const gapNear = Math.abs(near.year - rL.anchor.year);
+      check("Cabinet: track marks exactly the zone the answer lands in, carries its position, tier and points",
+        (trFar.match(/is-hit/g) || []).length === 1 && trFar.includes("z-storage is-hit") &&
+        (trNear.match(/is-hit/g) || []).length === 1 && trNear.includes(`z-${cabinetTier(gapNear).id} is-hit`) &&
+        trNear.includes(`data-pos="${P(near.year - rL.anchor.year)}"`) && trNear.includes(`+${formatPoints(cabinetPoints(gapNear))}<`) &&
+        trFar.includes(`>${escapeHTML(far.name)}<`));
+      const T = CABINET_REVEAL_T;
+      const totalMs = T.drop + T.hold + T.travel + T.stamp + T.count + T.rest;
+      check("Cabinet: the reveal plays in about 2-3.5 seconds (drop, travel, stamp, count)",
+        totalMs >= 2000 && totalMs <= 3500 && T.travel >= 800, `${totalMs} ms`);
+
+      let thin = [];
+      for (let i = 0; i < 365; i++) {
+        const d = getTodayDateString(new Date(2026, 11, 16 + i));
+        generateCabinet(d).forEach(r => { if (!cabinetTierCounts(r.anchor).every(n => n > 0)) thin.push(`${d} ${r.anchor.name}`); });
+      }
+      check("Cabinet: every anchor on 365 days has at least one catalogue answer in each of the five tiers",
+        thin.length === 0, thin.slice(0, 3).join(", "));
+
+      const idx = await (await fetch("index.html")).text();
+      check("Cabinet: start screen has a Cabinet button; the room has a typing box, suggestions, a hint line and no six-option grid",
+        idx.includes('id="cabinet-btn"') && idx.includes('id="cabinet-screen"') && idx.includes('id="cab-form"') && idx.includes('id="cab-input"') &&
+        idx.includes('id="cab-suggest"') && idx.includes('id="cab-hint"') && idx.includes('id="cab-answer"') && !idx.includes('id="cab-options"') && idx.includes('id="cab-share-btn"'));
+    }
   }
 
   // --- Summary ---
