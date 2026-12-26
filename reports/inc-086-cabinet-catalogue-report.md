@@ -1,14 +1,14 @@
 # Report: inc-086 — Cabinet: sourced and much larger catalogue
 
 Status: DONE
-Commit: ead44be, then 0724495 (review fixes) (branch: inc-086-cabinet-catalogue);
+Commit: ead44be, 0724495 and 7d1b21c (review fixes) (branch: inc-086-cabinet-catalogue);
 this report is the next commit
 Suite: tests.html 295/295 (headless Chrome, stats blocked)
 
 ## What changed
 
-- `script.js`: `CABINET_EXTRA` 196 -> 1,401 entries; with the 150-item bank
-  the catalogue goes from 346 to 1,551. No game logic changed.
+- `script.js`: `CABINET_EXTRA` 196 -> 1,402 entries; with the 150-item bank
+  the catalogue goes from 346 to 1,552. No game logic changed.
 - 23 of the 196 remembered years were wrong or unsupported and changed:
   Windmill 1185 -> 850, Jigsaw Puzzle 1767 -> 1760, Carbon Paper 1806 -> 1801,
   Fire Extinguisher 1818 -> 1723, Morse Code 1838 -> 1837, Plastic
@@ -34,6 +34,12 @@ removed (for example "othello" on Reversi, "pizza" on Pizza Margherita), 18
 entries added so that common ones have their own year (Othello, Nescafe,
 Smarties, Paracetamol, Cigarette, Tram and others), and the entries whose
 year no source states marked `approximate`.
+
+The second review (of 4b4ee68) passed everything except two years and five
+brand names. In 7d1b21c: Golf Tee 1899 -> 1889, Scrabble 1938 -> 1948, Potato
+Chips 1853 -> 1817; brand names dropped where the brand is much later than
+the entry (Gillette, Nurofen, Advil, Ski-Doo, Splenda and a few more);
+Whisky added.
 
 ## Files
 
@@ -78,6 +84,11 @@ year no source states marked `approximate`.
 - Common words still unknown because the sources gave no usable year:
   sandwich, plough, crossbow, toothpaste, nail polish, stapler, fireworks. Others were
   removed as too general to date: pizza, chocolate, ice cream, razor, kettle.
-- Some unlisted words are read as a near spelling, as before this change:
-  "mouse" -> Morse Code, "bridge" -> Refrigerator (via "fridge").
+- Some unlisted words are read as a near spelling. The matching rule is
+  unchanged, but a bigger catalogue gives it more to hit: "mouse" -> Morse
+  Code and "bridge" -> Refrigerator (both as before), and now "pottery" ->
+  Lottery, "toffee" -> Coffee, "glove" -> Globe, "station" -> Statins.
+- Defensible but debatable: Snowboard 1965 (a 1939 patent exists), Flash
+  Memory 1984 (invented 1980), Smoke Detector 1965 (first home model), Air
+  Fryer 2010, Virtual Reality Headset 1968, Ophthalmoscope 1851.
 - The 150-item bank was not re-checked; Wikidata differs on some years.
