@@ -1999,6 +1999,8 @@ function showStartScreen(moveFocus) {
   document.getElementById("game").hidden = true;
   document.getElementById("end-screen").hidden = true;
   document.getElementById("timeline-screen").hidden = true;
+  const cabScreen = document.getElementById("cabinet-screen");
+  if (cabScreen) cabScreen.hidden = true;
   // Returning via Change Mode: put focus on the title so keyboard/screen-
   // reader users land at the top of the screen they chose. Not done on
   // initial page load (no autofocus).
@@ -3307,8 +3309,610 @@ function buildTimelineShareText(dateString, scoreValue, history) {
   return `Firstdle Timeline #${n} · ${scoreValue}/${TIMELINE_DAILY_CARDS}` + (row ? `\n${row}` : "") + `\nfirstdle.io`;
 }
 
+// --- Cabinet (inc-082; free typing inc-083): a daily where each round
+// names an invention (year hidden) and the player types any invention
+// they think was made closest in date to it. Answers come from the
+// catalogue: the 150 sourced exhibits plus CABINET_EXTRA below, each
+// with other names and spellings. Points fall smoothly with the years
+// off; each answer gets a museum tier and the day a rank. Same seven
+// anchors for everyone on a date; answers persist per date.
+const CABINET_ROUNDS = 7;
+const CABINET_MAX = CABINET_ROUNDS * 1000;
+// Date of Cabinet No. 1 — set by the owner before the first deploy.
+const CABINET_START = "2026-12-16";
+const CABINET_PREFIX = "firstdle.cabinet.";
+const CABINET_ANCHOR_GAP = 15;
+const CABINET_TIERS = [
+  { id: "masterpiece", name: "Masterpiece", max: 1 },
+  { id: "gallery", name: "Same Gallery", max: 4 },
+  { id: "wing", name: "Same Wing", max: 10 },
+  { id: "giftshop", name: "Gift Shop", max: 30 },
+  { id: "storage", name: "Lost in Storage", max: Infinity }
+];
+const CABINET_RANKS = [
+  { name: "Visitor", below: 1500 },
+  { name: "Docent", below: 3000 },
+  { name: "Curator", below: 4500 },
+  { name: "Keeper", below: 6000 },
+  { name: "Director", below: Infinity }
+];
+// Other names for the sourced exhibits ("|"-separated).
+const CABINET_BANK_ALIASES = {
+  "Fax Machine": "fax", "Mobile Phone": "cell phone|cellphone|cellular phone|mobile", "Automobile": "car|motor car|motorcar",
+  "Airplane": "aeroplane|plane|aircraft", "Steam Locomotive": "train|locomotive|railway|steam train", "Light Bulb": "lightbulb|incandescent light bulb|electric light",
+  "Television": "tv|telly", "Electric Battery": "battery|voltaic pile", "Electric Generator": "dynamo|generator",
+  "Internet (ARPANET)": "internet|arpanet", "World Wide Web": "www|the web|web", "Electronic Computer (ENIAC)": "eniac|computer|electronic computer",
+  "Personal Computer": "pc|home computer", "Integrated Circuit": "microchip|chip|silicon chip", "Liquid-Fuel Rocket": "rocket",
+  "Artificial Satellite": "satellite|sputnik", "Vaccination": "vaccine|smallpox vaccine", "Photography": "camera|photograph|photo",
+  "Matches": "match|friction match", "Printing Press": "printing|gutenberg press", "Compound Microscope": "microscope",
+  "Magnetic Compass": "compass", "Eyeglasses": "glasses|spectacles", "Pendulum Clock": "pendulum",
+  "Video Cassette Recorder": "vcr|video recorder", "Audio Cassette": "cassette|cassette tape|tape cassette", "Compact Disc": "cd",
+  "Microwave Oven": "microwave", "Air Conditioning": "air conditioner|aircon", "Vacuum Cleaner": "hoover|vacuum",
+  "Zipper": "zip|zip fastener", "Velcro": "hook and loop", "Post-it Note": "sticky note|post it|postit",
+  "Google Search": "google|search engine", "Web Browser": "browser", "Video Game Console": "games console|game console|console",
+  "Steamboat": "steamship|paddle steamer|steam ship", "Hot Air Balloon": "balloon", "Movie Camera": "film camera|cinema|movies",
+  "Radio": "wireless", "Telephone": "phone", "Wi-Fi": "wifi|wireless internet", "Band-Aid": "plaster|sticking plaster|adhesive bandage",
+  "Penicillin": "antibiotic|antibiotics", "MRI Scanner": "mri", "Hubble Space Telescope": "hubble", "Large Hadron Collider": "lhc",
+  "CRISPR Gene Editing": "crispr|gene editing", "mRNA Vaccine": "mrna|covid vaccine|mrna vaccines", "Optical Fibre": "optical fiber|fibre optics|fiber optics|fiber optic cable",
+  "LED": "light-emitting diode|light emitting diode", "Dynamic RAM": "dram|ram|memory chip", "Lithium-Ion Battery": "lithium battery|li-ion|lithium ion",
+  "3D Printing": "3d printer", "Reusable Rocket": "falcon 9", "GPS": "sat nav|satnav|global positioning system",
+  "Barcode": "bar code", "Spreadsheet": "visicalc", "Email": "e-mail", "Instant Camera": "polaroid|polaroid camera",
+  "Jet Engine": "jet|turbojet", "Traffic Light": "traffic lights|stop light|traffic signal", "ATM": "cash machine|cashpoint|cash point",
+  "Elevator": "lift", "Diesel Engine": "diesel", "Internal Combustion Engine": "combustion engine|petrol engine|gasoline engine",
+  "Pasteurization": "pasteurisation", "Vulcanised Rubber": "vulcanized rubber|rubber", "Dialysis Machine": "dialysis|kidney dialysis",
+  "Hypodermic Syringe": "syringe|hypodermic needle|needle", "Marine Chronometer": "chronometer", "Tin Can": "can|canned food|canning",
+  "Safety Lamp": "davy lamp|miners lamp", "Nuclear Reactor": "atomic reactor", "Electron Microscope": "", "Solar Cell": "solar panel|photovoltaic cell",
+  "Submarine": "", "Space Shuttle": "", "Telescope": "", "Electromagnet": "magnet", "Sonar": "", "Tank": "", "Escalator": "moving stairs"
+};
+// More dated inventions players may type: [name, year, other names].
+// Commonly cited years; negative = BC. Unsourced (inc-083): to check.
+const CABINET_EXTRA = [
+  ["Wheel", -3500, "the wheel"], ["Writing", -3200, "cuneiform|script"], ["Abacus", -2700, ""], ["Sundial", -1500, "sun dial"],
+  ["Archimedes' Screw", -250, "archimedes screw|screw pump"], ["Astrolabe", -150, ""], ["Antikythera Mechanism", -100, "antikythera"],
+  ["Seismometer", 132, "seismoscope"], ["Movable Type", 1040, "moveable type"], ["Windmill", 1185, "post mill"], ["Mechanical Clock", 1300, "clock"],
+  ["Flush Toilet", 1596, "toilet|water closet|loo"], ["Slide Rule", 1622, ""], ["Seed Drill", 1701, ""], ["Flying Shuttle", 1733, ""],
+  ["Leyden Jar", 1745, "capacitor"], ["Jigsaw Puzzle", 1767, "jigsaw"], ["Water Frame", 1769, ""], ["Steam Carriage", 1769, "steam car|cugnot"],
+  ["Eraser", 1770, "rubber eraser"], ["Toothbrush", 1780, ""], ["Bifocals", 1784, "bifocal glasses"], ["Hydraulic Press", 1795, ""],
+  ["Lithography", 1796, ""], ["Optical Telegraph", 1792, "semaphore|semaphore telegraph|chappe telegraph"], ["Jacquard Loom", 1804, "punched card|punch card"], ["Carbon Paper", 1806, ""], ["Metronome", 1815, ""], ["Kaleidoscope", 1816, ""],
+  ["Fire Extinguisher", 1818, ""], ["Electric Motor", 1821, "motor"], ["Difference Engine", 1822, "babbage"], ["Portland Cement", 1824, "cement"],
+  ["Refrigerator", 1834, "fridge|refrigeration"], ["Combine Harvester", 1835, "combine"], ["Analytical Engine", 1837, ""], ["Morse Code", 1838, "morse"],
+  ["Daguerreotype", 1839, ""], ["Postage Stamp", 1840, "stamp|penny black"], ["Rubber Band", 1845, "elastic band"], ["Saxophone", 1846, "sax"],
+  ["Anaesthesia", 1846, "anesthesia|anaesthetic|anesthetic|ether anaesthesia"], ["Synthetic Dye", 1856, "mauveine|mauve"], ["Plastic", 1856, "parkesine"],
+  ["Can Opener", 1858, "tin opener"], ["Oil Well", 1859, "oil drilling|drilled oil well"], ["Pin Tumbler Lock", 1861, "yale lock|cylinder lock|lock"],
+  ["Machine Gun", 1862, "gatling gun"], ["Underground Railway", 1863, "subway|metro|underground|tube"], ["Antiseptic Surgery", 1867, "antiseptic|antiseptics"],
+  ["Reinforced Concrete", 1867, "concrete"], ["Margarine", 1869, ""], ["QWERTY Keyboard", 1873, "qwerty|keyboard"], ["Four-Stroke Engine", 1876, "otto engine"],
+  ["Microphone", 1877, "mic"], ["Hydroelectric Power", 1878, "hydroelectricity|hydro power|hydroelectric dam"], ["Cash Register", 1879, "till"],
+  ["Electric Train", 1879, ""], ["Electric Tram", 1881, "tram|streetcar|trolleybus|trolley car"], ["Electric Iron", 1882, "iron|clothes iron"], ["Electric Fan", 1882, "fan"],
+  ["Power Station", 1882, "power plant|power station"], ["Espresso Machine", 1884, "coffee machine|espresso"], ["Roller Coaster", 1884, "rollercoaster"],
+  ["Fountain Pen", 1884, ""], ["Skyscraper", 1885, ""], ["Motorcycle", 1885, "motorbike"], ["Transformer", 1885, ""], ["Coca-Cola", 1886, "coke|cola"],
+  ["Aluminium Smelting", 1886, "aluminium|aluminum|hall-heroult process"], ["Gramophone", 1887, "record player|turntable"], ["Wind Turbine", 1887, "wind power"],
+  ["Pneumatic Tyre", 1888, "pneumatic tire|tyre|tire|tires|tyres"], ["Kodak Camera", 1888, "kodak|box camera|roll film"], ["Contact Lens", 1888, "contact lenses|contacts"],
+  ["Revolving Door", 1888, ""], ["Thermos", 1892, "vacuum flask|flask"], ["Ferris Wheel", 1893, "big wheel"], ["Toaster", 1893, "electric toaster"],
+  ["X-ray Imaging", 1895, "x-ray|x-rays|xray|x ray"], ["Film Projector", 1895, "projector|cinematographe"], ["Paper Clip", 1899, "paperclip"],
+  ["Safety Razor", 1901, "razor|gillette"], ["Teddy Bear", 1902, ""], ["Crayon", 1903, "crayons|crayola"], ["Windscreen Wiper", 1903, "windshield wiper|wipers"],
+  ["Washing Machine", 1908, "washer"], ["Cellophane", 1908, ""], ["Tea Bag", 1908, "teabag"], ["Haber Process", 1909, "ammonia synthesis|fertiliser|fertilizer"],
+  ["Seaplane", 1910, "floatplane"], ["Cloud Chamber", 1911, ""], ["Stainless Steel", 1913, ""], ["Assembly Line", 1913, "moving assembly line|production line"],
+  ["Crossword", 1913, "crossword puzzle"], ["Pop-up Toaster", 1919, ""], ["Polygraph", 1921, "lie detector"], ["Blender", 1922, "liquidiser|liquidizer"],
+  ["Loudspeaker", 1925, "speaker|speakers"], ["Magnetic Tape", 1928, "tape recorder|tape"], ["Electric Razor", 1928, "electric shaver|shaver"],
+  ["Sliced Bread", 1928, "bread slicer"], ["Electric Guitar", 1931, ""], ["Cyclotron", 1931, "particle accelerator"], ["Polyethylene", 1933, "polythene"],
+  ["Radar", 1935, ""], ["Parking Meter", 1935, ""], ["Monopoly", 1935, ""], ["Trampoline", 1936, ""], ["Shopping Cart", 1937, "shopping trolley|trolley|cart"],
+  ["Ballpoint Pen", 1938, "biro|ballpoint|pen"], ["Teflon", 1938, "non-stick pan|nonstick"], ["Fluorescent Lamp", 1938, "fluorescent light|strip light"],
+  ["Z3 Computer", 1941, "z3|zuse"], ["Polyester", 1941, ""], ["Superglue", 1942, "super glue"], ["Duct Tape", 1942, "gaffer tape"],
+  ["Aqualung", 1943, "scuba|scuba gear"], ["Colossus Computer", 1943, "colossus"], ["Slinky", 1945, ""], ["Defibrillator", 1947, ""],
+  ["Pyrex", 1915, "borosilicate glass"], ["Remote Control", 1950, "tv remote|remote"], ["Colour Television", 1953, "color television|colour tv|color tv"], ["WD-40", 1953, "wd40"],
+  ["Heart-Lung Machine", 1953, "bypass machine"], ["Nuclear Power Station", 1954, "nuclear power plant|nuclear power"], ["Electric Toothbrush", 1954, ""],
+  ["Polio Vaccine", 1955, ""], ["Rice Cooker", 1955, ""], ["Hard Disk Drive", 1956, "hard drive|hard disk|hdd"], ["Shipping Container", 1956, "container"],
+  ["Fortran", 1957, "programming language"], ["Bubble Wrap", 1957, ""], ["Video Game", 1958, "tennis for two|computer game"], ["Instant Noodles", 1958, "ramen|cup noodles|pot noodle"],
+  ["Lego Brick", 1958, "lego"], ["Medical Ultrasound", 1958, "ultrasound|ultrasound scan"], ["Cruise Control", 1958, ""], ["Three-Point Seat Belt", 1959, "seat belt|seatbelt"],
+  ["Contraceptive Pill", 1960, "the pill|birth control pill|pill"], ["Telstar", 1962, "communications satellite"], ["Bullet Train", 1964, "shinkansen|high-speed train|high speed rail"],
+  ["Supercomputer", 1964, "cdc 6600"], ["Synthesizer", 1964, "moog|synth"], ["Touchscreen", 1965, "touch screen"], ["Smoke Detector", 1965, "smoke alarm"],
+  ["Virtual Reality Headset", 1968, "vr headset|vr|virtual reality"], ["Unix", 1969, ""], ["Boeing 747", 1969, "jumbo jet|747"], ["Concorde", 1969, ""],
+  ["Quartz Watch", 1969, "quartz clock|quartz"], ["Pocket Calculator", 1970, "calculator"], ["Digital Watch", 1970, "lcd watch"], ["Floppy Disk", 1971, "floppy"],
+  ["Microprocessor", 1971, "cpu|intel 4004"], ["CT Scanner", 1971, "ct scan|cat scan|ct"], ["Space Station", 1971, "salyut"], ["Graphical User Interface", 1973, "gui"],
+  ["Ethernet", 1973, ""], ["Rubik's Cube", 1974, "rubiks cube|rubik cube"], ["Digital Camera", 1975, ""], ["VHS", 1976, "video tape|videotape"],
+  ["IVF", 1978, "in vitro fertilisation|in vitro fertilization|test tube baby"], ["Walkman", 1979, "sony walkman"], ["Laptop", 1981, "portable computer|notebook computer"],
+  ["Scanning Tunnelling Microscope", 1981, "scanning tunneling microscope|stm"], ["Artificial Heart", 1982, "jarvik-7"], ["Camcorder", 1983, ""],
+  ["Macintosh", 1984, "mac|apple mac"], ["Microsoft Windows", 1985, "windows"], ["Game Boy", 1989, "gameboy"], ["Linux", 1991, ""],
+  ["Text Message", 1992, "sms|text|texting"], ["MP3", 1993, "mp3 player"], ["Smartphone", 1994, "ibm simon"], ["QR Code", 1994, "qr"],
+  ["PlayStation", 1994, "playstation 1|ps1"], ["USB", 1996, "universal serial bus"], ["Hybrid Car", 1997, "prius|toyota prius"], ["Emoji", 1999, "emojis"],
+  ["USB Flash Drive", 2000, "usb stick|thumb drive|flash drive|memory stick"], ["iPod", 2001, ""], ["Wikipedia", 2001, ""], ["Segway", 2001, ""],
+  ["Skype", 2003, ""], ["Facebook", 2004, ""], ["YouTube", 2005, ""], ["Twitter", 2006, ""], ["Kindle", 2007, "e-reader|ereader"],
+  ["Android", 2008, ""], ["Instagram", 2010, ""], ["iPad", 2010, "tablet"], ["Air Fryer", 2010, "airfryer"], ["Apple Watch", 2015, "smartwatch"],
+  ["ChatGPT", 2022, "chat gpt"]
+];
+
+function cabinetNorm(s) {
+  return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/^(the|a|an) /, "");
+}
+let CABINET_CATALOGUE = null;
+// The catalogue: one entry per invention, { name, year, labels } where
+// labels are its normalised name and other names. Bank items first.
+function cabinetCatalogue() {
+  if (CABINET_CATALOGUE) return CABINET_CATALOGUE;
+  const entry = (item, aliases) => {
+    const labels = [item.name, ...String(aliases || "").split("|").filter(Boolean)].map(cabinetNorm);
+    return { ...item, labels: [...new Set(labels)] };
+  };
+  CABINET_CATALOGUE = [
+    ...INVENTIONS.map((i) => entry(i, CABINET_BANK_ALIASES[i.name])),
+    ...CABINET_EXTRA.map(([name, year, aliases]) => entry({ name, year }, aliases))
+  ];
+  return CABINET_CATALOGUE;
+}
+function cabinetFind(name) {
+  return cabinetCatalogue().find((e) => e.name === name) || null;
+}
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// What the player typed, read as a catalogue entry: an exact name or
+// other name first; else one close spelling (1 slip from 5 letters,
+// 2 from 9). null when nothing fits or two entries fit equally.
+function cabinetResolve(typed) {
+  const q = cabinetNorm(typed);
+  if (!q) return null;
+  const cat = cabinetCatalogue();
+  const exact = cat.find((e) => e.labels.includes(q));
+  if (exact) return exact;
+  if (q.length < 5) return null;
+  const limit = q.length >= 9 ? 2 : 1;
+  let best = null, bestD = limit + 1, tie = false;
+  for (const e of cat) {
+    for (const l of e.labels) {
+      const d = editDistance(q, l);
+      if (d < bestD) { best = e; bestD = d; tie = false; } else if (d === bestD && best !== e) tie = true;
+    }
+  }
+  return best && !tie ? best : null;
+}
+// Up to `limit` catalogue names for the typing box, best first: a
+// name or other name that starts with the text, then one with a word
+// that does. Names only, never years.
+function cabinetSuggest(typed, limit) {
+  const q = cabinetNorm(typed);
+  if (q.length < 2) return [];
+  const scored = [];
+  for (const e of cabinetCatalogue()) {
+    let s = 9;
+    e.labels.forEach((l, i) => {
+      if (l.startsWith(q)) s = Math.min(s, i === 0 ? 0 : 1);
+      else if ((" " + l).includes(" " + q)) s = Math.min(s, i === 0 ? 2 : 3);
+    });
+    if (s < 9) scored.push([s, e.name]);
+  }
+  scored.sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1]));
+  return scored.slice(0, limit || 6).map((x) => x[1]);
+}
+function formatCabinetYear(y) {
+  return y < 0 ? `${-y} BC` : String(y);
+}
+
+function cabinetPoints(gap) {
+  const g = Math.max(1, Math.abs(Math.round(gap)));
+  return Math.round(1000 * Math.exp(-(g - 1) / 8));
+}
+function cabinetTier(gap) {
+  const g = Math.abs(gap);
+  return CABINET_TIERS.find((t) => g <= t.max);
+}
+function cabinetRank(total) {
+  return CABINET_RANKS.find((r) => total < r.below).name;
+}
+function formatPoints(n) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function cabinetPuzzleNumber(dateString) {
+  if (typeof dateString !== "string" || dateString < CABINET_START) return null;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.floor((parse(dateString) - parse(CABINET_START)) / 86400000) + 1;
+}
+// How many catalogue entries (the anchor itself excluded) fall in each
+// tier for this anchor, in CABINET_TIERS order.
+function cabinetTierCounts(anchor) {
+  const counts = CABINET_TIERS.map(() => 0);
+  for (const e of cabinetCatalogue()) {
+    if (e.name === anchor.name) continue;
+    const g = Math.abs(e.year - anchor.year);
+    counts[CABINET_TIERS.findIndex((t) => g <= t.max)]++;
+  }
+  return counts;
+}
+// Anchors: photographed exhibits from 1700 on with 4+ bank neighbours
+// within 10 years, and at least one answer in every tier, Masterpiece
+// included.
+function cabinetAnchorPool(items) {
+  return items.filter((a) => a.year >= 1700 &&
+    items.filter((b) => b !== a && Math.abs(b.year - a.year) <= 10).length >= 4 &&
+    cabinetTierCounts(a).every((n) => n > 0));
+}
+// Seven anchors for a date, { anchor } each: photographed exhibits from
+// 1700 on with near neighbours, at least 15 years apart.
+function generateCabinet(dateString) {
+  const rng = mulberry32(seedFromDate("cabinet:" + dateString));
+  const eligible = cabinetAnchorPool(INVENTIONS);
+  const rounds = [];
+  while (rounds.length < CABINET_ROUNDS) {
+    const pool = eligible.filter((a) => rounds.every((r) => Math.abs(r.anchor.year - a.year) >= CABINET_ANCHOR_GAP));
+    if (pool.length === 0) break;
+    rounds.push({ anchor: pool[Math.floor(rng() * pool.length)] });
+  }
+  return rounds;
+}
+// Why an answer can't be taken for this round, or "" if it can.
+function cabinetRefusal(entry, round, earlierPicks) {
+  if (!entry) return "unknown";
+  if (entry.name === round.anchor.name) return "anchor";
+  if ((earlierPicks || []).includes(entry.name)) return "repeat";
+  return "";
+}
+// The closest catalogue entries to a round's anchor (the anchor itself
+// excluded), nearest first; ties by name.
+function cabinetClosest(round, n) {
+  const a = round.anchor.year;
+  return cabinetCatalogue().filter((e) => e.name !== round.anchor.name)
+    .sort((x, y) => Math.abs(x.year - a) - Math.abs(y.year - a) || x.name.localeCompare(y.name))
+    .slice(0, n);
+}
+
+function cabinetKey(dateString) {
+  return CABINET_PREFIX + dateString;
+}
+function saveCabinetPicks(storage, dateString, picks) {
+  try { storage.setItem(cabinetKey(dateString), JSON.stringify({ v: 2, picks })); } catch (_) {}
+}
+// Answers stored for the date, checked against the catalogue and the
+// day's anchors: stops at the first that could not have been taken.
+function loadCabinetPicks(storage, dateString, rounds) {
+  let rec = null;
+  try { rec = JSON.parse(storage.getItem(cabinetKey(dateString))); } catch (_) { rec = null; }
+  if (!rec || rec.v !== 2 || !Array.isArray(rec.picks)) return [];
+  const out = [];
+  for (let i = 0; i < rec.picks.length && i < rounds.length; i++) {
+    if (cabinetRefusal(cabinetFind(rec.picks[i]), rounds[i], out)) break;
+    out.push(rec.picks[i]);
+  }
+  return out;
+}
+function scoreCabinetPicks(rounds, picks) {
+  return picks.map((name, i) => {
+    const r = rounds[i];
+    const item = cabinetFind(name);
+    const gap = Math.abs(item.year - r.anchor.year);
+    return { item, anchor: r.anchor, gap, points: cabinetPoints(gap), tier: cabinetTier(gap) };
+  });
+}
+function cabinetTotal(results) {
+  return results.reduce((s, r) => s + r.points, 0);
+}
+// Spoiler-free share: number, score, rank, one square per round
+// (green within 10 years, black otherwise). No names, no years.
+function buildCabinetShareText(dateString, results) {
+  if (!Array.isArray(results) || results.length !== CABINET_ROUNDS) return "";
+  const n = cabinetPuzzleNumber(dateString);
+  const total = cabinetTotal(results);
+  const head = n === null ? "Firstdle Cabinet" : `Firstdle Cabinet No. ${n}`;
+  const squares = results.map((r) => (r.gap <= 10 ? "🟩" : "⬛")).join("");
+  return `${head}\n${formatPoints(total)} / ${formatPoints(CABINET_MAX)} · ${cabinetRank(total)}\n${squares}\nfirstdle.io`;
+}
+function cabinetDateLabel(dateString) {
+  const [y, m, d] = dateString.split("-").map(Number);
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${d} ${months[m - 1]} ${y}`;
+}
+function cabinetGapText(item, anchor) {
+  const g = Math.abs(item.year - anchor.year);
+  if (g === 0) return "the same year as";
+  return `${g} ${g === 1 ? "year" : "years"} ${item.year > anchor.year ? "after" : "before"}`;
+}
+function cabinetTagHTML(tier) {
+  return `<span class="cab-tag tier-${tier.id}">${escapeHTML(tier.name)}</span>`;
+}
+// A framed card; the year, when shown, written with BC for old ones.
+function cabinetCardHTML(item, withYear) {
+  return timelineCardHTML({ name: item.name, year: formatCabinetYear(item.year) }, withYear);
+}
+// The reveal's list: the closest catalogue entries plus the player's
+// answer, nearest first, each with year, years off, tier and points.
+function buildCabinetListHTML(round, pickedName) {
+  const rows = cabinetClosest(round, 5);
+  if (!rows.some((e) => e.name === pickedName)) rows.push(cabinetFind(pickedName));
+  const gapOf = (o) => Math.abs(o.year - round.anchor.year);
+  return rows.sort((x, y) => gapOf(x) - gapOf(y)).map((o) => {
+    const g = gapOf(o);
+    return `<li class="cab-row${o.name === pickedName ? " is-picked" : ""}"><span class="cab-row-name">${escapeHTML(o.name)} <span class="cab-row-year">${formatCabinetYear(o.year)}</span></span><span class="cab-row-gap">${g === 0 ? "same year" : cabinetGapText(o, round.anchor)}</span>${cabinetTagHTML(cabinetTier(g))}<span class="cab-pts">+${formatPoints(cabinetPoints(g))}</span></li>`;
+  }).join("");
+}
+// The reveal track (inc-084): a timeline centred on the anchor, one
+// band per tier on each side, widths fixed so every tier is visible.
+// Band edges fall half-way between whole years (1.5, 4.5, 10.5, 30.5).
+const CABINET_TRACK_BANDS = [
+  { to: 1.5, at: 6 }, { to: 4.5, at: 15 }, { to: 10.5, at: 25 }, { to: 30.5, at: 36 }, { to: 6000, at: 46 }
+];
+// Reveal beats (ms): the answer drops onto the anchor, travels to its
+// year, lands; then the tier and points, then the rest of the reveal.
+const CABINET_REVEAL_T = { drop: 420, hold: 160, travel: 1100, stamp: 320, count: 520, rest: 260 };
+// Horizontal position (percent of the track) for a year offset from
+// the anchor: 50 at the anchor, later years to the right.
+function cabinetTrackPos(offset) {
+  const g = Math.abs(offset);
+  let from = 0, at0 = 0, x = CABINET_TRACK_BANDS[CABINET_TRACK_BANDS.length - 1].at;
+  for (const [i, b] of CABINET_TRACK_BANDS.entries()) {
+    if (g <= b.to || i === CABINET_TRACK_BANDS.length - 1) {
+      const f = i === CABINET_TRACK_BANDS.length - 1 ? Math.log(g / from) / Math.log(b.to / from) : (g - from) / (b.to - from);
+      x = at0 + (b.at - at0) * Math.min(1, Math.max(0, f));
+      break;
+    }
+    from = b.to; at0 = b.at;
+  }
+  return Math.round((50 + Math.sign(offset) * x) * 100) / 100;
+}
+// The whole-year offset at a track position: the inverse of
+// cabinetTrackPos, so the year shown matches where the marker is.
+function cabinetTrackOffset(pos) {
+  const side = Math.sign(pos - 50);
+  if (!side) return 0;
+  let lo = 0, hi = 6000;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (Math.abs(cabinetTrackPos(mid) - 50) < Math.abs(pos - 50)) lo = mid; else hi = mid;
+  }
+  return side * Math.round(hi);
+}
+function cabinetTrackHTML(round, pickedName) {
+  const a = round.anchor.year;
+  const picked = cabinetFind(pickedName);
+  const off = picked.year - a;
+  const tier = cabinetTier(Math.abs(off));
+  const pos = cabinetTrackPos(off);
+  const zones = [];
+  CABINET_TRACK_BANDS.forEach((b, i) => {
+    const inner = i === 0 ? 0 : CABINET_TRACK_BANDS[i - 1].at;
+    const id = CABINET_TIERS[i].id;
+    const hit = id === tier.id;
+    if (i === 0) zones.push(`<span class="cab-zone z-${id}${hit ? " is-hit" : ""}" style="left:${50 - b.at}%;width:${2 * b.at}%"></span>`);
+    else for (const side of [-1, 1]) {
+      const hitSide = hit && Math.sign(off) === side;
+      zones.push(`<span class="cab-zone z-${id}${hitSide ? " is-hit" : ""}" style="left:${side < 0 ? 50 - b.at : 50 + inner}%;width:${b.at - inner}%"></span>`);
+    }
+  });
+  const edges = [1, 4, 10, 30].flatMap((g) => [-g, g]).map((g) =>
+    `<span class="cab-edge-year" style="left:${cabinetTrackPos(g + Math.sign(g) * .5)}%">${a + g}</span>`).join("");
+  const ghosts = cabinetClosest(round, 3).filter((e) => e.name !== pickedName).map((e) =>
+    `<span class="cab-ghost" style="left:${cabinetTrackPos(e.year - a)}%" title="${escapeHTML(e.name)} ${formatCabinetYear(e.year)}"></span>`).join("");
+  const align = pos < 18 ? "is-left" : pos > 82 ? "is-right" : "";
+  return `<div class="cab-track" tabindex="-1" aria-label="Skip the animation" data-pos="${pos}" data-from="${a}" data-to="${picked.year}">` +
+    `<div class="cab-rail" aria-hidden="true">${zones.join("")}<span class="cab-rail-line"></span>${ghosts}` +
+    `<span class="cab-pin"><span class="cab-pin-label">${escapeHTML(round.anchor.name)} ${a}</span></span>${edges}` +
+    `<span class="cab-runner" style="--x:${pos - 50}%"><span class="cab-token ${align}"><span class="cab-token-name">${escapeHTML(picked.name)}</span>` +
+    `<span class="cab-token-year">${formatCabinetYear(picked.year)}</span></span><span class="cab-dot-big"></span></span></div>` +
+    `<p class="cab-landing">${cabinetTagHTML(tier)} <span class="cab-landing-pts">+${formatPoints(cabinetPoints(Math.abs(off)))}</span></p></div>`;
+}
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+// Plays the reveal on a track built by cabinetTrackHTML. With motion
+// reduced (or no animation frames) it shows the end state at once.
+// Calls done() when everything is shown. Returns a cancel function.
+function playCabinetReveal(track, points, scoreFrom, done) {
+  const T = CABINET_REVEAL_T;
+  const reduced = document.documentElement.getAttribute("data-motion") === "reduced" || typeof requestAnimationFrame !== "function";
+  const runner = track.querySelector(".cab-runner");
+  const yearEl = track.querySelector(".cab-token-year");
+  const ptsEl = track.querySelector(".cab-landing-pts");
+  const scoreEl = document.getElementById("cab-score");
+  const from = Number(track.dataset.from), to = Number(track.dataset.to);
+  const dx = Number(track.dataset.pos) - 50;
+  const finish = () => {
+    track.classList.add("is-dropped", "is-landed", "is-scored");
+    track.classList.remove("is-playing");
+    runner.style.transform = `translateX(${dx}%)`;
+    yearEl.textContent = formatCabinetYear(to);
+    ptsEl.textContent = `+${formatPoints(points)}`;
+    if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + points)}`;
+    done();
+  };
+  if (reduced) { finish(); return () => {}; }
+  let cancelled = false, raf = 0;
+  const timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(() => { if (!cancelled) fn(); }, ms));
+  if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom)}`;
+  runner.style.transform = "translateX(0%)";
+  yearEl.textContent = formatCabinetYear(from);
+  ptsEl.textContent = "+0";
+  track.classList.add("is-playing");
+  requestAnimationFrame(() => track.classList.add("is-dropped"));
+  const tween = (ms, step, then) => {
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (cancelled) return;
+      const t = Math.min(1, (now - t0) / ms);
+      step(t);
+      if (t < 1) raf = requestAnimationFrame(frame); else then();
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  later(T.drop + T.hold, () => tween(T.travel, (t) => {
+    const e = easeOutCubic(t);
+    runner.style.transform = `translateX(${(dx * e).toFixed(2)}%)`;
+    yearEl.textContent = formatCabinetYear(t === 1 ? to : from + cabinetTrackOffset(50 + dx * e));
+  }, () => {
+    track.classList.add("is-landed");
+    later(T.stamp, () => {
+      track.classList.add("is-scored");
+      tween(T.count, (t) => {
+        const p = Math.round(points * easeOutCubic(t));
+        ptsEl.textContent = `+${formatPoints(p)}`;
+        if (scoreEl) scoreEl.textContent = `Score: ${formatPoints(scoreFrom + p)}`;
+      }, () => later(T.rest, () => { track.classList.remove("is-playing"); done(); }));
+    });
+  }));
+  return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); finish(); };
+}
+
+let cabDate = null, cabRounds = null, cabPicks = [];
+let cabRevealCancel = null;
+
+function cabinetStorage() { return gameStorage(); }
+
+function startCabinet() {
+  document.getElementById("start-screen").hidden = true;
+  document.getElementById("game").hidden = true;
+  document.getElementById("end-screen").hidden = true;
+  document.getElementById("timeline-screen").hidden = true;
+  document.getElementById("cabinet-screen").hidden = false;
+  cabDate = getTodayDateString();
+  cabRounds = generateCabinet(cabDate);
+  cabPicks = loadCabinetPicks(cabinetStorage(), cabDate, cabRounds);
+  const n = cabinetPuzzleNumber(cabDate);
+  document.getElementById("cabinet-title").textContent = n === null ? "Cabinet" : `Cabinet No. ${n}`;
+  const go = () => {
+    if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+    else { showCabinetRound(); document.getElementById("cab-input").focus(); }
+  };
+  loadImageIndex(fetch).then((index) => { setImageIndex(index); go(); }).catch(go);
+}
+
+function renderCabinetHud() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  document.getElementById("cab-round").textContent = `Round ${Math.min(cabPicks.length + 1, CABINET_ROUNDS)} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-score").textContent = `Score: ${formatPoints(cabinetTotal(results))}`;
+  document.getElementById("cab-pips").innerHTML = cabRounds.map((_, i) =>
+    `<span class="cab-pip${i < cabPicks.length ? " is-done" : ""}${i === cabPicks.length ? " is-now" : ""}"></span>`).join("");
+}
+
+function showCabinetRound() {
+  const r = cabRounds[cabPicks.length];
+  document.getElementById("cab-play").hidden = false;
+  document.getElementById("cab-end").hidden = true;
+  document.getElementById("cab-reveal").hidden = true;
+  document.getElementById("cab-form").hidden = false;
+  renderCabinetHud();
+  document.getElementById("cab-anchor").innerHTML = cabinetCardHTML(r.anchor, false);
+  document.getElementById("cab-prompt").textContent = `Name an invention made as close in date as you can to: ${r.anchor.name}`;
+  document.getElementById("cab-answer").innerHTML = "";
+  const input = document.getElementById("cab-input");
+  input.value = "";
+  input.disabled = false;
+  document.getElementById("cab-hint").textContent = "";
+  renderCabinetSuggestions();
+}
+
+function renderCabinetSuggestions() {
+  const box = document.getElementById("cab-suggest");
+  const names = cabinetSuggest(document.getElementById("cab-input").value, 6);
+  box.innerHTML = names.map((n) => `<li><button type="button" class="cab-sugg" data-name="${escapeHTML(n)}">${escapeHTML(n)}</button></li>`).join("");
+  box.hidden = names.length === 0;
+  box.querySelectorAll(".cab-sugg").forEach((b) =>
+    b.addEventListener("click", () => submitCabinetAnswer(b.dataset.name)));
+}
+
+const CABINET_REFUSAL_TEXT = {
+  unknown: "That isn't in the museum's catalogue yet. Try another name, or pick from the list.",
+  anchor: "That's the invention itself. Name a different one.",
+  repeat: "That's already in your cabinet today. Name a different one."
+};
+
+function submitCabinetAnswer(typed) {
+  if (cabPicks.length >= CABINET_ROUNDS) return;
+  const r = cabRounds[cabPicks.length];
+  const entry = cabinetResolve(typed);
+  const why = cabinetRefusal(entry, r, cabPicks);
+  if (why) {
+    document.getElementById("cab-hint").textContent = CABINET_REFUSAL_TEXT[why];
+    document.getElementById("cab-input").focus();
+    return;
+  }
+  const scoreBefore = cabinetTotal(scoreCabinetPicks(cabRounds, cabPicks));
+  cabPicks = [...cabPicks, entry.name];
+  saveCabinetPicks(cabinetStorage(), cabDate, cabPicks);
+  const res = scoreCabinetPicks(cabRounds, cabPicks)[cabPicks.length - 1];
+  renderCabinetHud();
+  document.getElementById("cab-round").textContent = `Round ${cabPicks.length} / ${CABINET_ROUNDS}`;
+  document.getElementById("cab-form").hidden = true;
+  document.getElementById("cab-suggest").hidden = true;
+  document.getElementById("cab-anchor").innerHTML = cabinetCardHTML(r.anchor, true);
+  const best = cabinetClosest(r, 1)[0];
+  const bestGap = Math.abs(best.year - r.anchor.year);
+  const bestLine = res.gap <= bestGap ? "Nobody can beat that." : `Closest in the catalogue: ${best.name}, ${formatCabinetYear(best.year)}.`;
+  const readAs = cabinetNorm(typed) !== cabinetNorm(entry.name) && !entry.labels.includes(cabinetNorm(typed))
+    ? `<span class="cab-best">Read as ${escapeHTML(entry.name)}.</span><br>` : "";
+  document.getElementById("cab-verdict").innerHTML =
+    `${readAs}<strong>${escapeHTML(entry.name)}, ${formatCabinetYear(entry.year)}</strong> · ${cabinetGapText(entry, r.anchor)} ${escapeHTML(r.anchor.name)}.<br><span class="cab-best">${escapeHTML(bestLine)}</span>`;
+  const wrap = document.getElementById("cab-scale-wrap");
+  wrap.innerHTML = cabinetTrackHTML(r, entry.name);
+  document.getElementById("cab-list").innerHTML = buildCabinetListHTML(r, entry.name);
+  const next = document.getElementById("cab-next");
+  next.textContent = cabPicks.length >= CABINET_ROUNDS ? "See your cabinet" : "Next round";
+  const reveal = document.getElementById("cab-reveal");
+  reveal.classList.remove("is-done");
+  reveal.hidden = false;
+  const track = wrap.querySelector(".cab-track");
+  const sr = document.getElementById("sr-status");
+  const finish = () => {
+    cabRevealCancel = null;
+    track.removeEventListener("click", skip);
+    track.removeEventListener("keydown", keySkip);
+    document.getElementById("cab-answer").innerHTML = cabinetCardHTML(entry, true);
+    reveal.classList.add("is-done");
+    if (sr) sr.textContent = `${entry.name}, ${formatCabinetYear(entry.year)}: ${cabinetGapText(entry, r.anchor)} ${r.anchor.name}. ${res.tier.name}, ${res.points} points. ${bestLine}`;
+    next.focus();
+  };
+  const skip = () => { if (cabRevealCancel) cabRevealCancel(); };
+  const keySkip = (ev) => { if (ev.key === "Enter" || ev.key === " " || ev.key === "Escape") { ev.preventDefault(); skip(); } };
+  track.addEventListener("click", skip);
+  track.addEventListener("keydown", keySkip);
+  const cancel = playCabinetReveal(track, res.points, scoreBefore, finish);
+  if (!reveal.classList.contains("is-done")) { cabRevealCancel = cancel; track.focus({ preventScroll: true }); }
+}
+
+function nextCabinet() {
+  if (cabRevealCancel) cabRevealCancel();
+  if (cabPicks.length >= CABINET_ROUNDS) showCabinetEnd();
+  else { showCabinetRound(); document.getElementById("cab-input").focus(); }
+}
+
+function showCabinetEnd() {
+  const results = scoreCabinetPicks(cabRounds, cabPicks);
+  const total = cabinetTotal(results);
+  document.getElementById("cab-play").hidden = true;
+  document.getElementById("cab-end").hidden = false;
+  document.getElementById("cab-rank").textContent = cabinetRank(total);
+  document.getElementById("cab-total").textContent = `${formatPoints(total)} of ${formatPoints(CABINET_MAX)}`;
+  const close = results.reduce((b, r) => (r.gap < b.gap ? r : b), results[0]);
+  document.getElementById("cab-case").innerHTML = results.map((r) =>
+    `<div class="cab-cell${r.tier.id === "storage" ? " is-lost" : ""}">${cabinetCardHTML(r.item, true)}<span class="cab-cell-gap">${r.gap} ${r.gap === 1 ? "yr" : "yrs"} from ${escapeHTML(r.anchor.name)}</span><span class="cab-cell-foot">${cabinetTagHTML(r.tier)}<span class="cab-pts">+${formatPoints(r.points)}</span></span></div>`
+  ).join("") + `<div class="cab-cell cab-plaque"><span class="cab-plaque-title">${escapeHTML(document.getElementById("cabinet-title").textContent)}</span><span>${escapeHTML(cabinetDateLabel(cabDate))}</span><span>Closest: ${close.gap} ${close.gap === 1 ? "year" : "years"} off</span></div>`;
+  document.getElementById("cab-share-status").textContent = "";
+  document.getElementById("cab-share-text").hidden = true;
+  const sr = document.getElementById("sr-status");
+  if (sr) sr.textContent = `Cabinet complete. ${formatPoints(total)} of ${formatPoints(CABINET_MAX)}. You rank as ${cabinetRank(total)}.`;
+  document.getElementById("cab-rank").focus();
+}
+
+async function handleCabinetShare() {
+  const text = buildCabinetShareText(cabDate, scoreCabinetPicks(cabRounds, cabPicks));
+  if (!text) return;
+  const shareFn = typeof navigator !== "undefined" && typeof navigator.share === "function" ? (d) => navigator.share(d) : null;
+  const outcome = await shareText(text, shareFn, typeof navigator !== "undefined" ? navigator.clipboard : undefined);
+  const status = document.getElementById("cab-share-status");
+  const ta = document.getElementById("cab-share-text");
+  if (outcome === "shared") status.textContent = "Shared.";
+  else if (outcome === "copied") status.textContent = "Copied to clipboard.";
+  else if (outcome === "cancelled") status.textContent = "";
+  else { status.textContent = "Copy the result below:"; ta.value = text; ta.hidden = false; ta.select(); }
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, MARGIN_CLOSE_YEARS };
+  module.exports = { INVENTIONS, TOTAL_ROUNDS, pairKey, evaluatePick, mulberry32, seedFromDate, getTodayDateString, pickPairWithRng, generateDailyPairs, loadFrozenSchedule, pairsFromFrozen, getDailyPairs, previousDateString, computeDayStreak, DAILY_KEY_PREFIX, dailyStorageKey, saveDailyResult, getSavedDailyDates, loadDayStreak, recordGameResult, completeDailyRun, computeBestStreak, getSavedDailyDates, computeDailyStats, buildShareText, recordOutcome, buildOutcomeRow, shareText, copyText, findDatasetItem, buildRevealFacts, buildOutcomeAnnouncement, buildCompletionAnnouncement, difficultyBand, pickFreePlayPair, tallyPracticePick, runIsComplete, THEMES, themeItems, pairInTheme, MOTION_KEY, resolveMotion, buildGapLabel, REVEAL_T, revealSchedule, buildDigitStrip, endSetSchedule, buildCardHTML, THEME_KEY, resolveTheme, accessionFor, buildInitials, setImageIndex, imageFor, loadImageIndex, plateInnerHTML, buildPhotoCredits, makeControllerReloadGuard, onControllerChange, refreshRegistration, watchRegistrationUpdates, isDailyLocked, TIMELINE_BEST_KEY, TIMELINE_GUARD_YEARS, timelinePool, trueSlot, boundingDistance, isAmbiguousPlacement, dealTimelineCard, createTimelineRun, applyPlacement, loadTimelineBest, saveTimelineBest, timelineCardHTML, timelineTallyHTML, timelineEndHeading, wrongGapMark, gapIsMarked, buildTimelineLineHTML, sweepTimelineLine, TIMELINE_DAILY_START, TIMELINE_AVOID_FROM, timelineDailyAvoidSet,TIMELINE_DAILY_CARDS, isTimelineDailyFinished, normaliseDailyRun, TIMELINE_DAILY_PREFIX, timelineDailyKey, timelineDailyPuzzleNumber, timelineDailySequence, saveTimelineDailyRecord, loadTimelineDailyRecord, getTimelineDailyDates, timelineDailyStats, buildTimelineShareText, buildRoundStripHTML, historyFromDailyRecord, DAILY_PROGRESS_PREFIX, dailyProgressKey, deriveRunCounters, buildDailyProgressRecord, saveDailyProgress, loadDailyProgress, clearDailyProgress, clearStaleDailyProgress, resumeStateFromProgress, STATS_BASE, STATS_MIN_N, statsSubmittedKey, betterThanPercent, validDayStats, submitDailyStats, buildStatsGraphHTML, buildStatsLines, shareTextWithPercentile, FIRST_DAILY_START, firstDailyPuzzleNumber, buildShareLabel, CABINET_ROUNDS, CABINET_MAX, CABINET_START, CABINET_PREFIX, CABINET_TIERS, CABINET_RANKS, CABINET_BANK_ALIASES, CABINET_EXTRA, cabinetNorm, cabinetCatalogue, cabinetFind, editDistance, cabinetResolve, cabinetSuggest, formatCabinetYear, cabinetRefusal, cabinetClosest, cabinetPoints, cabinetTier, cabinetRank, formatPoints, cabinetPuzzleNumber, cabinetTierCounts, cabinetAnchorPool, generateCabinet, cabinetKey, saveCabinetPicks, loadCabinetPicks, scoreCabinetPicks, cabinetTotal, buildCabinetShareText, cabinetGapText, cabinetTrackPos, cabinetTrackOffset, cabinetTrackHTML, CABINET_TRACK_BANDS, CABINET_REVEAL_T, buildCabinetListHTML, MARGIN_CLOSE_YEARS };
 }
 
 if (typeof document !== "undefined" && document.getElementById("choice-a")) {
@@ -3367,6 +3971,23 @@ if (typeof document !== "undefined" && document.getElementById("choice-a")) {
     }
   }).catch(() => {});
   document.getElementById("timeline-btn").addEventListener("click", () => startTimeline());
+  document.getElementById("cabinet-btn").addEventListener("click", () => startCabinet());
+  document.getElementById("cab-next").addEventListener("click", () => nextCabinet());
+  document.getElementById("cab-input").addEventListener("input", () => {
+    document.getElementById("cab-hint").textContent = "";
+    renderCabinetSuggestions();
+  });
+  document.getElementById("cab-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitCabinetAnswer(document.getElementById("cab-input").value);
+  });
+  document.getElementById("cab-share-btn").addEventListener("click", () => handleCabinetShare());
+  document.getElementById("cab-quit-btn").addEventListener("click", () => {
+    if (cabRevealCancel) cabRevealCancel();
+    showStartScreen(true);
+    const sr = document.getElementById("sr-status");
+    if (sr) sr.textContent = "";
+  });
   document.getElementById("tl-endless-btn").addEventListener("click", () => {
     if (tlIndexPromise) tlIndexPromise.then(index => { setImageIndex(index); beginTimelineRun(index); });
   });
