@@ -2179,6 +2179,20 @@
         dupNames.length === 0 && clashes.length === 0 && badYear.length === 0 && strayAliases.length === 0,
         `${cat.length} entries; dup ${dupNames.join(",")}; clash ${clashes.slice(0, 3).join(" | ")}; year ${badYear.join(",")}; stray ${strayAliases.join(",")}`);
 
+      // Sources (inc-086): each extra invention's year is the one in its source record.
+      const bankNames = new Set(INVENTIONS.map(i => i.name));
+      const extras = cat.filter(e => !bankNames.has(e.name));
+      const srcRes = await fetch("scripts/cabinet-sources.json");
+      const srcYear = new Map((srcRes.ok ? await srcRes.json() : []).map(r => [r.name, r.year]));
+      const unsourced = extras.filter(e => srcYear.get(e.name) !== e.year).map(e => e.name);
+      check("Cabinet: 1,500+ inventions, and every extra one has a source record with the same year",
+        cat.length >= 1500 && srcYear.size === extras.length && unsourced.length === 0,
+        `${cat.length} entries, ${srcYear.size} records; unmatched ${unsourced.slice(0, 5).join(", ")}`);
+      const corrected = { "Jigsaw Puzzle": 1760, "Fire Extinguisher": 1816, "Morse Code": 1837, "Oil Well": 1846, "Plastic": 1862, "Paper Clip": 1867,
+        "Washing Machine": 1904, "Pop-up Toaster": 1921, "Electric Razor": 1930, "Digital Watch": 1972, "Windmill": 850 };
+      const stillWrong = Object.entries(corrected).filter(([n, y]) => (cabinetFind(n) || {}).year !== y).map(([n]) => n);
+      check("Cabinet: the eleven years the source check corrected", stillWrong.length === 0, stillWrong.join(", "));
+
       // Typed answers: exact names, other names, case, articles, punctuation and small slips.
       const R = t => { const e = cabinetResolve(t); return e ? e.name : null; };
       const want = [["iPhone", "iPhone"], ["  the IPHONE ", "iPhone"], ["iphon", "iPhone"], ["Fax", "Fax Machine"], ["cell phone", "Mobile Phone"],
