@@ -2188,10 +2188,19 @@
       check("Cabinet: 1,500+ inventions, and every extra one has a source record with the same year",
         cat.length >= 1500 && srcYear.size === extras.length && unsourced.length === 0,
         `${cat.length} entries, ${srcYear.size} records; unmatched ${unsourced.slice(0, 5).join(", ")}`);
-      const corrected = { "Jigsaw Puzzle": 1760, "Fire Extinguisher": 1816, "Morse Code": 1837, "Oil Well": 1846, "Plastic": 1862, "Paper Clip": 1867,
-        "Washing Machine": 1904, "Pop-up Toaster": 1921, "Electric Razor": 1930, "Digital Watch": 1972, "Windmill": 850 };
+      const corrected = { "Jigsaw Puzzle": 1760, "Fire Extinguisher": 1723, "Morse Code": 1837, "Oil Well": 1846, "Plastic": 1862, "Paper Clip": 1867,
+        "Pop-up Toaster": 1921, "Electric Razor": 1915, "Digital Watch": 1972, "Windmill": 850, "Fountain Pen": 1827, "Rice Cooker": 1923,
+        "Safety Razor": 1880, "Cruise Control": 1948, "Carbon Paper": 1801, "Can Opener": 1855, "Ballpoint Pen": 1888, "Biro": 1938, "Roller Coaster": 1817 };
       const stillWrong = Object.entries(corrected).filter(([n, y]) => (cabinetFind(n) || {}).year !== y).map(([n]) => n);
-      check("Cabinet: the eleven years the source check corrected", stillWrong.length === 0, stillWrong.join(", "));
+      check("Cabinet: years the source check corrected", stillWrong.length === 0, stillWrong.join(", "));
+      // A brand or a general word must not answer as a different, differently dated invention.
+      const ownYear = [["othello", 1971], ["nescafe", 1938], ["smarties", 1937], ["pot noodle", 1977], ["pampers", 1961], ["paracetamol", 1878],
+        ["lp record", 1948], ["vinyl", 1948], ["concrete", -150], ["cigarette", 1830], ["stealth bomber", 1989]];
+      const noAnswer = ["lathe", "lock", "tap", "pizza", "chocolate", "ice cream", "boxing", "razor", "pen", "mars rover", "electric typewriter",
+        "kettle", "iron", "calendar", "database"];
+      const misread = [...ownYear.filter(([t, y]) => (cabinetResolve(t) || {}).year !== y).map(([t]) => t),
+        ...noAnswer.filter(t => cabinetResolve(t) !== null)];
+      check("Cabinet: brands and general words are not read as an invention from another year", misread.length === 0, misread.join(", "));
 
       // Typed answers: exact names, other names, case, articles, punctuation and small slips.
       const R = t => { const e = cabinetResolve(t); return e ? e.name : null; };
